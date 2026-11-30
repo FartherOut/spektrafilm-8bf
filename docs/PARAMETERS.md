@@ -1,7 +1,7 @@
 # Parameters: from slider to engine, safely
 
-Status: **current-state, 2026-11-07.** The parameter surface, its lifecycle,
-and the four guardrail layers a number passes through.
+Status: **current-state, 2026-11-30.** The parameter surface, its lifecycle, the
+factory default state, and the four guardrail layers a number passes through.
 
 ## One block, four faces
 
@@ -37,6 +37,55 @@ Rules that keep the four faces consistent:
   perturbs a value, so the render stays byte-identical), always
   dot-separated regardless of the host's locale - the separators are swapped
   explicitly because the process locale belongs to the host.
+
+## The factory default state
+
+`sf_params_init()` (`hosts/ps8bf/src/params.c`) is the factory look. It runs only
+when the host hands us no parameters Handle, or when a persisted block fails
+validation; the host then restores the last-used block, so the factory state is a
+first-run experience rather than something a returning user sees. The dialog's
+**Defaults** button calls the same function.
+
+The rule it follows: **the default state must not change which stock you are
+simulating, while optional and expensive stages may be off.** Two consequences.
+
+- **DIR couplers are on** (`couplers_active = 1`, amount 1.0, diffusion -1, the
+  pack's). They are the only spatial stage in the always-on group, because they
+  carry the stock's saturation rather than adding an effect to it: rendering with
+  `couplers: false` costs flat-field chroma patches 10 to 20 points of
+  saturation, up to 26 levels in one channel, far from any edge. That is a
+  different film, not the same film with less done to it. It is a deliberate
+  deviation from the OFX host layer, which defaults `dirAmount` to 0.0 and gates
+  the stage on `amount > 0`; the engine and the Rust core both default to on at
+  1.0.
+- **Everything else in the spatial group is off**: halation, grain, camera and
+  print diffusion, glare, scan blur and USM, camera UV and IR filters, boost and
+  protect. This keeps the default render byte-identical to the reference
+  renderer, which is what the harness asserts.
+
+`input_profile_auto` is on by default and is the one field where the host block
+deliberately differs from `sp_params_defaults()`. It is host-only and never
+projected onto `sp_chain_params_t`, so the byte-identical comparison is
+unaffected. Two modes:
+
+- **Auto-detect on**: the document profile decides the primaries, and *Input
+  transfer* starts at the curve its TRC declares. That starting value is
+  refreshed from the document each time the dialog opens, so a curve picked by
+  hand applies to that render rather than persisting across documents. Following
+  the document is the point, and documents differ.
+- **Auto-detect off**, or no usable profile: the two menus decide, and persist.
+
+The render's start path (`hosts/ps8bf/src/filter_loop.c`) re-resolves the matrix
+on every invocation, because a non-interactive run must follow the document in
+front of us, but it deliberately does not touch `input_transfer`. That is what
+makes preview and output agree, and it matters because reading a curve out of an
+ICC profile is inference, not lookup: `icc_profile.c` handles the three TRC
+shapes differently, a single gamma value and a parametric curve are snapped onto
+the nearest curve the engine offers, and a LUT-based TRC declares nothing at all
+and is measured against each candidate. A declared curve can therefore be wrong,
+and the manual override earns its place. While a profile is resolved the gamut
+menu is replaced by a read-only row naming the document profile, since the engine
+reads the matrix and never consults the menu (`sp_chain.c`).
 
 ## The four guardrail layers
 

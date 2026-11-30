@@ -62,7 +62,14 @@ void sf_params_init(sf_params_block *b)
   b->film_format = 0; /* Custom: use pixel_um directly */
   b->input_space = cp.input_space;
   b->input_transfer = cp.input_transfer;
-  b->input_profile_auto = 0;
+  /* On by default. Assuming sRGB for a document that carries another profile is
+   * the commonest way the input gets misread, and the fallback is safe: with no
+   * usable profile the two manual menus above stay in force, so this can only
+   * improve the answer, never break one. Host-only field, so this is the one
+   * place the host block deliberately differs from sp_params_defaults(), which
+   * has no equivalent; sf_params_to_chain() never projects it, so the
+   * byte-identical comparison against refrender is unaffected. */
+  b->input_profile_auto = 1;
   b->input_custom_xyz_valid = 0;
   for(int i=0;i<9;i++) b->input_custom_rgb_to_xyz[i]= (i%4==0)?1.0:0.0; // identity-ish
   b->input_custom_white_xy[0]=0.3127;

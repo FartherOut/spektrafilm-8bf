@@ -727,14 +727,21 @@ OSErr sf_filter_start(FilterRecordPtr fr)
     if(pdata && psize > 0)
     {
       double m[9], w[2];
-      int tr = (int)SP_TRANSFER_SRGB;
-      if(sf_icc_parse_profile(pdata, psize, m, w, &tr) == 0)
+      /* Primaries only. The transfer curve is deliberately not taken from the
+       * profile here: the dialog prefills Input transfer from it once at open
+       * (sf_gui_imgui.cpp), and the block is the single source of truth from
+       * then on, so a hand-picked curve survives to the output and the preview
+       * matches the render. Re-resolving the matrix on every invocation is still
+       * right, because a non-interactive run must follow the document in front
+       * of us; the curve is the one input treated as the user's decision, partly
+       * because the ICC reader is approximate anyway (icc_profile.c snaps gamma
+       * through windows and falls back to sRGB for LUT-based curves). */
+      if(sf_icc_parse_profile(pdata, psize, m, w, NULL) == 0)
       {
         pb.input_custom_xyz_valid = 1;
         for(int i = 0; i < 9; i++) pb.input_custom_rgb_to_xyz[i] = m[i];
         pb.input_custom_white_xy[0] = w[0];
         pb.input_custom_white_xy[1] = w[1];
-        if(tr >= 0 && tr < SP_TRANSFER_COUNT) pb.input_transfer = tr;
       }
     }
   }

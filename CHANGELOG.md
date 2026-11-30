@@ -9,8 +9,22 @@ plug-in) are documented here. The format follows
 
 Work on the `dev` branch, not yet released.
 
+### Changed
+
+- **Auto-detect input profile is on by default.** Assuming sRGB for a document
+  that carries another profile was the commonest way the input got misread. The
+  fallback is safe: with no usable profile the two manual menus stay in force, so
+  turning this on can only improve the answer, never break one. The field is
+  host-only and never reaches the engine, so the byte-identical comparison
+  against the reference renderer is unaffected.
+
 ### Fixed
 
+- **The render no longer overrides a hand-picked** *Input transfer*. With
+  auto-detect on, the render's start path replaced the curve with the one the
+  document profile declared while the preview read the parameter block, so the
+  preview and the applied output disagreed. The dialog prefills the curve from
+  the profile once, at open; the block is the single source of truth from then on.
 - **ROMM RGB no longer reads as sRGB.** The ICC reader returned sRGB for every
   parametric type-3 curve, but ROMM RGB ships as type 3 at gamma 1,8. sRGB is now
   recognised by its parameter signature (gamma 2,4 with the 1,055 and 12,92

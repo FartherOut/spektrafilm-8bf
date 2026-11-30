@@ -78,9 +78,11 @@ are deliberately outside keyboard focus. Dark is the default theme, the
 - For best results, develop into a 16-bit or 32-bit float image in ProPhoto RGB
   (ROMM RGB in Affinity). Float keeps the headroom; the data does not have to be
   linear, because the input is linearised with the document's own transfer curve.
-- Turn on *Auto-detect input profile* in the Colour Management group. It is off
-  by default, which means the input is assumed to be sRGB; with it on, the
-  document's ICC profile is used instead.
+- *Auto-detect input profile* in the Colour Management group is on by default.
+  The document's ICC profile then supplies the input primaries, and *Input
+  transfer* starts at the curve that profile declares, which you can still
+  override by hand. With auto-detect off, or when the document carries no usable
+  profile, the two menus decide and the input is assumed to be sRGB.
 
 ## Performance
 
