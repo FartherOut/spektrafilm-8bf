@@ -15,10 +15,15 @@ extern "C" {
 
 /* Document ICC profile resolved once per dialog, for the auto-detect read-out
  * and the live preview (the render's start path resolves the same profile).
- * `ok` is 0 when no profile was supplied or it could not be parsed. */
+ * `supplied` is 1 when the host handed over a profile blob at all, `size` its
+ * length; `ok` is 1 only when that blob also parsed. The two failures are worth
+ * telling apart on screen: one means the document has no profile, the other
+ * means ours is the reader that gave up. */
 typedef struct sf_detect_result
 {
   int    ok;
+  int    supplied;
+  int    size;
   int    transfer;
   double matrix[9];
   double white_xy[2];

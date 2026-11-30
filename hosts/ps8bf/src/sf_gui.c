@@ -22,6 +22,8 @@ void sf_detect_document_profile(FilterRecordPtr fr, sf_detect_result *out)
 
   if (!out) return;
   out->ok = 0;
+  out->supplied = 0;
+  out->size = 0;
   out->transfer = -1;
   out->name[0] = '\0';
   if (!fr) return;
@@ -39,6 +41,8 @@ void sf_detect_document_profile(FilterRecordPtr fr, sf_detect_result *out)
     psize = (int)fr->iCCprofileSize;
   }
   if (!pdata || psize <= 0) return;
+  out->supplied = 1;
+  out->size = psize;
 
   if (sf_icc_parse_profile(pdata, psize, out->matrix, out->white_xy,
                            &out->transfer) != 0)

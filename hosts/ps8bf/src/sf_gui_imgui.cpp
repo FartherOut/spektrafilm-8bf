@@ -786,16 +786,35 @@ static void sf_row_check(const char *label, int *v, const char *tip, int *change
   sf_tip(tip);
 }
 
-/* A read-only text box (used for the auto-detected document profile name). */
+/* A read-only text box (used for the auto-detected document profile). Styled to
+ * look inert: at full frame strength it reads as a dropdown that has lost its
+ * arrow, so the fill is recessed to the tone the palette already uses for
+ * non-interactive chrome, the text takes the disabled colour, and the hover
+ * highlight is suppressed. The text stays selectable, which is worth keeping:
+ * the profile description is exactly what you want to copy out when a document
+ * reads as the wrong space. */
 static void sf_row_readonly(const char *label, const char *text)
 {
+  const int light = (g_theme == 1);
+  /* Light: the title-bar grey. Dark: just under the child surface, so the box
+   * sits back from a live frame instead of matching it. */
+  const ImVec4 bg = light ? ImVec4(0.925f, 0.925f, 0.925f, 1.00f)
+                          : ImVec4(0.157f, 0.157f, 0.157f, 1.00f);
+  const ImVec4 bd = light ? ImVec4(0.875f, 0.875f, 0.875f, 1.00f)
+                          : ImVec4(0.225f, 0.225f, 0.225f, 1.00f);
   char buf[160];
   strncpy(buf, text ? text : "", sizeof buf - 1);
   buf[sizeof buf - 1] = '\0';
   ImGui::PushID(label);
-  sf_lab(label);
+  sf_lab(label); /* the label keeps its normal weight: it is not the inert part */
   ImGui::SetNextItemWidth(g_sl_w + g_num_w + 4.0f);
+  ImGui::PushStyleColor(ImGuiCol_FrameBg, bg);
+  ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, bg);
+  ImGui::PushStyleColor(ImGuiCol_FrameBgActive, bg);
+  ImGui::PushStyleColor(ImGuiCol_Border, bd);
+  ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
   ImGui::InputText("##ro", buf, sizeof buf, ImGuiInputTextFlags_ReadOnly);
+  ImGui::PopStyleColor(5);
   ImGui::PopID();
 }
 
@@ -1384,18 +1403,36 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "used when Processing mode is Print simulation. Default off.", &changed);
     sf_row_check("Invert scanned negative", &b->scan_negative_invert,
                  "Invert the scanned negative output. Default off.", &changed);
-    sf_row_combo_dyn("Input colour space", &b->input_space, sp_color_space_count(),
-                     sp_color_space_label,
-                     "Input colour space expected for the source image (sRGB, "
-                     "Display P3, P3-D65, Rec.709, Rec.2020, Adobe RGB, "
-                     "ProPhoto, ACES2065-1, ACEScg, ARRI Wide, ...). Default "
-                     "sRGB; enable Auto-detect to take it from the document "
-                     "profile.", &changed);
+    /* Auto-detect owns the primaries: while a document profile has been resolved
+     * the engine reads that matrix and never consults this menu (sp_chain.c).
+     * Greyed out, the menu would still display its own value, which for an Apple
+     * RGB or ROMM document is a claim about the document that is simply not true,
+     * so the row names the gamut actually in force instead. A read-only row also
+     * takes a tooltip, which a disabled combo does not. */
+    if(b->input_profile_auto && c->detect.ok)
+    {
+      sf_row_readonly("Input colour space", c->detect.name);
+      sf_tip("Taken from the document profile. Untick Auto-detect input profile "
+             "below to choose the gamut from the menu by hand.");
+    }
+    else
+      sf_row_combo_dyn("Input colour space", &b->input_space, sp_color_space_count(),
+                       sp_color_space_label,
+                       "Input colour space expected for the source image (sRGB, "
+                       "Display P3, P3-D65, Rec.709, Rec.2020, Adobe RGB, "
+                       "ProPhoto, ACES2065-1, ACEScg, ARRI Wide, ...). Used when "
+                       "Auto-detect input profile is off, or when the document "
+                       "carries no usable profile. Default sRGB.", &changed);
     sf_row_combo_dyn("Input transfer", &b->input_transfer, sp_transfer_count(),
                      sp_transfer_label,
                      "How the host's samples map to scene-linear light (sRGB, "
                      "Linear, Gamma 2,2/2,4/2,6, LogC, S-Log3, V-Log, ACEScct, "
-                     "...). Default sRGB.", &changed);
+                     "...). What you pick here is what gets used. With "
+                     "Auto-detect on it starts at the curve the document profile "
+                     "declares, refreshed from the document each time the dialog "
+                     "opens, so a change here applies to this render; untick "
+                     "Auto-detect to keep a curve of your own. Default sRGB.",
+                     &changed);
     sf_row_combo("RGB to raw", &b->rgb_to_raw_method, SF_RGB_TO_RAW_METHOD_LABELS,
                  SF_RGB_TO_RAW_METHOD_COUNT,
                  "How the scene-linear input is converted to film raw "
@@ -1403,12 +1440,16 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "2025 (per-profile bandpass), or Mallett 2019 (sRGB matrix "
                  "approximation).", &changed);
     sf_row_check("Auto-detect input profile", &b->input_profile_auto,
-                 "Auto-detect the document ICC profile and use it to fill the "
-                 "input colour space, instead of the manual selection. Default "
-                 "off.", &changed);
+                 "Read the document ICC profile and use its primaries for the "
+                 "input instead of the manual selection above; it also sets the "
+                 "starting value of Input transfer. Default on. With it off, or "
+                 "when the document carries no usable profile, the two menus "
+                 "above decide.", &changed);
 
     /* Apply (or clear) the resolved document matrix; the render's start path
-     * does the same, so the live preview matches the final render. */
+     * does the same, so the live preview matches the final render. It does not
+     * touch Input transfer, which is why that row stays live while the gamut row
+     * above is greyed. */
     if(b->input_profile_auto && c->detect.ok)
     {
       b->input_custom_xyz_valid = 1;
@@ -1424,9 +1465,32 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     {
       char det[160];
       if(!b->input_profile_auto) snprintf(det, sizeof det, "(auto-detect off)");
-      else if(c->detect.ok) snprintf(det, sizeof det, "%s", c->detect.name);
+      else if(c->detect.ok)
+      {
+        /* Naming the declared curve as well as the profile is what tells you
+         * whether the approximate ICC reader got a sensible answer, and whether
+         * the transfer row still matches it after a manual change. */
+        const char *tf = (c->detect.transfer >= 0 &&
+                          c->detect.transfer < sp_transfer_count())
+                             ? sp_transfer_label(c->detect.transfer)
+                             : "unknown";
+        snprintf(det, sizeof det, "%s (declared curve: %s)", c->detect.name, tf);
+      }
+      else if(c->detect.supplied)
+      {
+        /* The host handed over a profile and our reader gave up on it. That is a
+         * different problem from a document that carries no profile at all, and
+         * the size is the first thing to ask for when a document reads as the
+         * wrong space. */
+        snprintf(det, sizeof det, "(document profile could not be read, %d bytes)",
+                 c->detect.size);
+      }
       else snprintf(det, sizeof det, "(no document profile found)");
       sf_row_readonly("Detected profile", det);
+      sf_tip("What Auto-detect input profile read from the document. The declared "
+             "curve is the one the profile states, snapped to the closest curve "
+             "the engine offers, so it can be an approximation: compare it with "
+             "Input transfer above, which is the one actually used.");
     }
   }
 

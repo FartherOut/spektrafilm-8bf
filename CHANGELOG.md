@@ -17,6 +17,20 @@ Work on the `dev` branch, not yet released.
   turning this on can only improve the answer, never break one. The field is
   host-only and never reaches the engine, so the byte-identical comparison
   against the reference renderer is unaffected.
+- While a document profile is resolved, the *Input colour space* row names that
+  profile instead of showing a menu value the engine never consults. Untick
+  auto-detect to choose the gamut by hand.
+- The *Detected profile* read-out names the curve the profile declares alongside
+  the profile, so an approximate reading is visible rather than hidden.
+- The two read-only rows now look read-only. At full frame strength a text box is
+  indistinguishable from the dropdowns around it apart from its missing arrow, so
+  the fill is recessed to the tone the palette uses for non-interactive chrome,
+  the text takes the disabled colour and the hover highlight is suppressed. The
+  text stays selectable, which is the point of a text box.
+- *Detected profile* says which kind of failure it is: "no document profile
+  found" when the host supplied nothing, "document profile could not be read"
+  with its size when a blob arrived that our reader gave up on. A description
+  longer than the buffer is now cut with an ellipsis rather than mid-word.
 
 ### Fixed
 
