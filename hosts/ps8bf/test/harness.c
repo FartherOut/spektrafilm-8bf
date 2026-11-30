@@ -29,9 +29,11 @@
 #include "preset.h"
 #include "pack_list.h"
 #include "filter_loop.h"
+#include "icc_profile.h"
 #include "pix_convert.h"
 #include "sf_parallel.h"
 #include "sf_preview.h"
+#include "sp_color.h"
 
 static int g_fail;
 
@@ -1947,6 +1949,256 @@ static void test_presets(void)
   }
 }
 
+/* ------------------------------------------------------- ICC TRC parsing -- */
+/* Auto-detect reads the document profile's TRC to prefill Input transfer, and a
+ * wrong answer silently mis-linearises the input, so all three TRC shapes are
+ * pinned here. The blobs are built to the byte layout the reader expects rather
+ * than read from disk: real profiles are not reproducible on a build machine,
+ * and the cases worth locking down (a parametric ROMM curve, a table shorter
+ * than its own count) are rare in the wild. */
+
+static void icc_be32(unsigned char *p, unsigned v)
+{
+  p[0] = (unsigned char)(v >> 24); p[1] = (unsigned char)(v >> 16);
+  p[2] = (unsigned char)(v >> 8);  p[3] = (unsigned char)v;
+}
+
+static void icc_be16(unsigned char *p, unsigned v)
+{
+  p[0] = (unsigned char)(v >> 8); p[1] = (unsigned char)v;
+}
+
+static void icc_f1516(unsigned char *p, double x)
+{
+  icc_be32(p, (unsigned)(int)(x * 65536.0));
+}
+
+/* Primaries every case below is built from. They are only a plausible RGB->XYZ
+ * set, not a named space: what matters is that the reader puts the three XYZ
+ * tags in the right matrix slots and derives the white point from their sum, so
+ * the test compares against these same numbers rather than against a constant
+ * that would need its own source. */
+static const double g_icc_prim[3][3] = { { 0.4360747, 0.2225045, 0.0139322 },
+                                         { 0.3850649, 0.7168786, 0.0650733 },
+                                         { 0.1430804, 0.0606169, 0.7141006 } };
+
+/* A minimal RGB->XYZ profile: header, tag entries, three XYZ tags, the caller's
+ * TRC and optionally a description tag. Not padded to 4-byte boundaries, which
+ * the reader ignores. */
+static int icc_build_ex(unsigned char *out, int outcap, const unsigned char *trc, int trclen,
+                        const unsigned char *desc, int desclen)
+{
+  static const unsigned sig[5] = { 0x7258595Au, 0x6758595Au, 0x6258595Au, 0x72545243u,
+                                   0x64657363u };
+  const int tl[5] = { 20, 20, 20, trclen, desclen };
+  const int ntag = desc ? 5 : 4;
+  int body = 132 + ntag * 12;
+  int total = body + 3 * 20 + trclen + (desc ? desclen : 0);
+  int off = body, i;
+
+  if(total > outcap) return -1;
+  memset(out, 0, (size_t)total);
+  icc_be32(out, (unsigned)total);
+  memcpy(out + 16, "RGB ", 4);
+  memcpy(out + 20, "XYZ ", 4);
+  memcpy(out + 36, "acsp", 4);
+  icc_be32(out + 128, (unsigned)ntag);
+  for(i = 0; i < 3; i++)
+  {
+    unsigned char *e = out + 132 + i * 12;
+    icc_be32(e, sig[i]);
+    icc_be32(e + 4, (unsigned)off);
+    icc_be32(e + 8, 20);
+    memcpy(out + off, "XYZ ", 4);
+    icc_f1516(out + off + 8,  g_icc_prim[i][0]);
+    icc_f1516(out + off + 12, g_icc_prim[i][1]);
+    icc_f1516(out + off + 16, g_icc_prim[i][2]);
+    off += 20;
+  }
+  for(i = 3; i < ntag; i++)
+  {
+    unsigned char *e = out + 132 + i * 12;
+    icc_be32(e, sig[i]);
+    icc_be32(e + 4, (unsigned)off);
+    icc_be32(e + 8, (unsigned)tl[i]);
+    memcpy(out + off, (i == 3) ? trc : desc, (size_t)tl[i]);
+    off += tl[i];
+  }
+  return total;
+}
+
+static int icc_build(unsigned char *out, int outcap, const unsigned char *trc, int trclen)
+{
+  return icc_build_ex(out, outcap, trc, trclen, NULL, 0);
+}
+
+/* 'para': gamma at +12, then a, b, c, d, one more pair per function type. */
+static int icc_trc_para(unsigned char *t, unsigned func, double g,
+                        double a, double b, double c, double d)
+{
+  int n = 16;
+  memcpy(t, "para", 4);
+  icc_be16(t + 8, func);
+  icc_f1516(t + 12, g);
+  if(func >= 1) { icc_f1516(t + 16, a); icc_f1516(t + 20, b); n = 24; }
+  if(func >= 2) { icc_f1516(t + 24, c); n = 28; }
+  if(func >= 3) { icc_f1516(t + 28, d); n = 32; }
+  return n;
+}
+
+static int icc_trc_curv(unsigned char *t, int count, double exp)
+{
+  int i;
+  memcpy(t, "curv", 4);
+  icc_be32(t + 8, (unsigned)count);
+  if(count <= 0) return 12;
+  if(count == 1) { icc_be16(t + 12, (unsigned)(exp * 256.0)); return 14; }
+  for(i = 0; i < count; i++)
+    icc_be16(t + 12 + 2 * i, (unsigned)(pow((double)i / (count - 1), exp) * 65535.0));
+  return 12 + 2 * count;
+}
+
+static int icc_trc_curv_srgb(unsigned char *t, int count)
+{
+  int i;
+  memcpy(t, "curv", 4);
+  icc_be32(t + 8, (unsigned)count);
+  for(i = 0; i < count; i++)
+  {
+    double v = (double)i / (count - 1);
+    icc_be16(t + 12 + 2 * i,
+             (unsigned)((v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)) * 65535.0));
+  }
+  return 12 + 2 * count;
+}
+
+static void test_icc_trc(void)
+{
+  unsigned char prof[4096], trc[1200], dsc[224];
+  double m[9], w[2];
+  int n, t;
+
+  printf("[icc] document profile -> input transfer\n");
+
+  /* The three XYZ tags are the matrix columns and the white point is their sum:
+   * a row/column swap would survive a loose check and still mis-render. */
+  n = icc_build(prof, (int)sizeof prof, trc, icc_trc_para(trc, 0, 1.0, 0, 0, 0, 0));
+  t = -1;
+  check(n > 0 && sf_icc_parse_profile(prof, n, m, w, &t) == 0, "synthetic profile rejected");
+  check(fabs(m[0] - g_icc_prim[0][0]) < 1e-4 && fabs(m[1] - g_icc_prim[1][0]) < 1e-4 &&
+        fabs(m[2] - g_icc_prim[2][0]) < 1e-4 && fabs(m[3] - g_icc_prim[0][1]) < 1e-4 &&
+        fabs(m[4] - g_icc_prim[1][1]) < 1e-4 && fabs(m[8] - g_icc_prim[2][2]) < 1e-4,
+        "the XYZ tags did not land in the matrix columns");
+  {
+    double X = g_icc_prim[0][0] + g_icc_prim[1][0] + g_icc_prim[2][0];
+    double Y = g_icc_prim[0][1] + g_icc_prim[1][1] + g_icc_prim[2][1];
+    double Z = g_icc_prim[0][2] + g_icc_prim[1][2] + g_icc_prim[2][2];
+    check(fabs(w[0] - X / (X + Y + Z)) < 1e-4 && fabs(w[1] - Y / (X + Y + Z)) < 1e-4,
+          "white point was not the chromaticity of the matrix columns");
+  }
+
+  /* Parametric type 3 carrying sRGB's own signature: gamma 2,4 together with
+   * the 1,055 and 12,92 constants. Gamma on its own cannot tell this apart
+   * from a plain 2,4 curve, which is why the parameters are matched. */
+  n = icc_build(prof, (int)sizeof prof, trc,
+                icc_trc_para(trc, 3, 2.4, 1.0 / 1.055, 0.055 / 1.055, 1.0 / 12.92, 0.04045));
+  t = -1;
+  check(n > 0 && sf_icc_parse_profile(prof, n, m, w, &t) == 0 && t == SP_TRANSFER_SRGB,
+        "parametric sRGB signature did not read as sRGB");
+
+  /* ROMM RGB ships as the same function type at gamma 1,8. Returning sRGB for
+   * every type 3 reported ProPhoto documents as sRGB, which is the bug this
+   * case exists to keep fixed. */
+  n = icc_build(prof, (int)sizeof prof, trc,
+                icc_trc_para(trc, 3, 1.8, 1.0, 0.0, 1.0 / 16.0, 0.03125));
+  t = -1;
+  check(n > 0 && sf_icc_parse_profile(prof, n, m, w, &t) == 0 && t == SP_TRANSFER_PROPHOTO,
+        "parametric ROMM curve did not read as ProPhoto");
+
+  n = icc_build(prof, (int)sizeof prof, trc, icc_trc_para(trc, 0, 2.2, 0, 0, 0, 0));
+  t = -1;
+  check(n > 0 && sf_icc_parse_profile(prof, n, m, w, &t) == 0 && t == SP_TRANSFER_G22,
+        "parametric gamma 2,2 did not read as gamma 2,2");
+
+  n = icc_build(prof, (int)sizeof prof, trc, icc_trc_para(trc, 0, 1.0, 0, 0, 0, 0));
+  t = -1;
+  check(n > 0 && sf_icc_parse_profile(prof, n, m, w, &t) == 0 && t == SP_TRANSFER_LINEAR,
+        "parametric gamma 1,0 did not read as linear");
+
+  /* A zero-count 'curv' is the identity curve, and is only 12 bytes long: the
+   * 14-byte floor that used to guard the tag rejected scRGB outright. */
+  n = icc_build(prof, (int)sizeof prof, trc, icc_trc_curv(trc, 0, 0.0));
+  t = -1;
+  check(n > 0 && sf_icc_parse_profile(prof, n, m, w, &t) == 0 && t == SP_TRANSFER_LINEAR,
+        "identity TRC did not read as linear");
+
+  n = icc_build(prof, (int)sizeof prof, trc, icc_trc_curv(trc, 1, 1.8));
+  t = -1;
+  check(n > 0 && sf_icc_parse_profile(prof, n, m, w, &t) == 0 && t == SP_TRANSFER_PROPHOTO,
+        "single-value gamma 1,8 did not read as ProPhoto");
+
+  /* A LUT declares no curve, so it has to be measured. */
+  n = icc_build(prof, (int)sizeof prof, trc, icc_trc_curv_srgb(trc, 512));
+  t = -1;
+  check(n > 0 && sf_icc_parse_profile(prof, n, m, w, &t) == 0 && t == SP_TRANSFER_SRGB,
+        "sRGB LUT did not read as sRGB");
+
+  n = icc_build(prof, (int)sizeof prof, trc, icc_trc_curv(trc, 512, 2.4));
+  t = -1;
+  check(n > 0 && sf_icc_parse_profile(prof, n, m, w, &t) == 0 && t == SP_TRANSFER_G24,
+        "gamma 2,4 LUT did not read as gamma 2,4");
+
+  n = icc_build(prof, (int)sizeof prof, trc, icc_trc_curv(trc, 512, 1.8));
+  t = -1;
+  check(n > 0 && sf_icc_parse_profile(prof, n, m, w, &t) == 0 && t == SP_TRANSFER_PROPHOTO,
+        "gamma 1,8 LUT did not read as ProPhoto");
+
+  /* Nothing the engine models, so the documented fallback rather than a
+   * confidently wrong answer. */
+  n = icc_build(prof, (int)sizeof prof, trc, icc_trc_curv(trc, 512, 0.5));
+  t = -1;
+  check(n > 0 && sf_icc_parse_profile(prof, n, m, w, &t) == 0 && t == SP_TRANSFER_SRGB,
+        "an unmodellable LUT did not fall back to sRGB");
+
+  /* A table shorter than the count it declares: the reader must not walk past
+   * the tag, and falls back rather than guessing. */
+  memcpy(trc, "curv", 4);
+  icc_be32(trc + 8, 1024);
+  memset(trc + 12, 0, 16);
+  n = icc_build(prof, (int)sizeof prof, trc, 28);
+  t = -1;
+  check(n > 0 && sf_icc_parse_profile(prof, n, m, w, &t) == 0 && t == SP_TRANSFER_SRGB,
+        "a truncated LUT did not fall back to sRGB");
+
+  /* The name read-out. A WCS-generated profile carries a description long enough
+   * to overrun the buffer, and one that stops mid-word reads as though it were
+   * the whole name, so a cut has to be marked. */
+  {
+    char nm[64];
+    char longname[200];
+
+    memset(longname, 'x', sizeof longname - 1);
+    longname[sizeof longname - 1] = '\0';
+    memcpy(dsc, "desc", 4);
+    icc_be32(dsc + 8, 199u);
+    memcpy(dsc + 12, longname, 199);
+    n = icc_build_ex(prof, (int)sizeof prof, trc, icc_trc_para(trc, 0, 2.2, 0, 0, 0, 0),
+                     dsc, 12 + 199);
+    nm[0] = '\0';
+    check(n > 0 && sf_icc_profile_name(prof, n, nm, (int)sizeof nm) == 0 &&
+          strlen(nm) == sizeof nm - 1 && strcmp(nm + sizeof nm - 4, "...") == 0,
+          "a truncated profile name was not marked as truncated");
+
+    icc_be32(dsc + 8, 11u); /* count: "Display P3" plus its NUL */
+    memcpy(dsc + 12, "Display P3", 11);
+    n = icc_build_ex(prof, (int)sizeof prof, trc, icc_trc_para(trc, 0, 2.2, 0, 0, 0, 0),
+                     dsc, 12 + 11);
+    nm[0] = '\0';
+    check(n > 0 && sf_icc_profile_name(prof, n, nm, (int)sizeof nm) == 0 &&
+          strcmp(nm, "Display P3") == 0, "a short profile name did not read intact");
+  }
+}
+
 static int run_selftest(void)
 {
   init_hp();
@@ -1969,6 +2221,7 @@ static int run_selftest(void)
   test_preview_fit();
   test_preview_display();
   test_dialog_hook_path();
+  test_icc_trc();
   test_presets();
   printf("\nselftest: %s\n", g_fail ? "FAILED" : "passed");
   return g_fail ? 1 : 0;

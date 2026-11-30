@@ -5,6 +5,24 @@ plug-in) are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+Work on the `dev` branch, not yet released.
+
+### Fixed
+
+- **ROMM RGB no longer reads as sRGB.** The ICC reader returned sRGB for every
+  parametric type-3 curve, but ROMM RGB ships as type 3 at gamma 1,8. sRGB is now
+  recognised by its parameter signature (gamma 2,4 with the 1,055 and 12,92
+  constants) and any other type-3 curve is matched on gamma.
+- **LUT-based TRCs are measured rather than assumed to be sRGB.** A table that
+  declares no curve is compared against the plain curves the engine offers, so
+  gamma 1,8 / 2,2 / 2,4 and linear LUT profiles read correctly. A table matching
+  nothing still falls back to sRGB.
+- **A zero-count TRC reads as linear.** The identity curve, which is how scRGB
+  declares itself, is 12 bytes long, and the reader's 14-byte floor rejected it
+  outright and fell back to sRGB.
+
 ## 0.1.0 — 2026-11-09
 
 First feature-complete release. A single self-contained 64-bit `.8bf` that runs the

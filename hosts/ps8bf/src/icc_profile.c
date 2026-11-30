@@ -55,56 +55,115 @@ static int parse_xyz_tag(const unsigned char *b, unsigned size, double *XYZ)
   return 0;
 }
 
-/* approximate TRC -> closest sp_input_transfer_t enum. */
-static int trc_transfer_from_curv(const unsigned char *tag, unsigned tsize, double *gamma_out)
+/* ------------------------------------------------------- TRC -> transfer --
+ * A TRC declares its curve in one of three shapes, and each needs a different
+ * question: a single gamma value, a parametric curve whose parameters say which
+ * standard curve it is, or a bare LUT that declares nothing and has to be
+ * measured. All three end up snapping onto the curves the engine offers. */
+
+/* Snap a declared gamma onto the closest curve the engine offers. The windows
+ * are deliberately narrow: a gamma landing between them is likelier a misread
+ * tag than a curve worth guessing at, and sRGB is the documented fallback.
+ * 1,8 is ROMM RGB's gamma, which is why it maps to the ProPhoto curve (1,8 with
+ * a linear toe) rather than to a plain gamma. */
+static int trc_transfer_from_gamma(double g)
 {
-  /* 'curv': type(4) + reserved(4) + count(4) at +8, then count u16 entries.
-   * The single-value case reads the u16 at +12, so 14 bytes are required. */
-  if (tsize < 14) return -1;
-  if (tag[0] != 'c' || tag[1] != 'u' || tag[2] != 'r' || tag[3] != 'v') return -1;
-  unsigned count = u32(tag + 8);
-  *gamma_out = 2.2;
-  if (count == 0) return (int)SP_TRANSFER_LINEAR;
-  if (count == 1)
-  {
-    /* single gamma u8.8 */
-    double g = u16(tag + 12) / 256.0;
-    if (g <= 0.2) *gamma_out = 1.0;
-    *gamma_out = (g > 0.2 && g < 5.0) ? g : 2.2;
-    if (*gamma_out < 0.5) return (int)SP_TRANSFER_LINEAR;
-    if (*gamma_out > 1.70 && *gamma_out < 1.95) return SP_TRANSFER_PROPHOTO;
-    if (*gamma_out > 2.15 && *gamma_out < 2.25) return SP_TRANSFER_G22;
-    if (*gamma_out > 2.35 && *gamma_out < 2.45) return SP_TRANSFER_G24;
-    if (*gamma_out > 2.55 && *gamma_out < 2.70) return SP_TRANSFER_G26;
-    if (*gamma_out >= 0.95 && *gamma_out <= 1.05) return (int)SP_TRANSFER_LINEAR;
-    return (int)SP_TRANSFER_SRGB;
-  }
-  /* LUT-based curve: assume sRGB-ish (classic profile). */
+  if (g > 1.70 && g < 1.95) return SP_TRANSFER_PROPHOTO;
+  if (g > 2.15 && g < 2.25) return (int)SP_TRANSFER_G22;
+  if (g > 2.35 && g < 2.45) return (int)SP_TRANSFER_G24;
+  if (g > 2.55 && g < 2.70) return (int)SP_TRANSFER_G26;
+  if (g <= 1.05) return (int)SP_TRANSFER_LINEAR; /* 1,0 and anything flatter */
   return (int)SP_TRANSFER_SRGB;
 }
 
-static int trc_transfer_from_para(const unsigned char *tag, unsigned tsize, double *gamma_out)
+/* A LUT TRC carries no curve, so compare the table against the plain curves and
+ * keep the closest. Assuming sRGB here used to mis-linearise LUT-based gamma
+ * profiles, which are common enough in practice. Sampled rather than exhaustive:
+ * a few hundred points separate these curves cleanly, and this runs on every
+ * render start, not just when the dialog opens. */
+static int trc_transfer_from_lut(const unsigned char *tab, unsigned count)
+{
+  static const int cand[] = { (int)SP_TRANSFER_SRGB, (int)SP_TRANSFER_LINEAR,
+                              (int)SP_TRANSFER_G22, (int)SP_TRANSFER_PROPHOTO,
+                              (int)SP_TRANSFER_G24, (int)SP_TRANSFER_G26 };
+  const unsigned step = (count > 256) ? count / 256 : 1;
+  double best = 1e9;
+  int best_i = (int)SP_TRANSFER_SRGB;
+  size_t k;
+
+  for (k = 0; k < sizeof cand / sizeof cand[0]; k++)
+  {
+    double err = 0.0;
+    unsigned i;
+    for (i = 0; i < count; i += step)
+    {
+      double x = (double)i / (double)(count - 1);
+      double want = u16(tab + i * 2) / 65535.0;
+      double got = sp_transfer_decode(cand[k], (float)x);
+      double d = (want > got) ? want - got : got - want;
+      if (d > err) err = d;
+    }
+    if (err < best) { best = err; best_i = cand[k]; }
+  }
+  /* Nothing close means a tone-mapped or otherwise non-standard table: stay on
+   * the documented fallback rather than give a confidently wrong answer. */
+  if (best > 0.02) return (int)SP_TRANSFER_SRGB;
+  return best_i;
+}
+
+static int trc_transfer_from_curv(const unsigned char *tag, unsigned tsize)
+{
+  /* 'curv': type(4) + reserved(4) + count(4) at +8, then count u16 entries.
+   * Only the single-gamma case needs the 14th byte, so the count alone is
+   * readable from 12: a zero-count table is the identity curve, which is how
+   * scRGB and other linear spaces declare themselves. */
+  if (tsize < 12) return -1;
+  if (tag[0] != 'c' || tag[1] != 'u' || tag[2] != 'r' || tag[3] != 'v') return -1;
+  unsigned count = u32(tag + 8);
+  if (count == 0) return (int)SP_TRANSFER_LINEAR;
+  if (count == 1)
+  {
+    double g;
+    if (tsize < 14) return -1;
+    g = u16(tag + 12) / 256.0; /* single gamma, u8.8 */
+    if (g <= 0.2 || g >= 5.0) return (int)SP_TRANSFER_SRGB;
+    return trc_transfer_from_gamma(g);
+  }
+  /* The LUT is read entry by entry below, so the tag must actually hold it:
+   * require_tag only guarantees the tag lies inside the blob. */
+  if ((size_t)tsize < 12u + 2u * (size_t)count) return -1;
+  return trc_transfer_from_lut(tag + 12, count);
+}
+
+static int trc_transfer_from_para(const unsigned char *tag, unsigned tsize)
 {
   if (tsize < 16 || tag[0] != 'p' || tag[1] != 'a' || tag[2] != 'r' || tag[3] != 'a')
     return -1;
   unsigned func = u16(tag + 8);
-  double g = 1.0;
-  /* para type: reserved 4 bytes at tag+4; curve type u16 at +8.
-     Function 1: Y = X^g, 2: Y=(aX+b)^g+c, etc. */
-  /* parse g as s15.16 at tag+12 for func>=2; func1 uses at +12 too? */
+  double g = 1.0, a = 0.0, b = 0.0, c = 0.0, d = 0.0;
+
+  /* Gamma sits at +12 for every function type; the four parameters follow in
+   * order, each type declaring one more than the last (type 0 is gamma alone,
+   * 16 bytes, type 3 is the full set, 32 bytes). */
   s15_16(tag + 12, &g);
-  if (g <= 0 || g > 10.0) *gamma_out = 2.4; else *gamma_out = g;
-  double c = 0.0, b = 0.0;
-  if (func >= 2 && tsize >= 36) s15_16(tag + 16, &b); /* b? */
-  if (func >= 3 && tsize >= 40) s15_16(tag + 20, &c);
-  /* sRGB-like para: function type 3, offset c ≈ -0.055. */
-  if (func == 3) return (int)SP_TRANSFER_SRGB;
-  if (*gamma_out > 1.70 && *gamma_out < 1.95) return SP_TRANSFER_PROPHOTO;
-  if (*gamma_out > 2.15 && *gamma_out < 2.25) return SP_TRANSFER_G22;
-  if (*gamma_out > 2.35 && *gamma_out < 2.45) return SP_TRANSFER_G24;
-  if (*gamma_out > 2.55 && *gamma_out < 2.70) return SP_TRANSFER_G26;
-  if (*gamma_out <= 1.05) return (int)SP_TRANSFER_LINEAR;
-  return (int)SP_TRANSFER_SRGB;
+  if (func >= 1 && tsize >= 20) s15_16(tag + 16, &a);
+  if (func >= 2 && tsize >= 24) s15_16(tag + 20, &b);
+  if (func >= 3 && tsize >= 28) s15_16(tag + 24, &c);
+  if (func >= 3 && tsize >= 32) s15_16(tag + 28, &d);
+  if (g <= 0.0 || g > 10.0) return (int)SP_TRANSFER_SRGB; /* unreadable */
+
+  /* sRGB is the commonest type-3 curve and gamma cannot identify it: it
+   * declares 2,4 alongside a = 1/1,055, b = 0,055/1,055, a linear-segment slope
+   * of 1/12,92 and a breakpoint at 0,04045, which together are sRGB's own
+   * piecewise curve rather than a plain 2,4 gamma. ROMM RGB also ships as a
+   * type-3 curve, at gamma 1,8, so returning sRGB for every type 3 - as this
+   * function used to - reported ProPhoto documents as sRGB. */
+  if (func == 3 &&
+      fabs(a - (1.0 / 1.055)) < 2e-3 && fabs(b - (0.055 / 1.055)) < 2e-3 &&
+      fabs(c - (1.0 / 12.92)) < 2e-3 && fabs(d - 0.04045) < 2e-3)
+    return (int)SP_TRANSFER_SRGB;
+
+  return trc_transfer_from_gamma(g);
 }
 
 int sf_icc_parse_profile(const void *data, int size, double matrix[9], double white_xy[2], int *transfer_index)
@@ -147,15 +206,15 @@ int sf_icc_parse_profile(const void *data, int size, double matrix[9], double wh
      fall through to g/b if needed. */
   unsigned off, sz;
   int tr = (int)SP_TRANSFER_SRGB;
-  double gamma = 2.2;
   if (require_tag(b, size, 0x72545243, &off, &sz) == 0 && sz >= 4)
   {
     if (b[off] == 'c' && b[off + 1] == 'u' && b[off + 2] == 'r' && b[off + 3] == 'v')
-      tr = trc_transfer_from_curv(b + off, sz, &gamma);
+      tr = trc_transfer_from_curv(b + off, sz);
     else if (b[off] == 'p' && b[off + 1] == 'a' && b[off + 2] == 'r' && b[off + 3] == 'a')
-      tr = trc_transfer_from_para(b + off, sz, &gamma);
+      tr = trc_transfer_from_para(b + off, sz);
     else
       tr = (int)SP_TRANSFER_SRGB;
+    if (tr < 0) tr = (int)SP_TRANSFER_SRGB; /* truncated tag: fall back */
   }
   if (transfer_index) *transfer_index = tr;
   return 0;
@@ -169,7 +228,7 @@ int sf_icc_profile_name(const void *data, int size, char *out, int outlen)
 {
   const unsigned char *b = (const unsigned char *)data;
   unsigned off = 0, sz = 0, i;
-  int n = 0;
+  int n = 0, cut = 0;
 
   if (!b || !out || outlen < 1 || size < 132) return -1;
   out[0] = '\0';
@@ -183,10 +242,11 @@ int sf_icc_profile_name(const void *data, int size, char *out, int outlen)
     unsigned count = u32(b + off + 8);
     unsigned start = off + 12; /* off + 12 <= size is guaranteed above */
     if (count > (unsigned)size - start) count = (unsigned)size - start;
-    for (i = 0; i < count && n < outlen - 1; i++)
+    for (i = 0; i < count; i++)
     {
       unsigned char c = b[start + i];
       if (c == 0) break;
+      if (n >= outlen - 1) { cut = 1; break; }
       out[n++] = (c >= 0x20 && c < 0x7f) ? (char)c : '?';
     }
   }
@@ -205,10 +265,11 @@ int sf_icc_profile_name(const void *data, int size, char *out, int outlen)
     if (roff > (unsigned)size - off) return -1;
     start = off + roff;
     if (rlen > (unsigned)size - start) rlen = (unsigned)size - start;
-    for (j = 0; j + 1 < rlen && n < outlen - 1; j += 2)
+    for (j = 0; j + 1 < rlen; j += 2)
     {
       unsigned cp = ((unsigned)b[start + j] << 8) | b[start + j + 1];
       if (cp == 0) break;
+      if (n >= outlen - 1) { cut = 1; break; }
       out[n++] = (cp >= 0x20 && cp < 0x7f) ? (char)cp : '?';
     }
   }
@@ -218,5 +279,15 @@ int sf_icc_profile_name(const void *data, int size, char *out, int outlen)
   }
 
   out[n] = '\0';
+  /* Mark a cut. The description is the one place a profile carries a long
+   * string, and a name that stops mid-word reads as though it were the whole
+   * name: "WCS profile for sRG" is not a thing, and looks like our bug. */
+  if (cut && outlen >= 5)
+  {
+    out[outlen - 4] = '.';
+    out[outlen - 3] = '.';
+    out[outlen - 2] = '.';
+    out[outlen - 1] = '\0';
+  }
   return n > 0 ? 0 : -1;
 }
