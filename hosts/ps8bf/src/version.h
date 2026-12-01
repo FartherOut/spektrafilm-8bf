@@ -7,7 +7,7 @@
  * describes its own name that way ("spektrafilm"), and the GUI should show the
  * name the way the project does. */
 #define SF_PRODUCT_NAME "spektrafilm"
-#define SF_VERSION "0.1.0"
+#define SF_VERSION "0.2.0"
 
 /* Build identity, shown in the About box and written to the diagnostic log so a
  * loaded DLL can be told apart from a stale copy on the host's disk. Override

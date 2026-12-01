@@ -31,8 +31,8 @@
 /* --------------------------------------------------------- version info -- */
 /* Keep in sync with src/version.h. */
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION     0,1,0,0
- PRODUCTVERSION  0,1,0,0
+ FILEVERSION     0,2,0,0
+ PRODUCTVERSION  0,2,0,0
  FILEFLAGSMASK   0x3fL
  FILEFLAGS       0x0L
  FILEOS          0x40004L
@@ -49,11 +49,11 @@ BEGIN
              * it. Keep the numbers in sync with src/version.h. */
             VALUE "CompanyName",      "spektrafilm\0"
             VALUE "FileDescription",  "spektrafilm film simulation filter\0"
-            VALUE "FileVersion",      "0.1.0\0"
+            VALUE "FileVersion",      "0.2.0\0"
             VALUE "InternalName",     "spektrafilm\0"
             VALUE "OriginalFilename", "spektrafilm.8bf\0"
             VALUE "ProductName",      "spektrafilm-8bf\0"
-            VALUE "ProductVersion",   "0.1.0\0"
+            VALUE "ProductVersion",   "0.2.0\0"
             VALUE "LegalCopyright",   "Engine GPL-3.0-or-later; data pack CC BY-SA 4.0\0"
         END
     END

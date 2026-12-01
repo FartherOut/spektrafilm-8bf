@@ -12,10 +12,13 @@ at quantise, the whole selection processed as one full-frame tile.
 
 ## Status
 
-> **v0.1.0 — feature complete (2026-11-04).** Signed off in Affinity Photo on Windows 11; the full
-> film-simulation surface (ROADMAP §2.1) is implemented, the ImGui dialog + live preview are
-> polished, and the plug-in ships as a single self-contained `.8bf`. Release notes: `CHANGELOG.md`,
-> `docs/GUI_ROADMAP.md` §13.
+> **v0.2.0 in development on `dev` (2026-12-01); v0.1.0 is the released plug-in.** v0.1.0 was
+> signed off in Affinity Photo on Windows 11 (2026-11-04): the full film-simulation surface
+> (ROADMAP §2.1) is implemented, the ImGui dialog + live preview are polished, and the plug-in
+> ships as a single self-contained `.8bf`. What is queued for v0.2.0 is the `Unreleased` section of
+> `CHANGELOG.md`. The colour-management and default-state work in it was built with MSVC and
+> checked in Affinity Photo; the tooltip wording and this version number have not been through a
+> Windows build yet. Release notes for what did ship: `CHANGELOG.md`, `docs/GUI_ROADMAP.md` §13.
 
 Current-state documentation lives in `docs/` (index: `docs/README.md`):
 `ARCHITECTURE.md` (layers and data flows), `BUILDING.md` and `TESTING.md`
