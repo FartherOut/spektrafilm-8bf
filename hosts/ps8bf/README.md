@@ -20,7 +20,8 @@ at quantise, the whole selection processed as one full-frame tile.
 Current-state documentation lives in `docs/` (index: `docs/README.md`):
 `ARCHITECTURE.md` (layers and data flows), `BUILDING.md` and `TESTING.md`
 (both routes, both gates), `PARAMETERS.md` (the parameter contract and
-guardrails), `CONVENTIONS.md` (rules and release process). This README stays
+guardrails), `USER_GUIDE.md` (the same controls explained for users rather than
+developers), `CONVENTIONS.md` (rules and release process). This README stays
 the adapter-centric technical hub and validation log.
 
 **Builds and links end-to-end on Linux/CachyOS via mingw-w64** (validation

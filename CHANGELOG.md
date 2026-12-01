@@ -9,6 +9,14 @@ plug-in) are documented here. The format follows
 
 Work on the `dev` branch, not yet released.
 
+### Added
+
+- `docs/USER_GUIDE.md`, a plain-language guide to the dialog for photographers:
+  every group in dialog order, a sensible order of work, recipes, and what to
+  check when a render looks wrong. Parts of it adapt text from the upstream OFX
+  reference guide (GPL-3.0-or-later); the attribution is in the guide itself and
+  in `SOURCES.md`.
+
 ### Changed
 
 - **Auto-detect input profile is on by default.** Assuming sRGB for a document

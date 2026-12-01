@@ -1,9 +1,12 @@
 # docs/ - index
 
-Status: **current-state, 2026-11-09.** If you are an agent (or human)
+Status: **current-state, 2026-12-01.** If you are an agent (or human)
 catching yourself up on this project: start here, then read
 `ARCHITECTURE.md` and `CONVENTIONS.md`. That trio is the whole current
 truth; everything else is detail or history.
+
+If you use the plug-in rather than build it, read `USER_GUIDE.md` and stop
+there. Everything else in this folder is about the code.
 
 ## Current-state docs (describe the tree as it is)
 
@@ -14,6 +17,7 @@ truth; everything else is detail or history.
 | `BUILDING.md` | How to build on Windows (shipping) and Linux (validation), what the build embeds and enforces, the warning baseline, known traps. |
 | `TESTING.md` | What verifies what: the two Linux gates and every check inside them, the Windows gate, optional probes, which guarantee rests on which test. |
 | `PARAMETERS.md` | The parameter contract: one block with four faces, the complete validator code table, the four guardrail layers, European number formatting. |
+| `USER_GUIDE.md` | The one doc for users rather than developers: what each control does to the picture, a sensible order of work, recipes, and what to check when a render looks wrong. |
 | `ABOUT_BOXES.md` | Findings: the plug-in's two About surfaces, why one is invisible in Affinity, how to force it anyway. |
 
 ## Historical docs (dated records; bodies never rewritten)

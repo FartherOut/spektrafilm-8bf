@@ -68,6 +68,9 @@ controls and Esc cancels; no key applies the settings, because OK and Cancel
 are deliberately outside keyboard focus. Dark is the default theme, the
 *Theme* button switches to light.
 
+What every one of those groups does, in plain language and in dialog order, is
+in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
+
 ## Workflow tips
 
 - Hover over the widgets and controls to see a helpful tooltip.

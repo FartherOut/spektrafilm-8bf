@@ -16,7 +16,7 @@ come from; that one is about what we owe for them.
 | Path | Upstream | Pinned at | Used for |
 |---|---|---|---|
 | `spektra-core/third_party/darktable-spektrafilm` | <https://github.com/darktable-org/darktable-spektrafilm> | `b15cfe1` | Shipping film packs: `packs/0.3.3` is the pristine source that `tools/sync_pack.py` derives the build input `spektra-core/data/pack` from (see below); the darktable `spektra` grain stage is the CPU baseline. |
-| `upstream/spektrafilm-ofx` | <https://github.com/chaert-s/spektrafilm-ofx> | `86476afc` (main, 2026-07-06) | The OFX plug-in we port from: parameter surface, tooltips, shader reference. Its `Resources/data/profiles/archive` supplies the per-channel `bandpass_hanatos2025` that `tools/sync_pack.py` folds in while deriving the build pack — every build route runs the sync and stops if the archive is missing. |
+| `upstream/spektrafilm-ofx` | <https://github.com/chaert-s/spektrafilm-ofx> | `86476afc` (main, 2026-07-06) | The OFX plug-in we port from: parameter surface, tooltips, shader reference. Its `Resources/data/profiles/archive` supplies the per-channel `bandpass_hanatos2025` that `tools/sync_pack.py` folds in while deriving the build pack — every build route runs the sync and stops if the archive is missing. Its `documentation/spektrafilm_reference_guide.pdf` (GPL-3.0-or-later) is the adaptation source for parts of `docs/USER_GUIDE.md`, which carries the attribution; upstream `main` has moved on since the pin, so the guide describes our controls, not its current ones. |
 
 Update a pin deliberately: `git submodule update --remote <path>`, build, run
 the parity harness, then commit the moved pointer.

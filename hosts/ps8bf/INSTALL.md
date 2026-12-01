@@ -53,6 +53,9 @@ is verified to build from as it is written. The MinGW cross-build
 - Presets are stored in `%APPDATA%\spektrafilm\presets\*.json` and can be
   saved/loaded/copied/pasted from the Presets group at the top of the dialog.
 - Middle- or right-click any slider to reset it to the engine default.
+- What every control does to the picture is explained in
+  [`docs/USER_GUIDE.md`](../../docs/USER_GUIDE.md): the groups in dialog order, a
+  sensible order of work, recipes, and what to check when a render looks wrong.
 
 ## 4. Uninstall
 
