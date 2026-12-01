@@ -17,6 +17,8 @@
 #                                the pristine 0.3.3 pack sync_pack.py copies
 #   upstream/spektrafilm-ofx/Resources/data/profiles/archive/
 #                                the archived Hanatos2025 bandpass it merges in
+#   upstream/spektrafilm-ofx/LICENSE.txt
+#                                the licence those archive files come under
 #
 # Tracked-only, deliberately: build output, the derived spektra-core/data/pack
 # and its stamp, __pycache__ and stray .ppm renders are all untracked, so
@@ -75,7 +77,11 @@ git ls-files -z -- . \
   ":(exclude)spektra-core/third_party/darktable-spektrafilm" \
   ":(exclude)upstream" > "$list"
 git -C "$pack_src" ls-files -z | sed -z "s|^|$pack_src/|" >> "$list"
-git -C "$ofx" ls-files -z -- Resources/data/profiles/archive \
+# The archive is data we convey, not data we merely read: a bundle that carries
+# its 28 JSON files ships a part of a GPL-3.0 work, so the licence those files
+# come under travels with them rather than being left behind because it sits at
+# the upstream root instead of inside the directory we need.
+git -C "$ofx" ls-files -z -- Resources/data/profiles/archive LICENSE.txt \
   | sed -z "s|^|$ofx/|" >> "$list"
 
 # -h dereferences symlinks. The tree has none today; it is here so that if one
@@ -122,6 +128,7 @@ for f in hosts/ps8bf/build.ps1 \
          tools/merge_bandpass_hanatos2025.py \
          tools/gen_assets.py \
          spektra-core/third_party/darktable/spektra_core.c \
+         upstream/spektrafilm-ofx/LICENSE.txt \
          LICENSE \
          THIRD-PARTY-NOTICES.md; do
   grep -qxF "$f" <<<"$files_only" || { echo "  missing from bundle: $f" >&2; missing=1; }

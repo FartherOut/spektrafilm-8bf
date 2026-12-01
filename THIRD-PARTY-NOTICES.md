@@ -144,6 +144,12 @@ it, so it is recorded here rather than taking a line in the dialog. See
 as the reference for our own dialog. No source file from it is compiled into the
 `.8bf`.
 
+The Windows source bundle (`tools/package-for-windows.sh`) does convey part of
+it: the 28 archive JSON files, because a build must be able to derive the pack
+without cloning upstream first. Data we convey is still a covered work, so the
+bundle carries the upstream `LICENSE.txt` at its own path, and the required-file
+check in that script refuses to write a bundle without it.
+
 Its `Legal/` directory holds three notices that are worth distinguishing, because
 two of them do **not** apply to what this project builds:
 
