@@ -58,6 +58,21 @@ Work on the `dev` branch, not yet released.
 - **A zero-count TRC reads as linear.** The identity curve, which is how scRGB
   declares itself, is 12 bytes long, and the reader's 14-byte floor rejected it
   outright and fell back to sRGB.
+- **The** *Exposure EV* **tooltip described a state that is not the default.** It
+  claimed the print stage re-normalises mid-grey, so the slider's effect is mainly
+  in the highlights and shadows. That re-normalisation is what *Print auto
+  exposure* does, and it is off by default: on a grey ramp, EV +1 moved the mean
+  output from 170 to 198 and EV -1 to 128, while with auto exposure on both came
+  back to about 170. The tooltip now says brightness moves with it unless that
+  switch is on.
+- **Three more tooltips said less than the code does.** *Push / Pull mode* called
+  **Experimental** "the engine's alternate model"; it now names the actual
+  difference, that Standard steepens the whole film curve by `1,15^stops` while
+  Experimental develops the tone regions by different amounts, so the same number
+  gives a different curve shape rather than a stronger version of the same one.
+  *Preflash M shift* and *Preflash Y shift* now say the wash has its own enlarger
+  light and therefore does not follow the print timing filters, which is how the
+  engine builds it.
 
 ## 0.1.0 — 2026-11-09
 

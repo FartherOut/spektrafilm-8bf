@@ -1531,10 +1531,10 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                      &changed);
     sf_row_d("Exposure EV", &b->exposure_ev, -8.0f, 8.0f, 0.0f, "%.2f",
              "Film Exposure EV: camera exposure before density formation; +1 "
-             "doubles exposure. The print stage re-normalises mid-grey, so the "
-             "visible effect is mainly in the highlights/shadows (and becomes "
-             "stronger at large +/- values). Default 0,00, range -8,00..8,00 "
-             "EV, 0,01 EV steps.", &changed);
+             "doubles exposure. Brightness moves with it unless Print auto "
+             "exposure re-normalises mid-grey (off by default); the effect grows "
+             "at large +/- values. Default 0,00, range -8,00..8,00 EV, 0,01 EV "
+             "steps.", &changed);
     sf_row_check("Auto exposure", &b->auto_exposure,
                  "Meters the frame before the render and offsets the film "
                  "exposure so mid-tones land at the reference density. Default "
@@ -1546,8 +1546,10 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     sf_row_combo("Push / Pull mode", &b->film_push_pull_mode,
                  SF_PUSH_PULL_MODE_LABELS, SF_PUSH_PULL_MODE_COUNT,
                  "Push/Pull mode: Standard maps the stop count onto exposure and "
-                 "curve slope; Experimental is the engine's alternate model. "
-                 "Default Standard.", &changed);
+                 "the whole film curve slope (1,15^stops). Experimental develops "
+                 "the tone regions by different amounts instead, so the same "
+                 "number gives a different curve shape rather than a stronger "
+                 "version of the same one. Default Standard.", &changed);
     sf_row_d("Film push / pull stops", &b->film_push_pull_stops, -4.0f, 4.0f, 0.0f,
              "%.2f",
              "Standard film push or pull in stops: positive push raises "
@@ -1684,11 +1686,13 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "Uniform pre-exposure added to the paper before the image exposure "
              "to lift toe detail. Default 0 (off).", &changed);
     sf_row_d("Preflash M shift", &b->preflash_m_shift, -60.0f, 60.0f, 0.0f, "%.1f",
-             "Magenta filtration applied only to the preflash exposure. Default "
-             "0.", &changed);
+             "Magenta filtration applied to the preflash light only. The wash has "
+             "its own enlarger light, so it does not follow the print timing "
+             "filters. Default 0.", &changed);
     sf_row_d("Preflash Y shift", &b->preflash_y_shift, -60.0f, 60.0f, 0.0f, "%.1f",
-             "Yellow filtration applied only to the preflash exposure. Default "
-             "0.", &changed);
+             "Yellow filtration applied to the preflash light only. The wash has "
+             "its own enlarger light, so it does not follow the print timing "
+             "filters. Default 0.", &changed);
     sf_row_check("Gang printer points", &b->printer_lights_gang,
                  "Link the three printer-light trims. Default off.", &changed);
     sf_row_check("Printer point calibration", &b->printer_light_calibration,
