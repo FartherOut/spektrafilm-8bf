@@ -5,9 +5,17 @@ plug-in) are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 0.2.0 — 2026-12-01
 
-Work on the `dev` branch, not yet released.
+Documentation and correctness, no new engine features. Input profile auto-detect
+is on by default and the parameter block owns *Input transfer*, so the preview
+and the render that gets written agree about the document; the ICC reader now
+identifies the curve a profile declares instead of answering sRGB, and the dialog
+row names the profile actually in force rather than one it did not read. Four
+tooltips described states the code does not have, and now describe the code.
+`docs/USER_GUIDE.md` explains the whole surface for photographers, and the parity
+banner records that **Process negative** is the same render as **Scan negative**
+rather than a third one.
 
 ### Added
 
