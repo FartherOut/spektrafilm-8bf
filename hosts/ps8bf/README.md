@@ -542,6 +542,18 @@ density-curve slopes. Harness coverage: `test_scope_extras`, `test_chem_stages`.
   validation on Windows. Harness coverage: the "RGB→raw method" block in
   `test/run.sh`.
 
+- **Processing mode** (`process_mode`). Three dialog entries, two renders. The CPU
+  engine has one switch, `scan_film` ("develop the film and scan it, skip the
+  print"), so **Scan negative** and **Process negative** both set it and render
+  byte-identical output: `params.c` forces `scan_film` for modes 1 and 2, and
+  nothing else in the tree reads `process_mode`. Upstream's third mode is a
+  distinct GPU path that renders the processed negative through a generated
+  neutral paper weighting (`makeProcessNegativePaperWeights`,
+  `SpektraVulkanRenderer.cpp`) and forces Hanatos 2026; the vendored engine has no
+  CPU equivalent. Kept as a future development item rather than a defect, see the
+  `docs/PORT_PARITY_ROADMAP.md` banner; `docs/USER_GUIDE.md` tells users the two
+  entries are the same in this build.
+
 ## Validation status
 
 Pieces that were re-verified on Linux (`./build-mingw.sh`, then

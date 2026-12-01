@@ -74,6 +74,15 @@ Work on the `dev` branch, not yet released.
   light and therefore does not follow the print timing filters, which is how the
   engine builds it.
 
+### Known limitations (by design / optional)
+
+- **Process negative** renders the same picture as **Scan negative**. The CPU
+  engine has one switch for skipping the print stage, so the third entry in
+  *Processing mode* is a duplicate until a neutral-paper path exists; upstream's
+  version of that mode is a GPU-only render through a generated neutral material.
+  Recorded in the `docs/PORT_PARITY_ROADMAP.md` banner, and stated plainly to users
+  in `docs/USER_GUIDE.md`.
+
 ## 0.1.0 — 2026-11-09
 
 First feature-complete release. A single self-contained 64-bit `.8bf` that runs the

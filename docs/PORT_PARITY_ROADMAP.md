@@ -4,10 +4,18 @@
 > remained before "plugin completion"; by v0.1.0 the engine-backed surface
 > is fully wired (every engine-backed parameter has a dialog control). What
 > this document lists as blockers is therefore mostly implemented; what
-> genuinely remains open is two items: the APD printer-timing spectral
-> calibration (blocked on the licensed `st2065-2a/2b-2020.csv`) and optional
-> OFX golden-image parity (needs a Windows GPU capture) - plus the
-> GPU-only *Effects* family, recorded in `docs/EFFECTS_FAMILY_FINDINGS.md`.
+> genuinely remains open is three items: the APD printer-timing spectral
+> calibration (blocked on the licensed `st2065-2a/2b-2020.csv`), optional
+> OFX golden-image parity (needs a Windows GPU capture), and a distinct
+> *Process negative* render. On that last item the `process` row below
+> overstates what shipped: upstream's `ProcessNegative` renders the processed
+> negative through a generated neutral paper weighting, which is GPU-only, while
+> this port maps mode 2 onto the same develop-and-scan path as mode 1, so the two
+> dialog entries produce byte-identical output (`hosts/ps8bf/src/params.c` forces
+> `scan_film` for both modes and nothing else reads `process_mode`). It is kept as
+> a future development item rather than a defect, and `docs/USER_GUIDE.md` says so
+> plainly to users. Plus the GPU-only *Effects* family, recorded in
+> `docs/EFFECTS_FAMILY_FINDINGS.md`.
 > Current state: `hosts/ps8bf/README.md` §*Validation status* and
 > §*Locked-scope extras*. The body is kept unmodified as the record of how
 > the scope was reasoned about at the time.
