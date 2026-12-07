@@ -4,7 +4,7 @@ backup/
 *.ppm
 build/
 .gradle/
-sf-win-src.tar.gz
+sf-win-src.zip
 gmon.out
 
 # python bytecode from the tools/ scripts — regenerated on every build, since

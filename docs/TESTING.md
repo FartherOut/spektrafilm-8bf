@@ -82,7 +82,7 @@ something looks wrong there.
   `test/run.sh`. The derived pack is not in git, so this is also the test
   that the derivation route alone is sufficient. Related:
   `tools/package-for-windows.sh` bundles the tracked tree plus the two pinned
-  upstream trees flattened in (a tar has no submodules), and verifies the
+  upstream trees flattened in (an archive has no submodules), and verifies the
   archive it wrote.
 
 ## What each layer's guarantee rests on

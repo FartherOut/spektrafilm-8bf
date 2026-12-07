@@ -33,6 +33,11 @@ plug-in) are documented here. The format follows
   doc rules: future work belongs to the plan, and docs, planning and code
   comments carry no questions to, and no answers from, anyone outside this
   repository.
+- `tools/package-for-windows.sh` writes a `.zip` (`sf-win-src.zip`) instead of a
+  `.tar.gz`, so the bundle copies straight to a Windows machine with no
+  unpack-and-repack step. The file selection, the submodule flattening and the
+  post-write checks are unchanged; the script now needs the Info-ZIP `zip`
+  package on the Linux side and fails early if it is missing.
 
 ### Fixed
 
