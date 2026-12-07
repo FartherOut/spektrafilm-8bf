@@ -34,6 +34,13 @@ CORE_SRC := $(DT)/spektra_sim.c $(DT)/spektra_core.c \
 HOST_SRC := $(PSRC)/filter_loop.c $(PSRC)/params.c $(PSRC)/preset.c $(PSRC)/icc_profile.c \
             $(PSRC)/pix_convert.c $(PSRC)/sf_parallel.c $(PSRC)/sf_preview.c
 
+# Vulkan GPU framework (Phase 1). The smoke test is self-contained: it loads
+# the Vulkan loader at runtime and needs no data pack, so it builds and runs
+# independently of the CPU harness above.
+GPU     := $(CORE)/gpu
+VK_INCS := -I$(CORE)/third_party/vulkan-headers/include -I$(GPU)
+VK_SRC  := $(GPU)/test/vk_smoke.c $(GPU)/sf_vulkan.c $(GPU)/sf_vulkan_device.c
+
 .PHONY: all check refrender clean
 
 all: build/harness
@@ -41,6 +48,10 @@ all: build/harness
 build/harness: harness.c $(GEN)/pack_list.h $(CORE_SRC) $(HOST_SRC)
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(INCS) harness.c $(CORE_SRC) $(HOST_SRC) -lm -pthread -o $@
+
+build/vk_smoke: $(VK_SRC)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(VK_INCS) -DVK_NO_PROTOTYPES $(VK_SRC) -ldl -o $@
 
 $(GEN)/pack_list.h: $(REPO)/tools/gen_assets.py
 	@mkdir -p $(GEN)

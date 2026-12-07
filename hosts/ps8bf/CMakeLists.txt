@@ -98,6 +98,19 @@ set(SF_CORE
 set_source_files_properties(${SF_CORE}
   PROPERTIES COMPILE_DEFINITIONS
   "fopen=sf_asset_fopen;fread=sf_asset_fread;fclose=sf_asset_fclose;feof=sf_asset_feof;ftell=sf_asset_ftell;fseek=sf_asset_fseek")
+
+# Vulkan GPU framework (phase 1 of docs/VULKAN_GPU_PLAN.md): the dynamic loader
+# and the device framework. Host-agnostic C; Vulkan is reached at runtime through
+# the loader (LoadLibrary/GetProcAddress), so no Vulkan import library is linked
+# and the import-table invariant (kernel32/user32/gdi32) is preserved (D5/D8).
+# It reads no embedded pack, so it does not get the asset shim above; the
+# VK_NO_PROTOTYPES define is the loader backstop (sf_vulkan.h also sets it).
+set(SF_GPU
+  "${CORE}/gpu/sf_vulkan.c"
+  "${CORE}/gpu/sf_vulkan_device.c")
+set_source_files_properties(${SF_GPU}
+  PROPERTIES COMPILE_DEFINITIONS "VK_NO_PROTOTYPES")
+
 set(SF_HOST
   src/plugin_main.c
   src/params.c
@@ -126,7 +139,7 @@ set(SF_RES
   "${GEN}/pack.rc")
 
 # A MODULE library with no prefix and a .8bf suffix => spektrafilm.8bf.
-add_library(spektrafilm MODULE ${SF_CORE} ${SF_HOST} ${SF_IMGUI} ${SF_RES} res/plugin.def)
+add_library(spektrafilm MODULE ${SF_CORE} ${SF_HOST} ${SF_IMGUI} ${SF_GPU} ${SF_RES} res/plugin.def)
 
 target_include_directories(spektrafilm PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/pi"
@@ -140,7 +153,9 @@ target_include_directories(spektrafilm PRIVATE
   "${CORE}/shims"
   "${CORE}/shims/portability"
   "${CORE}/shims/portability/glib-2.0"
-  "${CORE}/shims/portability/json-glib")
+  "${CORE}/shims/portability/json-glib"
+  "${CORE}/third_party/vulkan-headers/include"
+  "${CORE}/gpu")
 
 add_dependencies(spektrafilm sf_assets sf_pipl)
 

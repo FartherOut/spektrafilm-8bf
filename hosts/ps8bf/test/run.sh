@@ -142,5 +142,17 @@ else
 fi
 
 echo
+echo "== Vulkan compute smoke test (Phase 1 GPU framework) =="
+# Headless end-to-end check of the dynamic loader, device selection, compute
+# pipeline and dispatch against a real ICD. The test skips (exit 0) when no
+# Vulkan runtime or compute device is present, so the gate stays green on
+# Vulkan-less machines; a genuine failure still fails the gate.
+make -C "$here" build/vk_smoke
+if ! "$here/build/vk_smoke"; then
+  echo "  FAIL: Vulkan smoke test"
+  exit 1
+fi
+
+echo
 echo "all harness checks passed"
 

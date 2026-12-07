@@ -19,8 +19,8 @@ Two licences actually shape a distribution:
   About screen" as a place it belongs. Our pack is a *modified* derivative, so
   the modification note travels too.
 
-Everything else is permissive (MIT, BSD-2-Clause, public domain) or consulted at
-maintenance time without being compiled or shipped.
+Everything else is permissive (MIT, BSD-2-Clause, Apache-2.0, public domain) or
+consulted at maintenance time without being compiled or shipped.
 
 ## What ships inside `spektrafilm.8bf`
 
@@ -31,6 +31,7 @@ maintenance time without being compiled or shipped.
 | Dear ImGui 1.93 (full release tree vendored, two backend files patched; built from core + Win32 / DX11 backends) | MIT | `hosts/ps8bf/third_party/imgui/` | `LICENSE.txt` kept unmodified; full text reproduced here. [§6](#6-dear-imgui-193--mit) |
 | `imstb_rectpack.h`, `imstb_textedit.h`, `imstb_truetype.h` (inside ImGui) | public domain / MIT, dual | same tree | Header of each file states both grants; nothing further required. [§6](#6-dear-imgui-193--mit) |
 | Mallett 2019 sRGB reflectance basis table | numbers are published data; the header we ship is GPL-3.0-or-later | `spektra-core/third_party/darktable/spektra_mallett_basis.h` | Banner records where the table was taken from. [§5](#5-spektrafilm-rs--gpl-30-reference-only) |
+| Khronos Vulkan-Headers (C headers only, v1.4.370) | Apache-2.0 OR MIT; this project uses the Apache-2.0 option | `spektra-core/third_party/vulkan-headers/` | `LICENSE.md` and both full texts kept unmodified in `LICENSES/`; headers byte-for-byte upstream. [§9](#9-khronos-vulkan-headers--apache-20-or-mit) |
 | `.8bf` interface declarations | ours; no Adobe licence involved | `hosts/ps8bf/pi/` | Nothing to pass on — no Adobe file is in the tree. [§7](#7-the-8bf-interface-no-adobe-code) |
 
 Not in the binary, but in the repository: the pinned submodule
@@ -166,7 +167,7 @@ two of them do **not** apply to what this project builds:
   reproduced in the sections above and below. Its other two do not reach us: the
   vendored OpenFX SDK headers (BSD-3-Clause, plus an X Consortium notice inside
   `ofxKeySyms.h`) belong to the OFX host layer, and this `.8bf` has none
-  [§9](#9-not-used).
+  [§10](#10-not-used).
 
 ## 5. spektrafilm-rs — GPL-3.0 (reference only)
 
@@ -272,7 +273,33 @@ this project, and are not linked by the binary, whose only static imports are
 this project is GPL-3.0-or-later, and BSD-2-Clause imposes no term that licence
 forbids.
 
-## 9. Not used
+## 9. Khronos Vulkan-Headers — Apache-2.0 OR MIT
+
+The Vulkan C headers are vendored at
+[`spektra-core/third_party/vulkan-headers/`](spektra-core/third_party/vulkan-headers/)
+from [KhronosGroup/Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers)
+tag `v1.4.370` (commit `ca4ece43971296ea761ab4d80425b2bdc142db71`), © 2015-2026
+The Khronos Group Inc. Upstream offers the tree under either Apache-2.0 or MIT;
+this project takes the **Apache-2.0** option. Both full texts are kept unmodified
+in `LICENSES/` (`Apache-2.0.txt`, `MIT.txt`) alongside upstream's own `LICENSE.md`
+summary, and the vendored tree's `VENDORED.md` records the provenance and what was
+copied.
+
+What was copied is the C headers only — `include/vulkan/*.h` (22 files) and the
+`include/vk_video/*.h` codec headers `vulkan_core.h` includes (12 files) — plus
+the licence files. The ~20 MB of C++ RAII bindings are deliberately left out: the
+renderer and the ImGui Vulkan backend both use the C API. The headers are
+otherwise byte-for-byte upstream.
+
+They are compiled into the plug-in's include path (decision D5 in
+`docs/VULKAN_GPU_PLAN.md`: mingw-w64 does not ship them and the build must be
+self-contained). The obligation either grant imposes — keep the copyright and
+permission notice in all copies — is met by the licence texts travelling with the
+distribution, as this file does. No Vulkan import library is linked: the API is
+reached at runtime through a dynamic loader (`spektra-core/gpu/sf_vulkan.c`), so
+the `.8bf` import-table invariant (KERNEL32 / USER32 / GDI32 only) is preserved.
+
+## 10. Not used
 
 Stated because they are easy to assume from the surrounding ecosystem:
 
@@ -281,9 +308,11 @@ Stated because they are easy to assume from the surrounding ecosystem:
   Dear ImGui's own `docs/`, where upstream offers it as a route to language
   bindings we do not take.
 - **No Adobe SDK**, in any form [§7](#7-the-8bf-interface-no-adobe-code).
-- **No OFX host layer, no OpenCL, no GPU code path.** The `.8bf` runs the CPU
-  engine; Direct3D 11 is used only to draw the dialog, and it is loaded at runtime
-  rather than linked.
+- **No OFX host layer, no OpenCL.** The `.8bf` still renders on the CPU engine;
+  the Vulkan framework (dynamic loader + device, phase 1 of
+  `docs/VULKAN_GPU_PLAN.md`) is compiled in but not yet on the render path.
+  Direct3D 11 is used only to draw the dialog, and it is loaded at runtime rather
+  than linked.
 
 ## Keeping this file honest
 

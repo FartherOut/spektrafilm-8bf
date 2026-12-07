@@ -73,9 +73,12 @@ inside, and each is stated where it is enforced.
    dialog stack. Research and a phased plan are in `docs/VULKAN_GPU_PLAN.md`;
    the GPU path is seeded from the OFX plug-in's own Vulkan renderer, so its
    parity reference is the OFX project, not the darktable CPU engine. The six
-   decisions (D1 to D6) at the end of that doc were settled on 2026-12-07; the
-   remaining input is a Windows box for the in-host phases. This is also the
-   prerequisite for item 8.
+   decisions (D1 to D6) at the end of that doc were settled on 2026-12-07.
+   Phase 1 (framework foundation: vendored headers, dynamic loader, device
+   framework, headless smoke test) is complete and validated on this machine;
+   phase 2 (simulation port) proceeds here, and the remaining input is a
+   Windows box for the in-host phases 3 and 4. This is also the prerequisite
+   for item 8.
 
 ## Later - deliberately kept alive
 

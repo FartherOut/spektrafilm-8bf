@@ -38,7 +38,8 @@ INC="-I$here/pi -I$here/src -I$here/res -I$gen
      -I$here/third_party/imgui -I$here/third_party/imgui/backends
      -I$core/third_party/darktable -I$core/sim_port -I$core/shims
      -I$core/shims/portability -I$core/shims/portability/glib-2.0
-     -I$core/shims/portability/json-glib"
+     -I$core/shims/portability/json-glib
+     -I$core/third_party/vulkan-headers/include -I$core/gpu"
 
 # --- sources ----------------------------------------------------------------
 # NOTE: on Windows the real CRT supplies the printf/strtod family. stdio_asset.c
@@ -65,6 +66,8 @@ SRC="
  $here/src/sf_parallel.c
  $here/src/sf_preview.c
  $here/src/assets_win.c
+ $core/gpu/sf_vulkan.c
+ $core/gpu/sf_vulkan_device.c
 "
 
 # Dear ImGui (vendored) + the C++ adapter TUs. Compiled with g++.
@@ -134,7 +137,12 @@ n_c=0
 for f in $SRC; do
   o="$out/$(basename "${f%.c}").o"
   extra=""
-  case "$f" in "$core"/*) extra="$ASSET_DEFS" ;; esac
+  case "$f" in
+    # GPU framework: the Vulkan loader backstop (sf_vulkan.h also defines it),
+    # and no asset shim — it reads no embedded pack.
+    "$core"/gpu/*) extra="-DVK_NO_PROTOTYPES" ;;
+    "$core"/*)     extra="$ASSET_DEFS" ;;
+  esac
   if ! $CC -m64 -O2 -std=gnu11 $WARNFLAGS $extra $INC -c "$f" -o "$o" 2>"$out/compile.log"; then
     echo "FAILED: $f"; cat "$out/compile.log"; exit 1
   fi

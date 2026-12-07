@@ -121,6 +121,20 @@ so they are not pinned in git.
   lists `gradle/`, so `examples/example_android_opengl3/android/gradle/`
   `libs.versions.toml`, which upstream does track, is silently skipped by
   `git add -A` and needs `git add -f`.
+- `spektra-core/third_party/vulkan-headers/` — the Khronos Vulkan **C** headers
+  (Apache-2.0 OR MIT; this project uses the Apache-2.0 option), vendored so the
+  plug-in builds self-contained: mingw-w64 does not ship them and the shipping
+  build must not depend on an external Vulkan SDK (decision D5,
+  `docs/VULKAN_GPU_PLAN.md`). Upstream is
+  <https://github.com/KhronosGroup/Vulkan-Headers>, pinned to tag `v1.4.370` —
+  commit `ca4ece43971296ea761ab4d80425b2bdc142db71`. Only `include/vulkan/*.h`
+  (22 files) and the `include/vk_video/*.h` codec headers `vulkan_core.h`
+  includes (12 files) are copied, plus `LICENSE.md` and `LICENSES/`; the C++
+  RAII bindings (~20 MB) are left out because everything here is C. The tree is
+  otherwise byte-for-byte upstream; `VENDORED.md` inside it records the
+  provenance and refresh instructions. The Vulkan API is reached at runtime
+  through a dynamic loader (`spektra-core/gpu/sf_vulkan.c`), so no Vulkan import
+  library is linked and the import-table invariant holds.
 - `hosts/ps8bf/pi/` — this project's own declaration of the `.8bf` ABI layout,
   written from Adobe's published headers as the reference; no Adobe SDK files are
   vendored (see `hosts/ps8bf/INSTALL.md` and the ABI section of

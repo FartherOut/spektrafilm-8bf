@@ -1,0 +1,20 @@
+#version 450
+/* smoke.comp — minimal compute shader for the Phase 1 Vulkan smoke test.
+ *
+ * Writes a recognisable constant into a storage buffer so the test can prove
+ * the compute pipeline was created, dispatched and completed. The embedded
+ * SPIR-V in vk_smoke.c is generated from this file with:
+ *
+ *   glslc -O -o smoke.spv smoke.comp
+ *
+ * Keep the two in sync if this shader changes.
+ */
+layout(local_size_x = 1) in;
+
+layout(set = 0, binding = 0, std430) buffer Result {
+    uint value;
+} result;
+
+void main() {
+    result.value = 42u + gl_GlobalInvocationID.x;
+}
