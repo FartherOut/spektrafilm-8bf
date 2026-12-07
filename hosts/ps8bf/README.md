@@ -691,6 +691,19 @@ VS 2026):
   gesture was not touched by this change - and it is accepted as it is: on a
   large image the live drag was never quicker than this. The dialog was found
   smoother to operate overall.
+- [x] **Phase 1-2 GPU framework lands inert in-host (2026-12-07).** Built
+  from the packaged source bundle (558 files) with `build.ps1` on VS 18
+  (2026). The report shows the documented baseline: `warnings 5 (warning
+  C4068 x5)`, errors 0, imports `USER32 GDI32 KERNEL32` only, pack
+  `e6ba3f78c114` / `f812b3f4e225`. The new GPU translation units (Vulkan
+  loader, device framework, resource-provider seam, parameter bridge,
+  embedded-resource provider) compile warning-free and add no imports:
+  Vulkan is reached at runtime through `LoadLibrary`, so the import guard
+  holds. `dist\spektrafilm.8bf` (15.8 MiB,
+  `sha256 f90df949b5a886313d3a7c6c45b5022a9e44bc673ac2c02027b59a9776b18b07`)
+  loads in Affinity on Windows and renders exactly as before. The Vulkan
+  renderer is not yet in the shipping render path (it joins at the cutover),
+  so behaviour and performance are unchanged by design.
 
 Still open (cannot be closed on Linux; tracked as items in
 `docs/DEVELOPMENT_PLAN.md`):
