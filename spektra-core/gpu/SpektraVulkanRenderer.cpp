@@ -13,6 +13,7 @@
  */
 #include "SpektraVulkanRenderer.h"
 #include "SpektraProfileCurves.h"
+#include "SpektraResourceProvider.h"
 
 /* Dynamic Vulkan loader (decision D5 / phase 1): sets VK_NO_PROTOTYPES and
  * declares the vk* entry points as extern function pointers filled by
@@ -232,6 +233,50 @@ std::vector<float> readFloatResourceFile(
     return {};
   }
   return data;
+}
+
+/* The default disk-backed ResourceProvider. Wraps the upstream disk-loading
+ * functions above verbatim so the shipping plug-in can swap in an embedded
+ * provider (hosts/ps8bf/src/) without touching this code. See
+ * docs/VULKAN_GPU_PLAN.md "Resource-provider seam". */
+class DiskResourceProvider : public ResourceProvider {
+public:
+  bool readSpirv(
+    const char *relativePath,
+    std::vector<uint32_t> &out,
+    std::string &error
+  ) override {
+    const std::filesystem::path path = findResourcePath(relativePath);
+    if (path.empty()) {
+      error = std::string("Unable to locate Vulkan shader resource ") + relativePath + ".";
+      return false;
+    }
+    out = readSpirvFile(path, error);
+    return !out.empty();
+  }
+
+  bool readFloat(
+    const char *relativePath,
+    uint32_t expectedElementCount,
+    std::vector<float> &out,
+    std::string &error
+  ) override {
+    const std::filesystem::path path = findResourcePath(relativePath);
+    if (path.empty()) {
+      error = std::string("Unable to locate Vulkan float resource ") + relativePath + ".";
+      return false;
+    }
+    out = readFloatResourceFile(path, expectedElementCount, error);
+    return !out.empty();
+  }
+};
+
+/* The active provider. Null means "use the disk provider"; the host installs
+ * its embedded provider once at plugin init via setResourceProvider(). */
+ResourceProvider *gResourceProvider = nullptr;
+
+ResourceProvider &activeResourceProvider() {
+  return gResourceProvider != nullptr ? *gResourceProvider : diskResourceProvider();
 }
 
 bool isSupportedRgba(const ImageView &source, const MutableImageView &destination) {
@@ -1707,15 +1752,9 @@ private:
   }
 
   bool loadShaderModule(const char *relativePath, VkShaderModule &shaderModule) {
-    const std::filesystem::path shaderPath = findResourcePath(relativePath);
-    if (shaderPath.empty()) {
-      lastError = std::string("Unable to locate Vulkan shader resource ") + relativePath + ".";
-      return false;
-    }
-
+    std::vector<uint32_t> spirv;
     std::string spirvError;
-    const std::vector<uint32_t> spirv = readSpirvFile(shaderPath, spirvError);
-    if (spirv.empty()) {
+    if (!activeResourceProvider().readSpirv(relativePath, spirv, spirvError)) {
       lastError = spirvError;
       return false;
     }
@@ -2649,6 +2688,15 @@ std::array<float, 3> scanIlluminantToOutputRgb(
 }
 
 } // namespace
+
+ResourceProvider &diskResourceProvider() {
+  static DiskResourceProvider instance;
+  return instance;
+}
+
+void setResourceProvider(ResourceProvider *provider) {
+  gResourceProvider = provider;
+}
 
 struct VulkanRenderer::Impl {
   struct ScratchBuffer {
@@ -3873,15 +3921,14 @@ bool VulkanRenderer::Impl::loadHanatosSpectraData() {
     return true;
   }
 
-  const std::filesystem::path lutPath = findResourcePath("SpektraHanatos2025Spectra.f32");
-  if (lutPath.empty()) {
-    lastError = "Unable to locate SpektraHanatos2025Spectra.f32 for Vulkan Hanatos RGB-to-raw.";
-    return false;
-  }
-
+  std::vector<float> data;
   std::string resourceError;
-  std::vector<float> data = readFloatResourceFile(lutPath, hanatos.elementCount, resourceError);
-  if (data.empty()) {
+  if (!activeResourceProvider().readFloat(
+    "SpektraHanatos2025Spectra.f32",
+    hanatos.elementCount,
+    data,
+    resourceError
+  )) {
     lastError = resourceError;
     return false;
   }
@@ -3894,19 +3941,14 @@ bool VulkanRenderer::Impl::loadOutputGamutCompressionData() {
     return true;
   }
 
-  const std::filesystem::path dataPath = findResourcePath("SpektraOutputGamutCompression.f32");
-  if (dataPath.empty()) {
-    lastError = "Unable to locate SpektraOutputGamutCompression.f32 for Vulkan output gamut compression.";
-    return false;
-  }
-
+  std::vector<float> data;
   std::string resourceError;
-  std::vector<float> data = readFloatResourceFile(
-    dataPath,
+  if (!activeResourceProvider().readFloat(
+    "SpektraOutputGamutCompression.f32",
     kSpektraOutputGamutCompressionElementCount,
+    data,
     resourceError
-  );
-  if (data.empty()) {
+  )) {
     lastError = resourceError;
     return false;
   }

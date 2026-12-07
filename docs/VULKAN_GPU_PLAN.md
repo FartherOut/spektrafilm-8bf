@@ -441,6 +441,47 @@ reference. An upstream shader fix is a clean re-copy; an upstream host-code
 change is a bounded merge against the pin. Upstream updates are treated as
 deliberate, planned work, never an automatic pull.
 
+### Resource-provider seam (phase 2 design, 2026-12-07)
+
+The renderer loads twelve resources: ten SPIR-V shader modules
+(`shaders/*.comp.spv`, about 500 KB in total) and two float32 LUTs,
+`SpektraHanatos2025Spectra.f32` (11,943,936 bytes) and
+`SpektraOutputGamutCompression.f32` (1,872 bytes). Upstream reads them from
+disk through `findResourcePath`, `readSpirvFile` and `readFloatResourceFile`.
+The shipping `.8bf` has no filesystem to read from, so these must be served
+from embedded RCDATA; this is the resource-loading adaptation the
+upstream-update strategy above isolates.
+
+The seam is a small interface, `spektra-core/gpu/SpektraResourceProvider.h`:
+a `ResourceProvider` with two virtual methods, `readSpirv(relativePath, out,
+error)` and `readFloat(relativePath, expectedElementCount, out, error)`, plus
+`diskResourceProvider()` (the default) and `setResourceProvider()` (passing
+null restores the disk provider). The renderer's three load sites
+(`loadShaderModule`, `loadHanatosSpectraData`,
+`loadOutputGamutCompressionData`) call the active provider instead of touching
+the filesystem.
+
+- The **disk provider** is the default and wraps the upstream
+  `findResourcePath`, `readSpirvFile` and `readFloatResourceFile` functions
+  verbatim, so the upstream disk-loading code stays byte-identical and the
+  headless render test, which sets `SPEKTRAFILM_RESOURCE_DIR`, exercises it
+  unchanged.
+- The **embedded provider** lives in `hosts/ps8bf/src/` and implements
+  `ResourceProvider` over `sf_asset_lookup`. The ten shaders and the
+  output-gamut-compression LUT are embedded as new RCDATA resources. The
+  spectra LUT is **not** embedded a second time: per D4 the pack's
+  `pack/spectra_lut.f32` asset is bit-identical to the generator's
+  `SpektraHanatos2025Spectra.f32` (re-verified 2026-12-07, sha256
+  `d615aaed...320f`, 11,943,936 bytes), so the embedded provider maps the
+  renderer's `SpektraHanatos2025Spectra.f32` request onto the pack asset and
+  strips the SFS2 header at read time (32-byte header plus the 22-byte
+  `irradiance_xy_tc@0.3.3` id section, float32 payload at offset 54). This
+  saves about 11.9 MB in the shipped binary.
+- The provider is a single global pointer, installed once at plugin init
+  before the first render and read during resource loads; it is never mutated
+  afterwards, so it is race-free. The renderer does not take ownership; the
+  provider must outlive every renderer that uses it.
+
 ## Evidence
 
 - Upstream repo state: GitHub API queries on 2026-12-07 (commits, tags,
