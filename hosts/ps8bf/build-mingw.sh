@@ -36,6 +36,17 @@ python3 "$here/tools/gen_pipl.py" "$here/res/pipl.bin"
 # The renderer's film/paper indexing order (OFX legacy order), the single source
 # of truth for the parameter bridge's name-based stock mapping. Pure stdlib.
 python3 "$core/gpu/tools/gen_ofx_stock_order.py" "$gen/sf_ofx_stock_order.h"
+# The Vulkan renderer's embedded resources (ten SPIR-V shader modules + the
+# output-gamut LUT), committed under spektra-core/gpu/resources (generated once
+# on the Linux dev machine; see that directory's README), so this build needs no
+# shader compiler and no scientific Python. gen_gpu_assets.py emits the
+# resource-id table + the .rc; ids start at 4000, clear of the pack's 3000-range.
+# The spectra LUT is not embedded a second time (decision D4): the embedded
+# provider maps the renderer's request onto the pack's spectra asset.
+python3 "$core/gpu/tools/gen_gpu_assets.py" \
+  --shaders "$core/gpu/resources/shaders" \
+  --gamut "$core/gpu/resources/SpektraOutputGamutCompression.f32" \
+  "$gen"
 
 INC="-I$here/pi -I$here/src -I$here/res -I$gen
      -I$here/third_party/imgui -I$here/third_party/imgui/backends
@@ -85,6 +96,8 @@ CXX_SRC="
  $here/src/sf_d3d11.cpp
  $here/src/sf_gui_imgui.cpp
  $here/src/sf_gpu_params.cpp
+ $core/gpu/SpektraResourceProvider.cpp
+ $here/src/sf_gpu_resources.cpp
 "
 
 # ImGui config: drop obsolete API + demo, disable the Win32 shell/IME helpers
@@ -102,6 +115,7 @@ ASSET_DEFS="-Dfopen=sf_asset_fopen -Dfread=sf_asset_fread -Dfclose=sf_asset_fclo
 # --- resources --------------------------------------------------------------
 $RC "$here/res/resource.rc" -O coff -o "$out/resource.o" -I"$here/res"
 $RC "$gen/pack.rc"          -O coff -o "$out/pack.o"
+$RC "$gen/gpu_assets.rc"    -O coff -o "$out/gpu_assets.o"
 
 # --- compile + link ---------------------------------------------------------
 # -municode not needed (ANSI Win32). kernel32 comes from the CRT; user32 (window
@@ -174,7 +188,7 @@ done
 
 rm -f "$out/compile.log"
 $CXX -m64 -shared -static -o "$out/spektrafilm.8bf" \
-    $cc_obj $cxx_obj "$out/resource.o" "$out/pack.o" \
+    $cc_obj $cxx_obj "$out/resource.o" "$out/pack.o" "$out/gpu_assets.o" \
     "$here/res/plugin.def" \
     -luser32 -lgdi32
 
@@ -200,7 +214,7 @@ echo
 echo "== build report =="
 printf "  %-12s %s\n" "compiler"   "$($CC --version | head -1)"
 printf "  %-12s %s\n" "C++"        "$($CXX --version | head -1)"
-printf "  %-12s %s\n" "sources"    "$n_c C, $n_cxx C++ (+ 2 generated resources)"
+printf "  %-12s %s\n" "sources"    "$n_c C, $n_cxx C++ (+ 3 generated resources)"
 printf "  %-12s %s\n" "warnings"   "$warn_total${warn_by:+  ($warn_by)}"
 printf "  %-12s %s\n" "pack"       "$pack_info"
 printf "  %-12s %s (%s bytes)\n" "artifact" "$out/spektrafilm.8bf" \

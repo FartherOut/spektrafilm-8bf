@@ -271,10 +271,9 @@ public:
   }
 };
 
-/* The active provider. Null means "use the disk provider"; the host installs
- * its embedded provider once at plugin init via setResourceProvider(). */
-ResourceProvider *gResourceProvider = nullptr;
-
+/* The active provider lookup. gResourceProvider is owned by
+ * SpektraResourceProvider.cpp (declared extern in SpektraResourceProvider.h);
+ * null means "use the disk provider". */
 ResourceProvider &activeResourceProvider() {
   return gResourceProvider != nullptr ? *gResourceProvider : diskResourceProvider();
 }
@@ -2692,10 +2691,6 @@ std::array<float, 3> scanIlluminantToOutputRgb(
 ResourceProvider &diskResourceProvider() {
   static DiskResourceProvider instance;
   return instance;
-}
-
-void setResourceProvider(ResourceProvider *provider) {
-  gResourceProvider = provider;
 }
 
 struct VulkanRenderer::Impl {

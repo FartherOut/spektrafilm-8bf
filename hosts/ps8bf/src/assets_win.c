@@ -11,6 +11,7 @@
 
 #include "assets.h"
 #include "asset_ids.h"
+#include "gpu_asset_ids.h"
 
 static HINSTANCE g_hinst = NULL;
 
@@ -27,11 +28,17 @@ const unsigned char *sf_asset_lookup(const char *path, size_t *len)
   if(len) *len = 0;
   if(!g_hinst || !path) return NULL;
 
-  for(i = 0; i < SF_ASSET_RES_N; i++)
+  /* Data pack (SF_ASSET_RES, ids 3000+) then the Vulkan renderer's embedded
+   * resources (SF_GPU_ASSET_RES, ids 4000+). The two tables are disjoint by
+   * path prefix ("pack/..." vs "gpu/..."), so the second loop only runs when
+   * the first misses. */
+  for(i = 0; i < SF_ASSET_RES_N + SF_GPU_ASSET_RES_N; i++)
   {
-    if(strcmp(path, SF_ASSET_RES[i].path) == 0)
+    const sf_asset_res_t *e = (i < SF_ASSET_RES_N)
+      ? &SF_ASSET_RES[i] : &SF_GPU_ASSET_RES[i - SF_ASSET_RES_N];
+    if(strcmp(path, e->path) == 0)
     {
-      HRSRC hr = FindResourceA(g_hinst, MAKEINTRESOURCEA(SF_ASSET_RES[i].id),
+      HRSRC hr = FindResourceA(g_hinst, MAKEINTRESOURCEA(e->id),
                                RT_RCDATA);
       HGLOBAL hg;
       void *p;

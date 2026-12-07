@@ -93,6 +93,30 @@ add_custom_command(
   COMMENT "gen_ofx_stock_order: renderer stock indexing order")
 add_custom_target(sf_ofx_stock_order DEPENDS "${GEN}/sf_ofx_stock_order.h")
 
+# --- generated: Vulkan renderer resource ids + RCDATA (embedded provider) ----
+# The shipping .8bf serves the Vulkan renderer's SPIR-V shader modules and the
+# output-gamut LUT from embedded RCDATA (hosts/ps8bf/src/sf_gpu_resources.cpp).
+# The artefacts are committed under spektra-core/gpu/resources (generated once
+# on the Linux dev machine with glslc + the profile-curve generator; see that
+# directory's README), so this build needs no shader compiler and no scientific
+# Python stack. gen_gpu_assets.py emits the resource-id table and the .rc; the
+# ids start at 4000, clear of the data pack's 3000-range. The spectra LUT is
+# not embedded a second time: the embedded provider maps the renderer's request
+# onto the pack's pack/spectra_lut.f32 asset (decision D4).
+file(GLOB SF_GPU_SHADER_SPV "${CORE}/gpu/resources/shaders/*.comp.spv")
+add_custom_command(
+  OUTPUT "${GEN}/gpu_asset_ids.h" "${GEN}/gpu_assets.rc"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${GEN}"
+  COMMAND ${Python3_EXECUTABLE} "${CORE}/gpu/tools/gen_gpu_assets.py"
+          --shaders "${CORE}/gpu/resources/shaders"
+          --gamut "${CORE}/gpu/resources/SpektraOutputGamutCompression.f32"
+          "${GEN}"
+  DEPENDS "${CORE}/gpu/tools/gen_gpu_assets.py"
+          "${CORE}/gpu/resources/SpektraOutputGamutCompression.f32"
+          ${SF_GPU_SHADER_SPV}
+  COMMENT "gen_gpu_assets: embedded Vulkan renderer resources")
+add_custom_target(sf_gpu_assets DEPENDS "${GEN}/gpu_asset_ids.h" "${GEN}/gpu_assets.rc")
+
 # --- sources ----------------------------------------------------------------
 # The real CRT supplies the printf/strtod family on Windows. stdio_asset.c is
 # linked so the engine's file reads resolve against the RCDATA pack served by
@@ -125,7 +149,12 @@ set_source_files_properties(${SF_CORE}
 # VK_NO_PROTOTYPES define is the loader backstop (sf_vulkan.h also sets it).
 set(SF_GPU
   "${CORE}/gpu/sf_vulkan.c"
-  "${CORE}/gpu/sf_vulkan_device.c")
+  "${CORE}/gpu/sf_vulkan_device.c"
+  # The resource-provider global + setter (phase 2 seam). C++, host-agnostic;
+  # split out of the renderer TU so the host's embedded provider links without
+  # the renderer (which joins at the phase 4 cutover). It reads no Vulkan
+  # entry points, so the VK_NO_PROTOTYPES define below is inert for it.
+  "${CORE}/gpu/SpektraResourceProvider.cpp")
 set_source_files_properties(${SF_GPU}
   PROPERTIES COMPILE_DEFINITIONS "VK_NO_PROTOTYPES")
 
@@ -146,7 +175,12 @@ set(SF_HOST
   # persisted sf_params_block onto the Vulkan renderer's RenderParams. Host-side
   # C++ (it needs params.h and the generated pack/stock-order headers); nothing
   # calls it yet, so it is inert until the GPU render path is wired in.
-  src/sf_gpu_params.cpp)
+  src/sf_gpu_params.cpp
+  # Embedded Vulkan resource provider (phase 2 seam): serves the renderer's
+  # SPIR-V shaders and output-gamut LUT from the embedded RCDATA via
+  # sf_asset_lookup. Installed from DllMain; inert until the renderer joins at
+  # the phase 4 cutover. Windows-only (sf_asset_lookup is the Win32 backend).
+  src/sf_gpu_resources.cpp)
 
 # Dear ImGui (vendored, pinned, MIT) — core + the official Win32/DX11 backends.
 set(IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
@@ -159,7 +193,8 @@ set(SF_IMGUI
   "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp")
 set(SF_RES
   res/resource.rc
-  "${GEN}/pack.rc")
+  "${GEN}/pack.rc"
+  "${GEN}/gpu_assets.rc")
 
 # A MODULE library with no prefix and a .8bf suffix => spektrafilm.8bf.
 add_library(spektrafilm MODULE ${SF_CORE} ${SF_HOST} ${SF_IMGUI} ${SF_GPU} ${SF_RES} res/plugin.def)
@@ -180,7 +215,7 @@ target_include_directories(spektrafilm PRIVATE
   "${CORE}/third_party/vulkan-headers/include"
   "${CORE}/gpu")
 
-add_dependencies(spektrafilm sf_assets sf_pipl sf_ofx_stock_order)
+add_dependencies(spektrafilm sf_assets sf_pipl sf_ofx_stock_order sf_gpu_assets)
 
 set_target_properties(spektrafilm PROPERTIES
   PREFIX "" SUFFIX ".8bf" OUTPUT_NAME "spektrafilm")

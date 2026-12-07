@@ -55,4 +55,9 @@ ResourceProvider &diskResourceProvider();
  * render; the pointer is never mutated afterwards. */
 void setResourceProvider(ResourceProvider *provider);
 
+/* Internal: the active provider pointer, owned by SpektraResourceProvider.cpp.
+ * Null means "use the disk provider". The renderer's active-provider lookup
+ * reads this; hosts do not touch it directly. */
+extern ResourceProvider *gResourceProvider;
+
 } // namespace spektrafilm

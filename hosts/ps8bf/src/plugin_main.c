@@ -21,6 +21,7 @@
 #include "assets_win.h"
 #include "sf_gui.h"
 #include "sf_parallel.h"
+#include "sf_gpu_resources.h"
 #include "version.h"
 #include "build_date.h"
 
@@ -303,6 +304,11 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved)
   {
     g_sf_hinst = hinst;
     sf_asset_set_hinstance(hinst);
+    /* Serve the Vulkan renderer's resources from the embedded RCDATA (the
+     * provider reads through sf_asset_lookup, so the hinstance must be set
+     * first). Inert until the renderer joins the build at the phase 4
+     * cutover; nothing reads the provider pointer before then. */
+    sf_gpu_install_resource_provider();
     sf_init_log_path();
   }
   else if(reason == DLL_PROCESS_DETACH)

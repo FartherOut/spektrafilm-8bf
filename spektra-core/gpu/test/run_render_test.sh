@@ -71,11 +71,13 @@ CC="${CC:-gcc}"
 "$CXX" -std=c++17 -Wall -Wextra -DVK_NO_PROTOTYPES $VKINC $GPUINC \
   -c "$gpu/SpektraVulkanRenderer.cpp" -o "$obj/renderer.o"
 "$CXX" -std=c++17 -Wall -Wextra $GPUINC \
+  -c "$gpu/SpektraResourceProvider.cpp" -o "$obj/resourceprovider.o"
+"$CXX" -std=c++17 -Wall -Wextra $GPUINC \
   -c "$build/SpektraGeneratedProfileCurves.cpp" -o "$obj/profilecurves.o"
 "$CXX" -std=c++17 -Wall -Wextra -DVK_NO_PROTOTYPES $VKINC $GPUINC \
   -c "$here/vk_render_test.cpp" -o "$obj/test.o"
-"$CXX" -std=c++17 "$obj/sf_vulkan.o" "$obj/renderer.o" "$obj/profilecurves.o" \
-  "$obj/test.o" -o "$build/vk_render_test" -ldl
+"$CXX" -std=c++17 "$obj/sf_vulkan.o" "$obj/renderer.o" "$obj/resourceprovider.o" \
+  "$obj/profilecurves.o" "$obj/test.o" -o "$build/vk_render_test" -ldl
 
 # 5. run. SPEKTRAFILM_RESOURCE_DIR points the renderer at $build.
 echo "== vk_render_test ($mode) =="

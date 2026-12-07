@@ -1,0 +1,67 @@
+# Vulkan renderer resources (committed build artefacts)
+
+The shipping `.8bf` serves the Vulkan renderer's resources from embedded
+RCDATA (see `hosts/ps8bf/src/sf_gpu_resources.cpp` and the resource-provider
+seam in `docs/VULKAN_GPU_PLAN.md`). This directory holds the artefacts that
+get embedded, committed to the repository so the shipping build needs no
+shader compiler and no scientific Python stack.
+
+## What is here
+
+| File | Renderer request | Source |
+|------|------------------|--------|
+| `shaders/<Name>.comp.spv` (ten) | `shaders/<Name>.comp.spv` | compiled from `upstream/spektrafilm-ofx/shaders/vulkan/<Name>.comp` |
+| `SpektraOutputGamutCompression.f32` | `SpektraOutputGamutCompression.f32` | `spektra-core/gpu/tools/generate_profile_curves.py` |
+
+The spectra LUT (`SpektraHanatos2025Spectra.f32`) is deliberately **not** here:
+per decision D4 the data pack's `pack/spectra_lut.f32` asset is bit-identical
+to the generator's spectra LUT, so the embedded provider maps the renderer's
+request onto the pack asset and strips the SFS2 header at read time. That
+saves about 11.9 MB in the shipped binary.
+
+## Why these are committed
+
+The shipping build (MSVC on Windows, and the mingw validation build) must keep
+its prerequisite list short: Visual Studio, CMake and a plain Python 3. The
+ten SPIR-V modules would otherwise need `glslc` at build time, and the
+output-gamut LUT would otherwise need the full profile-curve generator
+(numpy, scipy, colour-science) on the build machine. Both artefacts are
+deterministic and derived from the *pinned* OFX submodule, so they are
+generated once here and committed; the build embeds them verbatim.
+
+## Regeneration
+
+Run these on a machine with the toolchain (the Linux development machine has
+it). Regenerate whenever the OFX submodule pin moves, or the vendored
+generator changes, then commit the result.
+
+Shaders (glslc, the same invocation the headless render test uses):
+
+```sh
+for src in upstream/spektrafilm-ofx/shaders/vulkan/*.comp; do
+  name="$(basename "$src" .comp)"
+  glslc -fshader-stage=compute "$src" -o "spektra-core/gpu/resources/shaders/$name.comp.spv"
+done
+```
+
+Output-gamut LUT (the vendored generator; needs numpy/scipy/colour-science):
+
+```sh
+SPEKTRAFILM_GPU_PYTHON=/path/to/venv/bin/python \
+  spektra-core/gpu/tools/regenerate_profile_curves.sh /tmp/gpu_regen
+cp /tmp/gpu_regen/SpektraOutputGamutCompression.f32 \
+   spektra-core/gpu/resources/SpektraOutputGamutCompression.f32
+```
+
+The headless render test (`spektra-core/gpu/test/run_render_test.sh`)
+compiles the same GLSL with the same `glslc` invocation into `build/gpu/`;
+the committed modules here are byte-identical to that output (glslc is
+deterministic for a given version and input).
+
+## Provenance and licence
+
+The ten GLSL compute shaders are derived from `chaert-s/spektrafilm-ofx`
+(pinned at `86476afc`), GPL-3.0-or-later; the compiled SPIR-V modules are
+derivative works under the same licence. The output-gamut LUT is produced by
+the vendored generator (`generate_profile_curves.py`, also derived from the
+OFX tree). See `THIRD-PARTY-NOTICES.md` section 4 for the full attribution.

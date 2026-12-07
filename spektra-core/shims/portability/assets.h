@@ -11,6 +11,13 @@
 
 #include <stddef.h>
 
+/* Consumed from C++ as well as C (the embedded Vulkan resource provider,
+ * hosts/ps8bf/src/sf_gpu_resources.cpp, calls sf_asset_lookup), so the
+ * declarations carry C linkage; a no-op for the C translation units. */
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct sf_asset_t
 {
   const char *path;         /* normalised relative path, e.g. "pack/pack.json" */
@@ -24,3 +31,7 @@ extern const int sf_assets_n;
 /* Exact-match lookup on a normalised path ("pack/pack.json"). Returns the
  * data pointer and length, or NULL when the path is not embedded. */
 const unsigned char *sf_asset_lookup(const char *path, size_t *len);
+
+#ifdef __cplusplus
+}
+#endif

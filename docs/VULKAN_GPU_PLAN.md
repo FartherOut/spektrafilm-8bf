@@ -482,6 +482,20 @@ the filesystem.
   afterwards, so it is race-free. The renderer does not take ownership; the
   provider must outlive every renderer that uses it.
 
+**Build strategy for the GPU artefacts (decided 2026-12-07).** The ten SPIR-V
+shaders and `SpektraOutputGamutCompression.f32` are committed under
+`spektra-core/gpu/resources/` (with a `README.md` recording provenance and the
+regeneration steps) and the shipping builds embed them directly. This departs
+from compiling the shaders in the shipping build: the Windows build
+(`build.ps1`) should need only Visual Studio, CMake and plain Python 3, and
+build-time GLSL compilation or LUT generation would add `glslc` and
+numpy/scipy/colour as Windows prerequisites. Committing keeps the prerequisites
+minimal, is deterministic and reviewable, and moves regeneration to a
+documented Linux dev step (`glslc` plus `regenerate_profile_curves.sh`).
+`gen_gpu_assets.py` reads the committed files and emits the resource-id table
+and `.rc`; the profile-curve tables remain a build-time artefact (regenerated,
+not committed), as noted above.
+
 ## Evidence
 
 - Upstream repo state: GitHub API queries on 2026-12-07 (commits, tags,
