@@ -1,0 +1,130 @@
+# Development plan
+
+Status: **current, 2026-12-02.** The forward-looking list: what is worth doing,
+what is waiting on something, and what is parked with a reason. v0.2.0 is
+shipped; nothing here is committed to a date.
+
+This is the only place new work is proposed. `ROADMAP.md` is frozen as the
+record of how the plug-in got to v0.1.0, and the other roadmaps under `docs/`
+are closed records with banners. Current state of the tree is in
+`ARCHITECTURE.md`, `CONVENTIONS.md` and the hub README; this doc is the only
+one that describes work that has not happened.
+
+**Maintenance:** one item per entry, with what it needs and where its evidence
+lives. When an item ships, delete it here and let `CHANGELOG.md` carry it. When
+an item is refused, move it to *Out* with the reason, so the answer is on the
+record the next time someone asks.
+
+## Standing constraints
+
+These are not up for revision inside a task; they are the frame the work moves
+inside, and each is stated where it is enforced.
+
+- SDR still images, space-preserving output, no video (`hosts/ps8bf/README.md`).
+- Windows and MSVC are the shipping build; the two Linux gates validate.
+- Vendored code is never edited: `spektra-core/third_party/**`,
+  `upstream/**` (`docs/CONVENTIONS.md`).
+- Byte-parity with the reference engine is the contract. Anything that changes
+  the default render is a decision to be made, not a refactor to be slipped in.
+
+## Now - no new evidence needed
+
+1. **Process negative (mode 2).** Upstream renders a processed negative through
+   a generated neutral paper weighting, which is GPU-only; this port maps mode 2
+   onto the same develop-and-scan path as mode 1, so the two dialog entries
+   produce byte-identical output. Recorded in the `docs/PORT_PARITY_ROADMAP.md`
+   banner and stated plainly in `docs/USER_GUIDE.md`. Either give mode 2 a real
+   CPU render (which needs the weighting recovered from the compiled `.spv`)
+   or drop the entry and take the compatibility hit. Needs a decision first.
+2. **Factory preset set.** The dialog already saves, applies, exports and
+   imports named presets (`hosts/ps8bf/src/preset.c`, hand-editable JSON keyed
+   on pack stems). What it lacks is a set that ships with the plug-in: a short
+   list of named looks a photographer can start from instead of thirty controls.
+   Needs a curated list, a read-only source for it, and a few lines in the
+   Presets group. The interesting part is editorial, not technical.
+3. **In-dialog group intros (Layer 3).** The dialog's groups explain themselves
+   only by their controls. A one-or-two-line intro per group, in the same voice
+   as the tooltips, is the cheapest remaining comprehension win. The guide
+   carries these texts already, so the wording exists.
+4. **Split the advanced part of the user guide.** `docs/USER_GUIDE.md` is one
+   file for both audiences; the Grain, Scanner and Halation groups are the
+   longest and are aimed at people who want to model a specific film. Either
+   trim those three to about sixty lines or move them into a companion doc.
+   Decide which, because "long but complete" and "short" cannot both win.
+
+## Next - needs a decision, a Windows box, or both
+
+5. **OFX golden-image parity.** Compare rendered images against the OFX plug-in
+   rather than only against `tools/refrender`, which is the same engine the
+   plug-in embeds and so proves the port, not the model. Needs a Windows GPU
+   capture (`SpektraVulkanCopyHarness`) and an image-diff reporter in
+   `tools/parity/`. Optional for release; it is the only check that would catch
+   a shared misunderstanding between the port and the engine.
+6. **Granular surface reconciliation.** The rows the parity inventory marks
+   `Partial`, plus the granular controls the `ROADMAP.md` banner of 2026-10-14
+   queued: the full halation set, grain micro-structure beyond what the CPU path
+   models, the physical lens model behind camera optical blur at scan time.
+   Each is a small piece of upstream behaviour the engine approximates. Needs a
+   pass per row to say whether the difference is in the port or in the
+   reference model itself, since only the first is something we can change.
+7. **The Vulkan GPU framework (next milestone).** Move the plug-in onto one
+   Vulkan framework: the film simulation on GPU compute and the dialog on the
+   vendored ImGui Vulkan backend, replacing the CPU render path and the D3D11
+   dialog stack. Research and a phased plan are in `docs/VULKAN_GPU_PLAN.md`;
+   the GPU path is seeded from the OFX plug-in's own Vulkan renderer, so its
+   parity reference is the OFX project, not the darktable CPU engine. The six
+   decisions (D1 to D6) at the end of that doc were settled on 2026-12-07; the
+   remaining input is a Windows box for the in-host phases. This is also the
+   prerequisite for item 8.
+
+## Later - deliberately kept alive
+
+8. **The Effects family (the lens framework).** Vignette, bokeh, coma, lens
+   distortion, chromatic aberration, film gate, gate weave, flicker and
+   breathing, timing shift, film damage, telecine. Cut from v1 on evidence and
+   effort, not on principle: they are Vulkan compute shaders with no CPU
+   implementation and no shader source in the tree, only compiled `.spv`, and
+   the classic FilterRecord host has no GPU pipeline to put them in
+   (`docs/EFFECTS_FAMILY_FINDINGS.md`, which also gives the three-step route if
+   a port is ever revisited). The orphan `IDC_EFX_*` / `IDC_BOKEH_*` /
+   `IDC_VIGNETTE_*` identifiers in `hosts/ps8bf/res/resource_ids.h` are already
+   there for it. This is the largest single piece of unported upstream
+   behaviour, and it is the one most likely to be asked for. The Vulkan
+   framework (item 7) is its prerequisite; the Effects shaders themselves still
+   need recovering from the compiled `.spv` or being reimplemented.
+
+## Blocked on inputs we do not have
+
+- **APD printer-timing spectral calibration.** The toggle exists and does
+  per-channel trim; the calibrated neutrality needs the licensed
+  `st2065-2a-2020.csv` and `st2065-2b-2020.csv`. Unblocks the moment those
+  files are licensed.
+- **Windows GPU capture**, as item 5.
+
+## To establish
+
+Gaps in what we know, phrased as the work that closes them.
+
+- **Whether the mid-tone DIR coupler band is intended behaviour.** At a
+  full-contrast edge the adjacency band is +3.2 % median, which is physical. At
+  a shallow mid-tone boundary the same stocks lift by tens of percent and hold
+  the dark side down by more, which is what makes a rim visible in a normal
+  picture. The measurement is done and reproducible
+  (`docs/DIR_COUPLER_EDGE_FINDINGS.md`); what is missing is a comparison
+  against something other than our own engine, since `tools/refrender` embeds
+  the same code and cannot judge it. Item 5 closes this as a side effect, which
+  is the main reason to do it.
+
+## Out
+
+- **Video, motion picture, temporal grain animation.** The host is a still
+  image filter; `grainAnimate` has nothing to animate across.
+- **HDR scene output.** Outside the SDR, space-preserving contract. The 32-bit
+  float path that exists is a sample-mapping convenience, not a target.
+- **Embedding a GPU pipeline in the `.8bf`.** Decided against in `ROADMAP.md`
+  §4 and unchanged since.
+- **The synthetic grain shader.** About a thousand lines of GPU Monte-Carlo with
+  no CPU reference, so a faithful port is not practical
+  (`docs/GRAIN_SYSTEM_ROADMAP.md` §Phase 3).
+- **A WASM/PhotoCraft host.** Removed 2026-10-12; the rationale is kept in
+  `ROADMAP.md` §7 as historical only.

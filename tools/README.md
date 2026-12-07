@@ -39,6 +39,13 @@
                       (`SF_MALLETT2019_BASIS`) from the Mallett 2019 sRGB basis
 - `refrender/`      — headless reference renderer
                       (`refrender <params.json> <in.ppm> <out.ppm>`)
+- `edge_overshoot.py` — measure the DIR coupler edge band with matched input
+                      (same step edge rendered with couplers on and off, every
+                      other stage at its default; per stock, per step, both
+                      sides). The evidence behind
+                      `docs/DIR_COUPLER_EDGE_FINDINGS.md` and the
+                      `ROADMAP.md` update of 2026-12-02; needs `refrender`
+                      built and the pack derived
 - `parity/`         — compare core output vs OFX goldens / spektrafilm-rs oracle
 - `package-for-windows.sh` — bundle the tracked tree for a Windows build
                       (`git ls-files` + the two pinned upstream trees the pack

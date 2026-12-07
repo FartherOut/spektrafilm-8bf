@@ -1,0 +1,391 @@
+# Vulkan GPU plan
+
+Status: **research and plan, 2026-12-07.** This document records the research
+behind moving the plug-in onto a single Vulkan framework: the GPU render path
+for the film simulation and the GUI, replacing the current CPU render path and
+the Direct3D 11 dialog stack. It is the proposal for the next release
+milestone; nothing here is committed to a date.
+
+The standing constraints still frame the work (`docs/DEVELOPMENT_PLAN.md`):
+SDR stills, space-preserving output, Windows/MSVC shipping build, vendored code
+never edited, GPL-3.0 throughout. Three of those constraints are revisited by
+this plan and are flagged as decisions below.
+
+## Questions
+
+1. How do we implement the GPU-accelerated features of the OFX plug-in with a
+   Vulkan framework, so the plug-in leans less on the CPU engine, which is slow
+   in general?
+2. Is upgrading the dialog from Direct3D 11 to Direct3D 12 feasible or
+   desirable?
+3. Is it feasible to run everything on one framework, Vulkan, GUI and
+   simulation alike?
+
+## Answers in brief
+
+1. **Yes.** Seed a Vulkan compute framework from the OFX plug-in's own Vulkan
+   renderer (`upstream/spektrafilm-ofx`, pinned `86476afc`): host-agnostic C++,
+   Vulkan 1.1, no extensions, ten GLSL compute shaders with source in the tree.
+   Copy it into our tree, adapt it (dynamic loader, embedded resources,
+   parameter bridge), and validate against the OFX plug-in's output.
+2. **D3D12 is feasible but moot.** The ImGui DX12 backend is vendored and the
+   dynamic-load pattern exists, but a parameter dialog is a few dozen draw
+   calls; D3D12 adds command queues, allocators, descriptor heaps and fences
+   for no user-visible gain. Under an all-Vulkan target the whole D3D stack is
+   removed, so there is nothing to upgrade.
+3. **All-Vulkan is feasible and is the recommended target.** The ImGui Vulkan
+   backend is vendored (v1.93.0), its SPIR-V shaders are embedded as C arrays,
+   and it has built-in dynamic function loading. One VkInstance/VkDevice can
+   serve both the compute simulation and the dialog. The cost is that there is
+   no software Vulkan fallback on Windows (unlike D3D11's WARP); per the
+   2026-12-07 direction the plug-in simply does not run without a GPU, and that
+   is accepted.
+
+## Parity reference: the OFX project
+
+The main project to reference for parity with upstream is the **OFX project**
+(`chaert-s/spektrafilm-ofx`), not the darktable CPU project
+(`darktable-org/darktable-spektrafilm`) that most of the current plug-in is
+based on. This matters for the GPU work in three ways:
+
+- The GPU render path is seeded from the OFX Vulkan renderer, so parity with
+  the OFX plug-in is *by construction*: same host code, same shaders, same
+  parameter surface. Validation is a golden-image comparison against the OFX
+  plug-in over the parameter surface we expose, not a byte-parity chase across
+  two different implementations.
+- The parameter and algorithm reference is `SpektraParameters.h` and
+  `SpektraVulkanRenderer.cpp` in the OFX tree, not the darktable model.
+- The darktable-derived CPU engine (`spektra-core/sim_port`) and its
+  `tools/refrender` oracle remain in the tree as the development harness and
+  the byte-parity reference for the CPU path, but they are no longer the
+  shipping parity target. The `refrender` byte-parity contract describes the
+  CPU engine; the GPU path's contract is OFX parity. This shift is decision D1
+  below.
+
+The film-pack data (`spektra-core/data/pack`, derived from `b15cfe1`) is still
+the source of the film profiles, but the GPU path's LUT pipeline must be
+aligned with what the OFX renderer expects (the two `.f32` resources it loads);
+see decision D4.
+
+## Upstream state (2026-12-07)
+
+Checked against the GitHub API on 2026-12-07:
+
+| Repo | State since our pin |
+|---|---|
+| `chaert-s/spektrafilm-ofx` | **Unchanged.** HEAD is still `86476afc` (2026-07-06). No new commits, tags or releases. The Vulkan renderer and the ten compute shaders at our pin are the current reference. |
+| `andreavolpato/spektrafilm` | `main` unchanged since v0.3.3 (`3bb2c2d`, 2026-06-06). The `dev` branch carries 44 unmerged Python commits (B&W pipeline, grain presets, DIR-coupler Langmuir saturation, cine coupler presets), last touched 2026-07-08. `experimental` is one April 2026 commit, superseded. None of this is GPU code. |
+| `darktable-org/darktable-spektrafilm` | **Identical to our pin.** HEAD is `b15cfe1`, the pack we derive from. |
+
+Nothing upstream has moved in a way that changes this plan. The OFX Vulkan
+renderer at `86476afc` is the reference for the GPU path.
+
+## What the OFX Vulkan renderer gives us
+
+Facts established by reading `upstream/spektrafilm-ofx` at the pin:
+
+- **`src/SpektraVulkanRenderer.cpp`, 7,859 lines**, host-agnostic C++17. Raw
+  Vulkan C API (`<vulkan/vulkan.h>`), no vulkan.hpp, no volk. It links
+  `vulkan-1.lib` directly today; for the `.8bf` we replace that with a dynamic
+  loader (below).
+- **Vulkan 1.1, no device extensions, no special features.** Core compute plus
+  storage buffers only. `apiVersion = VK_API_VERSION_1_1`; the device is
+  created with an empty feature/extension list. Any Vulkan 1.1 compute device
+  from roughly 2016 onward qualifies. Device selection scores physical devices
+  and prefers a dedicated compute queue; queue count is overridable by
+  `SPEKTRAFILM_VULKAN_QUEUE_COUNT`.
+- **Ten GLSL 450 compute shaders, 5,058 lines total**, source in
+  `shaders/vulkan/*.comp`, compiled to `.spv` at build time with `glslc` (or
+  `glslangValidator`). They cover the whole engine surface:
+
+  | Shader | Lines | Stage |
+  |---|---|---|
+  | `SpektraCopy` | 24 | buffer copy |
+  | `SpektraFormatConvert` | 90 | pixel format conversion |
+  | `SpektraCurveDevelop` | 246 | develop curves |
+  | `SpektraFilmExposure` | 263 | exposure / auto-exposure |
+  | `SpektraHalation` | 322 | halation scatter/bounce |
+  | `SpektraDir` | 329 | DIR coupler blur + redevelop |
+  | `SpektraDiffusion` | 513 | camera/print diffusion |
+  | `SpektraScannerPost` | 600 | scanner post (MTF/USM/glare) |
+  | `SpektraGrain` | 1,183 | grain (preview + production/synthesis) |
+  | `SpektraPrintScan` | 1,488 | print expose/develop + scan |
+
+  The dispatch order in `renderCoreBootstrap` mirrors the CPU chain in
+  `sp_chain.h`: exposure, curve develop, halation, camera diffusion, DIR
+  coupler, grain, print diffusion, print/scan, scanner post, then copy/format.
+- **About 50 distinct `vk*` entry points** (instance, device, buffer, memory,
+  pipeline, descriptor, command, queue, fence). That is the whole dynamic
+  loader surface for the simulation; the GUI adds swapchain/surface/present
+  functions on top.
+- **Mature host machinery we would otherwise rewrite:** tiled rendering for
+  large images (overlap, working sets), a scratch-buffer pool with transient
+  budgets and shared/private scratch, multiple queue slots, per-pass GPU
+  timing and tile diagnostics, and a transient-resource registry.
+- **Two `.f32` LUT resources** loaded at runtime: `SpektraHanatos2025Spectra`
+  and `SpektraOutputGamutCompression`, generated from Python (numpy/scipy/
+  colour) at OFX build time. Resource resolution order:
+  `SPEKTRAFILM_RESOURCE_DIR` env var, then `<module>/../Resources`, then the
+  module directory, then the current directory.
+- **No internal CPU fallback.** On Windows the Vulkan renderer is the renderer;
+  the OFX plug-in's CPU fallback is a macOS/Metal concern. Our plug-in supplies
+  its own fallback story (decision D2).
+
+## Target architecture: everything on Vulkan
+
+One GPU framework, one VkInstance and VkDevice, shared by the simulation and
+the dialog:
+
+```
++------------------------------------------------------------------+
+|  .8bf (hosts/ps8bf)                                              |
+|                                                                  |
+|  filter_loop.c  -- selector bodies                               |
+|       |                                                          |
+|       +--> GPU path: spektra-core/gpu (copied OFX renderer)      |
+|       |      Vulkan compute, ten shaders, tiled, scratch pool    |
+|       |                                                          |
+|       +--> CPU path: spektra-core/sim_port (unchanged)           |
+|              parity oracle + harness target, not a ship fallback |
+|                                                                  |
+|  sf_vulkan.c/.cpp  -- shared Vulkan layer (NEW)                  |
+|       dynamic loader (vulkan-1.dll via LoadLibraryA)             |
+|       instance/device/queue selection, buffers, pipelines        |
+|       |                                                          |
+|       +--> simulation: compute queues, SSBOs, the ten shaders    |
+|       +--> dialog: ImGui win32 + ImGui Vulkan backend            |
+|              swapchain, surface, preview image (zero-copy)       |
++------------------------------------------------------------------+
+```
+
+- **Simulation:** the copied OFX renderer, adapted for dynamic loading,
+  embedded resources and our parameter block. Compute-only; no surface.
+- **Dialog:** the existing `imgui_impl_win32` platform backend plus the
+  vendored `imgui_impl_vulkan` renderer backend. The host provides the
+  surface, swapchain and per-frame acquire/submit/present.
+- **Shared device:** the simulation needs a COMPUTE queue, the dialog needs a
+  GRAPHICS queue that can present. Prefer one queue family with
+  COMPUTE|GRAPHICS|PRESENT (true on essentially every real device); fall back
+  to separate queues if a device splits them. The OFX renderer already supports
+  multiple queue slots, so this is a selection tweak, not a rewrite.
+- **Preview:** with the simulation on GPU the preview is a Vulkan image the
+  dialog displays directly (zero-copy). With the CPU oracle path it is uploaded
+  through a staging buffer. The final render still ends in a GPU-to-CPU
+  readback because the host's FilterRecord buffers are CPU memory; that is
+  unavoidable and unchanged.
+- **Removed at cutover:** `sf_d3d11.cpp`, the `d3dcompiler_47.dll` shim, the
+  WARP fallback and the DXGI swap chain. The import guard is unaffected:
+  `vulkan-1.dll` is reached through `LoadLibraryA`, so the static import table
+  stays KERNEL32/USER32/GDI32 (`build.ps1` line 183 check unchanged).
+
+### Why all-Vulkan rather than Vulkan simulation plus D3D11 dialog
+
+- One GPU stack to build, load and maintain instead of two.
+- One device: the preview can stay on the GPU when the simulation is on the
+  GPU, and the dialog and simulation share queues and memory.
+- No `d3d11.dll`/`dxgi.dll`/`d3dcompiler_47.dll` loading, no WARP logic, no
+  second swap-chain implementation.
+- The simulation framework is portable: the Linux gate can run compute tests
+  headlessly against a real ICD (this machine has `vulkaninfo`, `glslc`,
+  `glslangValidator`, `spirv-dis` and nvidia/radeon ICDs).
+- It matches the direction set on 2026-12-07: one framework, Vulkan.
+
+### Honest consequences (on the record)
+
+- **No software Vulkan fallback on Windows.** D3D11 ships WARP inside the OS;
+  Vulkan does not ship a software ICD. A machine with no Vulkan ICD cannot run
+  the plug-in. That covers GPU-less machines, most VMs and RDP sessions (the
+  Remote Display Adapter exposes no Vulkan ICD). Per the 2026-12-07 direction
+  this is accepted: a GPU is near-universal today and the plug-in simply does
+  not run without one. Bundling SwiftShader/lavapipe (10 to 30 MB, the option
+  `ROADMAP.md` §4 already rejected for the simulation) is not proposed.
+- **Driver variability.** Vulkan 1.1 is a low bar and the major vendors are
+  solid, but older or hybrid-graphics drivers can misbehave. The OFX renderer's
+  device scoring and per-pass diagnostics carry over and help here.
+- **Development is unaffected.** The CPU engine stays in the tree as the
+  harness oracle, so the Linux gate and `tools/refrender` keep working while
+  the GPU path is built and validated.
+
+## D3D12 assessment (superseded by the all-Vulkan target)
+
+Recorded for completeness, because the question was asked:
+
+- **Feasible.** The ImGui DX12 backend is vendored (`imgui_impl_dx12.cpp`,
+  995 lines, unmodified v1.93.0). D3D12 is a COM API, so dynamic loading is
+  small: `LoadLibraryA("d3d12.dll")` plus `GetProcAddress("D3D12CreateDevice")`;
+  the COM interfaces come from headers via vtables. mingw-w64 ships `d3d12.h`,
+  so the cross-build gate is fine. WARP is available as the GPU-less fallback,
+  exactly as today. The shader dependency is the same `d3dcompiler_47.dll` the
+  D3D11 path already shims.
+- **Not desirable.** The dialog is a few dozen draw calls plus one RGBA8
+  preview upload per preview change. D3D11's immediate context handles that
+  with enormous headroom. D3D12's benefits (lower per-draw CPU overhead,
+  multi-queue, ray tracing, explicit memory control) are all irrelevant to a
+  parameter dialog, and its costs are real: command queues, command
+  allocators, command lists, descriptor heaps, resource state tracking and
+  fences, roughly doubling the host-side GPU code for zero user-visible gain.
+- **Moot under all-Vulkan.** If the dialog moves to the vendored ImGui Vulkan
+  backend, the D3D stack is removed entirely and there is nothing to upgrade.
+  The D3D12 question only has an answer if a D3D dialog were being kept.
+
+## All-Vulkan GUI assessment
+
+- **The backend is vendored and ready.** `imgui_impl_vulkan.cpp` (2,050 lines,
+  unmodified v1.93.0) ships with its vertex and fragment SPIR-V embedded as C
+  arrays (`__glsl_shader_vert_spv[]`, `__glsl_shader_frag_spv[]`), so there are
+  no runtime shader files for the GUI. It has built-in dynamic function loading
+  (`ImGui_ImplVulkan_LoadFunctions` takes a loader callback), which can share
+  our `vulkan-1.dll` loader table, and optional `VK_KHR_dynamic_rendering`
+  support.
+- **What the host must provide** (per `ImGui_ImplVulkan_InitInfo`): a
+  VkInstance with `VK_KHR_surface` + `VK_KHR_win32_surface`, a VkSurfaceKHR
+  created from the dialog HWND, a VkDevice with `VK_KHR_swapchain`, a queue
+  family and queue, a descriptor pool (or a size for the backend to create
+  one), image count, and the main-viewport pipeline info. Then per frame:
+  acquire, begin command buffer, `ImGui_ImplVulkan_NewFrame`/`DrawFrame`,
+  submit, present. Plus swap-chain recreation on resize. That is roughly 400
+  lines of new host code (`sf_vulkan.c`/`.cpp`), against the ~300 lines of
+  `sf_d3d11.cpp` today.
+- **The platform backend is unchanged.** `imgui_impl_win32.cpp` is already in
+  use and is renderer-agnostic; only the renderer backend swaps.
+- **Texture binding.** The preview becomes a Vulkan image bound through
+  `ImGui_ImplVulkan_AddTexture`; with the simulation on GPU it is the same
+  image the compute path wrote, so the preview is zero-copy.
+- **Risk.** The main risks are the ones already recorded: no software fallback,
+  and Windows Vulkan driver variability. The ImGui backend itself is
+  well-trodden (the vendored `example_glfw_vulkan` shows the full setup; the
+  win32 variant is standard).
+
+## Implementation plan (phased)
+
+The work is substantial: an ~8,000-line renderer to adapt, ~5,000 lines of
+shaders to build, and a GUI backend to integrate. The phasing front-loads the
+hard, headlessly-validatable work and isolates the risky in-host cutover.
+
+- **Phase 0 - decisions.** Settled on 2026-12-07; see the Decisions section
+  below. No code.
+- **Phase 1 - framework foundation.** Vendor the Khronos Vulkan headers
+  (mingw-w64 does not ship them; decision D5). Write the dynamic loader
+  (`LoadLibraryA("vulkan-1.dll")` + `GetProcAddress`, ~50 functions), device
+  and queue selection, buffer/scratch management and compute-pipeline
+  creation. Add a headless compute smoke test to the Linux gate (this machine
+  has real nvidia/radeon ICDs and `glslc`). No user-visible change.
+- **Phase 2 - simulation port.** Copy the OFX renderer into our tree with
+  attribution (decision D6 for the location). Adapt resource loading to
+  embedded RCDATA, build the parameter bridge (`sf_params_block` to the
+  renderer's `RenderParams`), align the LUT pipeline (D4). Run the full engine
+  surface on GPU. Validate against the OFX plug-in's output over the exposed
+  surface (golden images). The CPU path stays the default render during this
+  phase, so nothing user-facing changes.
+- **Phase 3 - Vulkan GUI.** Add `sf_vulkan.c`/`.cpp` (surface, swapchain,
+  present), wire the ImGui Vulkan backend, preview through a Vulkan image.
+  Validate in-host in Affinity on Windows. The D3D11 dialog stays the default
+  during this phase (or the Vulkan dialog sits behind a flag), so the cutover
+  is a single isolated step.
+- **Phase 4 - cutover.** GPU render and GPU GUI become the default. Remove
+  `sf_d3d11.cpp`, the `d3dcompiler` shim and the WARP logic. Update the
+  import-guard notes, `hosts/ps8bf/README.md` and the harness. The CPU engine
+  stays as the oracle and harness target.
+- **Phase 5 - fallback removal (per the 2026-12-07 direction).** With no GPU
+  the plug-in reports an error rather than falling back to CPU. The CPU engine
+  remains in the tree for the harness and as the development oracle, but it is
+  not a shipping render path.
+
+Phases 2 and 3 can be compressed if the speedup is wanted sooner (GPU render
+default at the end of phase 2, with the D3D11 dialog showing read-back
+previews), but the headless validation in phases 1 and 2 is cheap and
+de-risks the expensive in-host work, so it is worth keeping.
+
+The Effects family (`docs/DEVELOPMENT_PLAN.md` item 7) is not in this plan's
+scope, but the framework is its prerequisite: once the Vulkan path exists, the
+Effects shaders still need recovering from the compiled `.spv` or being
+reimplemented, and that is a separate piece of work.
+
+## Decisions (settled 2026-12-07)
+
+All six decisions below were settled with the maintainer on 2026-12-07. They
+are recorded here so the document reflects the agreed position before any code
+is written.
+
+- **D1 - parity contract: decided.** The GPU path's parity target is the OFX
+  plug-in's output, checked by golden images with a tolerance; the `refrender`
+  byte-parity contract governs the CPU engine only. The GPU check is built as a
+  **separate tool** (a Windows golden-image capture plus an image-diff
+  reporter, per `docs/DEVELOPMENT_PLAN.md` item 5), not as a mode bolted onto
+  the byte-parity harness. The two contracts have different failure modes and
+  different run environments, so they stay separate.
+- **D2 - CPU fallback: decided.** This work is the definitive switch to a
+  complete GPU-based framework and workflow. There is **no shipping CPU render
+  fallback**: with no Vulkan ICD the plug-in reports a clear error and does not
+  render. The CPU engine stays in the tree as a **hidden relic** and the
+  development oracle (the harness and `tools/refrender` keep using it), but it
+  is not a shipping render path.
+- **D3 - default render path: decided.** GPU render and the Vulkan GUI become
+  the default **together, at the phase 4 cutover**. There is no half-migrated
+  state in which the render is on GPU while the dialog is still D3D11, and no
+  state in which the GUI is on Vulkan while the render is still CPU. The CPU
+  render path stays the default until that single cutover step.
+- **D4 - LUT/data alignment: decided.** Investigate in phase 2 by diffing our
+  LUT generation (`tools/gen_assets.py` /
+  `tools/merge_bandpass_hanatos2025.py`) against the OFX Python reference
+  pipeline. If the generated LUTs match what the OFX renderer expects, reuse
+  ours; **if they differ, generate them the OFX way** from the Python reference
+  data, because the GPU path's parity target is OFX. The film-pack data stays
+  the source of the profiles either way.
+- **D5 - Vulkan headers: decided.** Vendor the **Khronos Vulkan-Headers** (the
+  `include/vulkan/` tree only, Apache-2.0 permissive) into the repository, with
+  an attribution row in `THIRD-PARTY-NOTICES.md`. This is a deliberate
+  divergence from the OFX project, which requires an external Vulkan SDK
+  (`VULKAN_SDK` / `find_package(Vulkan)`) and vendors no headers. We cannot copy
+  that approach: the mingw cross-build gate needs `vulkan/vulkan.h` and
+  mingw-w64 does not ship it, and we want the shipping build to be
+  self-contained. Because we load `vulkan-1.dll` dynamically we need only the
+  headers at build time, not the loader.
+- **D6 - renderer copy location: decided.** The host-agnostic simulation
+  renderer is copied into **`spektra-core/gpu/`**, consistent with the engine
+  port living in `spektra-core/sim_port/` and letting the Linux gate build and
+  test it headlessly. The Win32-specific GUI Vulkan code (surface, swapchain,
+  present, ImGui wiring) lives in **`hosts/ps8bf/src/`**, where `sf_d3d11.cpp`
+  lives today. The OFX renderer is GPL-3.0 like the whole repository, so the
+  copy is licence-compatible, but it must be attributed in
+  `THIRD-PARTY-NOTICES.md` as a derived component, the same way the darktable
+  tree is.
+
+### Upstream-update strategy (design principle for phases 1 and 2)
+
+The renderer is a **fork with adaptations**, not a use-as-is dependency, so
+upstream changes are not free to pull. Three adaptations force the divergence:
+dynamic loading of `vulkan-1.dll`, embedded RCDATA resources instead of disk
+loading, and the parameter bridge from `sf_params_block` to the renderer's
+`RenderParams`. To keep future updates a bounded merge rather than a re-fork,
+the adaptations are **isolated from the upstream code**:
+
+- the dynamic loader lives in its own file, ideally a dispatch shim that keeps
+  the renderer's `vk*` calls looking like upstream's so the renderer body stays
+  close to the original;
+- resource loading sits behind a small interface the renderer calls, instead of
+  editing its disk-loading code in place;
+- the parameter bridge is a separate translation unit.
+
+The `upstream/spektrafilm-ofx` pin (`86476afc`) stays in the tree as the diff
+reference. An upstream shader fix is a clean re-copy; an upstream host-code
+change is a bounded merge against the pin. Upstream updates are treated as
+deliberate, planned work, never an automatic pull.
+
+## Evidence
+
+- Upstream repo state: GitHub API queries on 2026-12-07 (commits, tags,
+  branches, releases for all three repos; `dev`/`experimental` compare for the
+  Python repo; pin-to-HEAD compare for the pack repo).
+- OFX renderer facts: direct reads of `upstream/spektrafilm-ofx` at `86476afc`
+  (`SpektraVulkanRenderer.cpp/.h`, `SpektraRenderer.h`, `SpektraParameters.h`,
+  `CMakeLists.txt`, `shaders/vulkan/*.comp`); `vk*` entry-point count by grep.
+- GUI stack facts: `hosts/ps8bf/src/sf_d3d11.cpp/.h`, the vendored ImGui
+  backends (`imgui_impl_dx11/dx12/vulkan.cpp`, `imgui_impl_win32.cpp`),
+  `imgui.h` version, `hosts/ps8bf/build.ps1` import-guard check.
+- Gate facts: `vulkaninfo`, `glslc`, `glslangValidator`, `spirv-dis` present;
+  nvidia/radeon ICDs under `/usr/share/vulkan/icd.d/`; mingw-w64 has `d3d12.h`
+  but no `vulkan/` headers.
+- Prior decision history: `ROADMAP.md` §4 (Options A to D, the 2026-10-12
+  feasibility study), `docs/EFFECTS_FAMILY_FINDINGS.md`,
+  `docs/DEVELOPMENT_PLAN.md` items 5 and 7.

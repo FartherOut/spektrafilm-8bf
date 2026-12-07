@@ -1,6 +1,6 @@
 # docs/ - index
 
-Status: **current-state, 2026-12-01.** If you are an agent (or human)
+Status: **current-state, 2026-12-02.** If you are an agent (or human)
 catching yourself up on this project: start here, then read
 `ARCHITECTURE.md` and `CONVENTIONS.md`. That trio is the whole current
 truth; everything else is detail or history.
@@ -18,12 +18,17 @@ there. Everything else in this folder is about the code.
 | `TESTING.md` | What verifies what: the two Linux gates and every check inside them, the Windows gate, optional probes, which guarantee rests on which test. |
 | `PARAMETERS.md` | The parameter contract: one block with four faces, the complete validator code table, the four guardrail layers, European number formatting. |
 | `USER_GUIDE.md` | The one doc for users rather than developers: what each control does to the picture, a sensible order of work, recipes, and what to check when a render looks wrong. |
+| `DEVELOPMENT_PLAN.md` | The live plan, and the only place new work is proposed: what is worth doing next, what is blocked on an input we do not have, what is parked with a reason, what is out. |
+| `VULKAN_GPU_PLAN.md` | Research and phased plan for the all-Vulkan milestone: GPU simulation seeded from the OFX renderer, the dialog on the ImGui Vulkan backend, the D3D12 assessment, and the six open decisions. |
 | `ABOUT_BOXES.md` | Findings: the plug-in's two About surfaces, why one is invisible in Affinity, how to force it anyway. |
+
+`DEVELOPMENT_PLAN.md` is the one exception in this table: maintained like a
+current-state doc, dated the same way, but about work that has not happened.
 
 ## Historical docs (dated records; bodies never rewritten)
 
 The four roadmaps carry a status banner saying what shipped and where
-current state lives now; the two findings docs carry a dated status
+current state lives now; the three findings docs carry a dated status
 header of their own.
 
 | Doc | Record of |
@@ -33,6 +38,7 @@ header of their own.
 | `HALATION_SYSTEM_ROADMAP.md` | Porting halation/scatter (shipped). |
 | `PORT_PARITY_ROADMAP.md` | Inventorying the gaps to upstream (largely closed; the genuinely-open items are named in its banner). |
 | `EFFECTS_FAMILY_FINDINGS.md` | Evidence that the OFX "Effects" family is GPU-only and out of scope. |
+| `DIR_COUPLER_EDGE_FINDINGS.md` | How large the DIR coupler edge band really is, and the tool that measures it. |
 | `OFX_FEATURES.md` | Extraction of the OFX user-facing parameter surface (reference for what upstream exposes). |
 
 ## Suggested reading order
@@ -42,7 +48,8 @@ header of their own.
 3. `CONVENTIONS.md` - before changing anything.
 4. `BUILDING.md` / `TESTING.md` - when you are about to build or verify.
 5. `PARAMETERS.md` - before touching the parameter surface.
-6. Then, as needed: `hosts/ps8bf/README.md` (adapter hub + validation log),
+6. `DEVELOPMENT_PLAN.md` - when looking for something to work on.
+7. Then, as needed: `hosts/ps8bf/README.md` (adapter hub + validation log),
    `hosts/ps8bf/INSTALL.md` (installing on Windows), `CHANGELOG.md` (what
    changed when), `SOURCES.md` (upstreams and pins), `tools/README.md`
    (data machinery), `spektra-core/README.md` (engine layer),
@@ -53,8 +60,10 @@ header of their own.
 - `README.md` (repository root) - the project front page, maintainer-authored:
   what the plug-in is, the GUI screenshot, build requirements, workflow tips
   and the references list. Its images live in `img/readme/`.
-- `ROADMAP.md` - the research report and plan of record (historical, with a
-  current status header).
+- `ROADMAP.md` - the research report behind the port, **frozen**: it records
+  the route to v0.1.0 and takes no new work. Its §2.1 (v1 scope) and §5 (the
+  update workflow) stay authorities other docs cite; future work is
+  `docs/DEVELOPMENT_PLAN.md`.
 - `CHANGELOG.md` - Keep a Changelog history; `SOURCES.md` - upstream provenance
   and pins; `LICENSE` + `THIRD-PARTY-NOTICES.md` - licensing.
 - `hosts/ps8bf/INSTALL.md` - the end-user install guide (Affinity Photo,

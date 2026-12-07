@@ -1,11 +1,38 @@
 # Spektrafilm → Affinity Photo (`.8bf`): Roadmap
 
-**Status:** ✅ **v0.1.0 — feature complete.** Threaded `.8bf` shipping and signed off in Affinity Photo on Windows 11; the full film-simulation surface (§2.1) is implemented, the ImGui dialog + live preview are polished, GPL-3.0-or-later, VS 2026 build. Research report below.
-**Date:** 2026-10-10 (updated 2026-11-06 — post-review hardening round)
+**Status:** ✅ **Historical.** This is how the port got from nothing to a
+working plug-in: the research pass of 2026-10-10, the decisions it led to, and
+the dated `Update` banners that record what changed as the phases landed. The
+phased plan in §8 completed at **v0.1.0**; the plug-in is now at **v0.2.0**.
+**Date:** 2026-10-10 (banners through 2026-12-02)
 
-> This document is the research report and plan of record; it is kept as the
-> reasoning trail. Current-state documentation is in `docs/` (index:
-> `docs/README.md`).
+> **This file is frozen.** It stays because it is the only record of *why* the
+> port is shaped the way it is — a `.8bf` host over a platform-neutral engine
+> library, a CPU seed rather than a GPU one, what was cut and on what evidence.
+> `docs/CONVENTIONS.md` leans on that when it explains publishing without
+> development history. So the body is not rewritten, and **no new work is
+> planned here**: current state lives in `docs/` (index: `docs/README.md`) and
+> future work in `docs/DEVELOPMENT_PLAN.md`.
+>
+> Two sections remain authorities that other docs cite: **§2.1** (the v1
+> feature and scope decision) and **§5** (the update workflow for a new OFX
+> drop). Locked scope is not permanently excluded scope: the Effects family, for
+> instance, was cut for evidence and effort, not on principle, and
+> `docs/DEVELOPMENT_PLAN.md` keeps it alive as a candidate.
+
+> **Update 2026-12-02 — the DIR coupler edge band, re-measured: the note
+> below is right about the cause and wrong about the size.** The `~+55 %`
+> belongs to a 0→130 **mid-tone** step, not the full-contrast step named
+> below; at full contrast the band is +3.2 % median across the colour
+> negatives (+12 levels / +5.6 % worst, Verita 200D). It is also two-sided,
+> which 0→150 hides by clipping the dark side. The diagnosis below holds: the
+> cause is the coupler diffusion, and the engine is byte-identical to the
+> reference, so nothing here changes. Method and full numbers, including what
+> still needs establishing, are in **`docs/DIR_COUPLER_EDGE_FINDINGS.md`**;
+> `tools/edge_overshoot.py` reproduces every figure. **Closed:** the *to
+> explore* action below, raising this with the OFX authors, is dropped. What is
+> left is our own comparison against a renderer that is not our engine, which
+> is the golden-image parity item in `docs/DEVELOPMENT_PLAN.md`.
 
 > **Update 2026-11-09 — DIR coupler edge overshoot: investigated, kept, to be
 > raised upstream.** A user report: with halation, grain and every other spatial

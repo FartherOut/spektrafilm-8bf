@@ -12,20 +12,21 @@ at quantise, the whole selection processed as one full-frame tile.
 
 ## Status
 
-> **v0.2.0 is cut in `CHANGELOG.md` (2026-12-01) and waiting on its Windows build; v0.1.0 is the
-> released plug-in.** v0.1.0 was signed off in Affinity Photo on Windows 11 (2026-11-04): the full
-> film-simulation surface (ROADMAP §2.1) is implemented, the ImGui dialog + live preview are
-> polished, and the plug-in ships as a single self-contained `.8bf`. The colour-management and
-> default-state work in v0.2.0 was built with MSVC and checked in Affinity Photo; the tooltip
-> wording and the version resource have not been through a Windows build yet, which is what stands
-> between this tree and the `v0.2.0` tag. Release notes: `CHANGELOG.md`, `docs/GUI_ROADMAP.md` §13.
+> **v0.2.0 is released (2026-12-01):** tagged `v0.2.0`, built with MSVC, checked in Affinity Photo
+> on Windows 11, with the source bundle and the Windows `.8bf` attached to the release. v0.1.0 was
+> signed off in Affinity Photo on Windows 11 (2026-11-04): the full film-simulation surface
+> (ROADMAP §2.1) is implemented, the ImGui dialog + live preview are polished, and the plug-in
+> ships as a single self-contained `.8bf`. v0.2.0 is the colour-management and default-state work
+> plus `docs/USER_GUIDE.md`. Release notes: `CHANGELOG.md`, `docs/GUI_ROADMAP.md` §13.
 
 Current-state documentation lives in `docs/` (index: `docs/README.md`):
 `ARCHITECTURE.md` (layers and data flows), `BUILDING.md` and `TESTING.md`
 (both routes, both gates), `PARAMETERS.md` (the parameter contract and
 guardrails), `USER_GUIDE.md` (the same controls explained for users rather than
-developers), `CONVENTIONS.md` (rules and release process). This README stays
-the adapter-centric technical hub and validation log.
+developers), `CONVENTIONS.md` (rules and release process),
+`DEVELOPMENT_PLAN.md` (what is proposed next, and what is parked with a
+reason). This README stays the adapter-centric technical hub and validation
+log.
 
 **Builds and links end-to-end on Linux/CachyOS via mingw-w64** (validation
 build). The MSVC shipping build (static CRT, imports only
@@ -341,7 +342,8 @@ Things worth knowing:
   are unaffected.
 - **DIR coupler controls.** `Amount` and the same/inter-layer `Inhibition`
   values scale the engine's coupler matrix directly (defaults 1.0, i.e. the
-  previous behaviour). The spatial `Diffusion (um)` is the caller-side blur.
+  previous behaviour). The spatial `Diffusion (um)` is the caller-side blur;
+  what it does at an edge is measured in `docs/DIR_COUPLER_EDGE_FINDINGS.md`.
 - **Film-look stages.** A second and third column expose the full Phase-2
   spatial surface, wired to the same caller-side stages as the darktable iop —
   in pipeline order: highlight **boost**, **camera diffusion**
@@ -690,7 +692,8 @@ VS 2026):
   large image the live drag was never quicker than this. The dialog was found
   smoother to operate overall.
 
-Still open (cannot be closed on Linux):
+Still open (cannot be closed on Linux; tracked as items in
+`docs/DEVELOPMENT_PLAN.md`):
 
 - [ ] Mallett2019/Hanatos2025 OFX golden-image parity (optional, not needed
       for this release). Requires a Windows GPU capture

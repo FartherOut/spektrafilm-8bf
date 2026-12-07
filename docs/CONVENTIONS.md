@@ -147,10 +147,24 @@ the disable covers that declaration only and cannot leak.
   (this one, `ARCHITECTURE`, `BUILDING`, `TESTING`, `PARAMETERS`) describe
   the tree as it is; **historical** docs (the dated roadmaps, findings) are
   the record. A historical doc gets a status banner when it goes stale; its
-  body is never rewritten.
+  body is never rewritten. `DEVELOPMENT_PLAN.md` is a third kind, and the only
+  one of it: maintained like a current-state doc, but about work that has not
+  happened yet.
+- **Future work lives in `docs/DEVELOPMENT_PLAN.md` and nowhere else.** The root
+  `ROADMAP.md` is frozen: it records the route to v0.1.0, and its dated `Update`
+  banners, like those in the `docs/` roadmaps, are records rather than a
+  backlog. Proposing work there is how a closed document turns into a second
+  source of truth.
 - New findings go into a `docs/<TOPIC>_FINDINGS.md` or a focused doc like
   `ABOUT_BOXES.md`: question, direct answer, evidence, and the recipe to
   reproduce - written so the next reader need not redo the investigation.
+- **No questions to, and no answers from, anyone outside this repository.**
+  Docs, planning and code comments state what we measured, what we decided and
+  what we still need. They never pose an open question to upstream authors or
+  other third parties, and they never record a reply from one. Where upstream
+  behaviour is unclear, that is our item, phrased as the measurement or decision
+  that would close it. Attribution we owe stays put: licence texts, pinned
+  commits, `THIRD-PARTY-NOTICES.md`, the About credit line.
 - Cross-reference new docs from `hosts/ps8bf/README.md` (the technical hub)
   so the graph is connected from both entry points. There is no separate
   `RELEASE.md`; the release process is this file's next section.
@@ -192,7 +206,7 @@ in); the Windows side builds from it, which also proves the derivation route.
 `FartherOut/spektrafilm-8bf` from a single squashed root commit: the published
 history starts with the release, and the detailed development history stays
 local. The reasoning trail is the documentation, which is complete without it
-- `ROADMAP.md` (the report of record), the four `docs/` roadmaps and the
+- `ROADMAP.md` (the frozen research report), the four `docs/` roadmaps and the
 `CHANGELOG.md`. The git identity is the maintainer's GitHub noreply address.
 A root `CITATION.cff` is deliberately **not** wanted: citation belongs to the
 original spektrafilm, whose asks the About dialog's credit line and

@@ -5,6 +5,44 @@ plug-in) are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- `tools/edge_overshoot.py`, a measurement tool for the DIR coupler edge band.
+  It renders the same synthetic step edge with couplers on and with couplers off
+  through `tools/refrender`, every other stage at its shipped default, so the
+  difference between the two renders is the coupler stage alone, and reports the
+  band per stock, per step and on both sides of the edge.
+- `docs/DIR_COUPLER_EDGE_FINDINGS.md`, the record of that measurement: the
+  method and why the two renders are matched, the numbers per stock and per
+  step, the two-sided band, and the width in micrometres.
+- `docs/DEVELOPMENT_PLAN.md`, the live plan: what is worth doing next, what is
+  blocked on an input we do not have, which candidates are deliberately kept
+  alive (the OFX *Effects* family among them) and what is out, with the reason.
+  It is now the only place new work is proposed.
+
+### Changed
+
+- `ROADMAP.md` is frozen. Its status header now says what the file is - the
+  research report and the route to v0.1.0, not a backlog - and points future
+  work at `docs/DEVELOPMENT_PLAN.md`. Two sections stay authorities that other
+  docs cite: §2.1 (the v1 scope decision) and §5 (the update workflow). Locked
+  scope is stated as locked, not as permanently excluded.
+- `docs/README.md` indexes both new docs. `docs/CONVENTIONS.md` records the new
+  doc rules: future work belongs to the plan, and docs, planning and code
+  comments carry no questions to, and no answers from, anyone outside this
+  repository.
+
+### Fixed
+
+- `ROADMAP.md` quoted the DIR coupler edge band as "~+55 % at a full-contrast
+  step". Measured again with the tool above, a full-contrast 0→255 step gives
+  +3.2 % median across the colour negatives (+5.6 % worst); ~+55 % is what a
+  0→130 mid-tone step gives, and the band is two-sided rather than a light-side
+  rim alone. A dated update in `ROADMAP.md` and the findings doc above record
+  the correction; the diagnosis it qualifies is unchanged.
+
 ## 0.2.0 — 2026-12-01
 
 Documentation and correctness, no new engine features. Input profile auto-detect
