@@ -33,6 +33,9 @@ pack="$core/data/pack"
 
 python3 "$repo/tools/gen_assets.py" --win "$pack" "$gen"
 python3 "$here/tools/gen_pipl.py" "$here/res/pipl.bin"
+# The renderer's film/paper indexing order (OFX legacy order), the single source
+# of truth for the parameter bridge's name-based stock mapping. Pure stdlib.
+python3 "$core/gpu/tools/gen_ofx_stock_order.py" "$gen/sf_ofx_stock_order.h"
 
 INC="-I$here/pi -I$here/src -I$here/res -I$gen
      -I$here/third_party/imgui -I$here/third_party/imgui/backends
@@ -81,6 +84,7 @@ CXX_SRC="
  $IMGUI/backends/imgui_impl_dx11.cpp
  $here/src/sf_d3d11.cpp
  $here/src/sf_gui_imgui.cpp
+ $here/src/sf_gpu_params.cpp
 "
 
 # ImGui config: drop obsolete API + demo, disable the Win32 shell/IME helpers

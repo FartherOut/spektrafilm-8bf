@@ -75,6 +75,24 @@ add_custom_command(
   COMMENT "gen_pipl: PiPL resource")
 add_custom_target(sf_pipl DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/pipl.bin")
 
+# --- generated: renderer stock indexing order (parameter bridge) --------------
+# The Vulkan renderer indexes its generated profile tables by an integer film
+# and paper in the OFX legacy order (ofx_stock_lists.py, 20 films / 8 papers);
+# the host's parameter surface indexes the pack's alphabetical SF_FILMS /
+# SF_PAPERS lists (22 films / 9 papers). The parameter bridge (sf_gpu_params.cpp)
+# maps a host index to a renderer index by stock *name*, and this header is its
+# single source of truth for the renderer's order. Pure standard library, so it
+# needs no numpy/scipy/colour-science (unlike the profile-curve generator).
+add_custom_command(
+  OUTPUT "${GEN}/sf_ofx_stock_order.h"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${GEN}"
+  COMMAND ${Python3_EXECUTABLE} "${CORE}/gpu/tools/gen_ofx_stock_order.py"
+          "${GEN}/sf_ofx_stock_order.h"
+  DEPENDS "${CORE}/gpu/tools/gen_ofx_stock_order.py"
+          "${CORE}/gpu/tools/ofx_stock_lists.py"
+  COMMENT "gen_ofx_stock_order: renderer stock indexing order")
+add_custom_target(sf_ofx_stock_order DEPENDS "${GEN}/sf_ofx_stock_order.h")
+
 # --- sources ----------------------------------------------------------------
 # The real CRT supplies the printf/strtod family on Windows. stdio_asset.c is
 # linked so the engine's file reads resolve against the RCDATA pack served by
@@ -123,7 +141,12 @@ set(SF_HOST
   src/sf_preview.c
   src/assets_win.c
   src/sf_d3d11.cpp
-  src/sf_gui_imgui.cpp)
+  src/sf_gui_imgui.cpp
+  # GPU parameter bridge (phase 2 of docs/VULKAN_GPU_PLAN.md): projects the
+  # persisted sf_params_block onto the Vulkan renderer's RenderParams. Host-side
+  # C++ (it needs params.h and the generated pack/stock-order headers); nothing
+  # calls it yet, so it is inert until the GPU render path is wired in.
+  src/sf_gpu_params.cpp)
 
 # Dear ImGui (vendored, pinned, MIT) — core + the official Win32/DX11 backends.
 set(IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
@@ -157,7 +180,7 @@ target_include_directories(spektrafilm PRIVATE
   "${CORE}/third_party/vulkan-headers/include"
   "${CORE}/gpu")
 
-add_dependencies(spektrafilm sf_assets sf_pipl)
+add_dependencies(spektrafilm sf_assets sf_pipl sf_ofx_stock_order)
 
 set_target_properties(spektrafilm PROPERTIES
   PREFIX "" SUFFIX ".8bf" OUTPUT_NAME "spektrafilm")

@@ -142,8 +142,15 @@ it, so it is recorded here rather than taking a line in the dialog. See
 `upstream/spektrafilm-ofx` (`86476afc`). We read its
 `Resources/data/profiles/archive` at pack-derivation time to fold the archived
 `bandpass_hanatos2025` into the pack, and use its parameter surface and tooltips
-as the reference for our own dialog. No source file from it is compiled into the
-`.8bf`.
+as the reference for our own dialog. The GPU simulation path (phase 2 of
+`docs/VULKAN_GPU_PLAN.md`) is derived from it as well: the parameter bridge
+(`hosts/ps8bf/src/sf_gpu_params.cpp`) follows its `RenderParams` field set,
+`ColorSpace` enumeration and sentinel conventions, and the Vulkan renderer
+(`spektra-core/gpu/SpektraVulkanRenderer.cpp` and its headers) is a
+near-verbatim port of its compute renderer. The bridge is compiled into the
+`.8bf`; the renderer joins it when the GPU render path is wired in (phase 4
+cutover). Both are GPL-3.0-or-later derivative works of this section's
+upstream.
 
 The Windows source bundle (`tools/package-for-windows.sh`) does convey part of
 it: the 28 archive JSON files, because a build must be able to derive the pack

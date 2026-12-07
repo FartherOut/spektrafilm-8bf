@@ -1,0 +1,316 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* sf_gpu_params.cpp — the parameter bridge implementation. See sf_gpu_params.h.
+ *
+ * Derived from chaert-s/spektrafilm-ofx (GPL-3.0-or-later), pinned at
+ * upstream/spektrafilm-ofx (86476afc): the RenderParams field set, the
+ * ColorSpace enumeration and the sentinel conventions follow the OFX plugin's
+ * own parameter surface. THIRD-PARTY-NOTICES.md section 4.
+ */
+
+#include "sf_gpu_params.h"
+
+#include <cmath>
+#include <cstring>
+
+/* The host's alphabetical pack lists (SF_FILMS / SF_PAPERS) and the renderer's
+ * OFX legacy-order lists (kSpektraOfxFilmStocks / kSpektraOfxPaperStocks). The
+ * bridge maps a host index to a renderer index by stock name; both tables are
+ * generated (tools/gen_assets.py and spektra-core/gpu/tools/
+ * gen_ofx_stock_order.py) so neither is a hardcoded copy that could drift. */
+#include "pack_list.h"
+#include "sf_ofx_stock_order.h"
+
+namespace {
+
+using namespace spektrafilm;
+
+/* ------------------------------------------------------------------ colour --
+ * The renderer's 26 ColorSpace entries are fixed (primaries, transfer) pairs
+ * driven by the generated profile curves; the host splits the two into
+ * independent axes (input_space x input_transfer, 19 x 17). Only the 26
+ * combinations below have an exact renderer counterpart. Anything else falls
+ * back to Srgb: the renderer cannot represent it, and the limitation is
+ * documented in docs/VULKAN_GPU_PLAN.md. The default host selection (sRGB
+ * primaries, sRGB curve) maps exactly.
+ *
+ * Host gamut indices (sp_color.c SP_COLOR_SPACES): 0 sRGB, 1 Display P3,
+ * 2 DCI-P3, 3 P3-D65, 4 Rec.709, 5 Rec.2020, 6 Adobe RGB (1998), 7 ProPhoto
+ * RGB, 8 ACES2065-1, 9 ACEScg, 10 ARRI WG4, 11 ARRI WG3, 12 Blackmagic WG,
+ * 13 DaVinci WG, 14 RED WG, 15 S-Gamut3, 16 S-Gamut3.Cine, 17 Cinema Gamut,
+ * 18 V-Gamut.
+ * Host transfer indices (sp_color.h sp_input_transfer_t): 0 sRGB, 1 Linear,
+ * 2 G2.2, 3 ProPhoto, 4 G2.4, 5 G2.6, 6 LogC4, 7 LogC3, 8 BMDFilm, 9 DaVinci,
+ * 10 Log3G10, 11 S-Log3, 12 CanonLog2, 13 CanonLog3, 14 V-Log, 15 ACEScct,
+ * 16 ACEScc. */
+struct ColorSpacePair
+{
+  int gamut;
+  int transfer;
+  ColorSpace space;
+};
+
+const ColorSpacePair kColorSpacePairs[] = {
+  {10,  6, ColorSpace::ArriLogC4},
+  {11,  7, ColorSpace::ArriLogC3Ei800},
+  {12,  8, ColorSpace::BmdFilmWideGamutGen5},
+  {13,  9, ColorSpace::DavinciIntermediateWideGamut},
+  {14, 10, ColorSpace::RedLog3G10RedWideGamutRgb},
+  {15, 11, ColorSpace::SonySLog3SGamut3},
+  {16, 11, ColorSpace::SonySLog3SGamut3Cine},
+  {17, 12, ColorSpace::CanonLog2CinemaGamutD55},
+  {17, 13, ColorSpace::CanonLog3CinemaGamutD55},
+  {18, 14, ColorSpace::PanasonicVLogVGamut},
+  { 8,  1, ColorSpace::Aces2065_1},
+  { 9,  1, ColorSpace::AcesCg},
+  { 9, 15, ColorSpace::AcesCct},
+  { 9, 16, ColorSpace::AcesCc},
+  { 5,  1, ColorSpace::LinearRec2020},
+  { 4,  1, ColorSpace::LinearRec709},
+  { 3,  1, ColorSpace::LinearP3D65},
+  { 0,  0, ColorSpace::Srgb},
+  { 1,  0, ColorSpace::DisplayP3},
+  { 7,  3, ColorSpace::ProPhotoRgb},
+  /* The renderer's Adobe RGB (1998) entry uses gamma 2.19921875, the host's
+   * G2.2 is 2.2: the closest available pair, not an exact match. */
+  { 6,  2, ColorSpace::AdobeRgb1998},
+  { 2,  5, ColorSpace::DciP3},
+  { 3,  2, ColorSpace::P3D65Gamma22},
+  { 3,  5, ColorSpace::P3D65Gamma26},
+  { 4,  2, ColorSpace::Rec709Gamma22},
+  { 4,  4, ColorSpace::Rec709Gamma24},
+};
+
+ColorSpace sf_gpu_color_space(int gamut, int transfer)
+{
+  for(const ColorSpacePair &p : kColorSpacePairs)
+    if(p.gamut == gamut && p.transfer == transfer)
+      return p.space;
+  return ColorSpace::Srgb; /* the renderer cannot represent this pair exactly */
+}
+
+/* Map a host stock index to the renderer's index by stock name. Returns
+ * *fallback* (the renderer's default) when the index is out of range or the
+ * stock has no OFX counterpart (the host-only stocks). */
+int sf_gpu_stock_index(int host_index, int host_count,
+                       const char *const *host_stocks,
+                       const char *const *ofx_stocks, int ofx_count,
+                       int fallback)
+{
+  if(host_index < 0 || host_index >= host_count)
+    return fallback;
+  const char *name = host_stocks[host_index];
+  for(int i = 0; i < ofx_count; i++)
+    if(std::strcmp(name, ofx_stocks[i]) == 0)
+      return i;
+  return fallback; /* host-only stock: no OFX counterpart */
+}
+
+} // namespace
+
+void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
+{
+  if(!b || !out)
+    return;
+  *out = RenderParams{}; /* start from the renderer's own defaults */
+
+  /* --- process and stock -------------------------------------------------- */
+  out->process = static_cast<ProcessMode>(b->process_mode);
+  out->scanNegativeInvert = b->scan_negative_invert != 0;
+  /* Map by stock name; the renderer's default (film 2 / paper 3) is the
+   * fallback for host-only stocks and out-of-range indices. */
+  out->film = sf_gpu_stock_index(b->film_index, SF_FILMS_COUNT, SF_FILMS,
+                                 kSpektraOfxFilmStocks, kSpektraOfxFilmStockCount,
+                                 out->film);
+  out->paper = sf_gpu_stock_index(b->paper_index, SF_PAPERS_COUNT, SF_PAPERS,
+                                  kSpektraOfxPaperStocks, kSpektraOfxPaperStockCount,
+                                  out->paper);
+  out->printTiming = static_cast<PrintTimingMode>(b->print_timing);
+
+  /* --- exposure ----------------------------------------------------------- */
+  /* The renderer measures its own auto-exposure EV and adds it internally
+   * (filmExposureEv + autoExposureEv), so the host's auto_exposure_ev must NOT
+   * be added here: that would double-correct. Only the user's exposure_ev is
+   * projected. */
+  out->filmExposureEv = static_cast<float>(b->exposure_ev);
+  out->autoExposure = b->auto_exposure != 0;
+  out->autoExposureMethod = static_cast<AutoExposureMethod>(b->auto_exposure_method);
+  /* The host's print_exposure is a multiplier (default 1.0, range 0..10); the
+   * renderer's printExposureEv is an EV the shader applies as exp2(). A
+   * non-positive multiplier is degenerate (log2 undefined); it maps to 0. */
+  out->printExposureEv = (b->print_exposure > 0.0)
+                           ? static_cast<float>(std::log2(b->print_exposure))
+                           : 0.0f;
+
+  /* --- printer lights ----------------------------------------------------- */
+  out->printerLightsGang = b->printer_lights_gang != 0;
+  out->printerLightCalibration = b->printer_light_calibration != 0;
+  out->printerLightsR = b->printer_lights_r;
+  out->printerLightsG = b->printer_lights_g;
+  out->printerLightsB = b->printer_lights_b;
+
+  /* --- camera filters ----------------------------------------------------- */
+  out->cameraUvFilterEnabled = b->camera_uv_filter_enabled != 0;
+  out->cameraUvCutNm = b->camera_uv_cut_nm;
+  out->cameraIrFilterEnabled = b->camera_ir_filter_enabled != 0;
+  out->cameraIrCutNm = b->camera_ir_cut_nm;
+
+  /* --- input colour space ------------------------------------------------- */
+  out->inputColorSpace = sf_gpu_color_space(b->input_space, b->input_transfer);
+
+  /* --- RGB -> film raw ---------------------------------------------------- */
+  out->rgbToRawMethod = static_cast<RgbToRawMethod>(b->rgb_to_raw_method);
+
+  /* --- film format -------------------------------------------------------- */
+  /* Host index 0 is "Custom" (use pixel_um directly); the renderer has no
+   * Custom format and derives its pixel size from the gauge, so it keeps its
+   * default (Standard35). Host indices 1..8 map to FilmFormat 0..7 with
+   * identical mm values (filmFormatLongEdgeMm). */
+  if(b->film_format > 0 && b->film_format <= 8)
+    out->filmFormat = static_cast<FilmFormat>(b->film_format - 1);
+
+  /* --- film / print curve chemistry --------------------------------------- */
+  out->filmPushPullStops = static_cast<float>(b->film_push_pull_stops);
+  out->filmPushPullMode = static_cast<PushPullMode>(b->film_push_pull_mode);
+  out->printPushPullStops = static_cast<float>(b->print_push_pull_stops);
+  out->negativeBleachBypassAmount = static_cast<float>(b->negative_bleach_bypass_amount);
+  out->negativeLeucoCyanCoupling = static_cast<float>(b->negative_leuco_cyan_coupling);
+  out->printBleachBypassAmount = static_cast<float>(b->print_bleach_bypass_amount);
+  out->filmGamma = static_cast<float>(b->film_gamma);
+  out->printGamma = static_cast<float>(b->print_gamma);
+  out->printShadowShape = static_cast<float>(b->print_shadow_shape);
+  out->printHighlightShape = static_cast<float>(b->print_highlight_shape);
+
+  /* --- enlarger filters and preflash -------------------------------------- */
+  out->filterC = static_cast<float>(b->filter_c_shift);
+  out->filterMShift = static_cast<float>(b->filter_m_shift);
+  out->filterYShift = static_cast<float>(b->filter_y_shift);
+  out->preflashExposure = static_cast<float>(b->preflash_exposure);
+  out->preflashMFilterShift = static_cast<float>(b->preflash_m_shift);
+  out->preflashYFilterShift = static_cast<float>(b->preflash_y_shift);
+
+  /* --- DIR couplers ------------------------------------------------------- */
+  /* The renderer gates DIR on dirCouplersAmount > 0; the host gates it with
+   * couplers_active. */
+  out->dirCouplersAmount = b->couplers_active ? static_cast<float>(b->coupler_amount) : 0.0f;
+  /* coupler_diffusion_um < 0 is the "take the core size from the pack"
+   * sentinel; keep the renderer default (20 um). */
+  if(b->coupler_diffusion_um >= 0.0)
+    out->dirCouplersDiffusionUm = static_cast<float>(b->coupler_diffusion_um);
+  out->dirCouplersInhibitionSameLayer = static_cast<float>(b->coupler_inhibition_samelayer);
+  out->dirCouplersInhibitionInterlayer = static_cast<float>(b->coupler_inhibition_interlayer);
+  /* A dir gamma of 0 is the "the stock's own fitted coefficients" sentinel;
+   * keep the renderer default for that channel. */
+  if(b->dir_gamma_same[0] != 0.0) out->dirCouplersGammaSameLayerR = static_cast<float>(b->dir_gamma_same[0]);
+  if(b->dir_gamma_same[1] != 0.0) out->dirCouplersGammaSameLayerG = static_cast<float>(b->dir_gamma_same[1]);
+  if(b->dir_gamma_same[2] != 0.0) out->dirCouplersGammaSameLayerB = static_cast<float>(b->dir_gamma_same[2]);
+  if(b->dir_gamma_r_gb[0] != 0.0) out->dirCouplersGammaRToG = static_cast<float>(b->dir_gamma_r_gb[0]);
+  if(b->dir_gamma_r_gb[1] != 0.0) out->dirCouplersGammaRToB = static_cast<float>(b->dir_gamma_r_gb[1]);
+  if(b->dir_gamma_g_rb[0] != 0.0) out->dirCouplersGammaGToR = static_cast<float>(b->dir_gamma_g_rb[0]);
+  if(b->dir_gamma_g_rb[1] != 0.0) out->dirCouplersGammaGToB = static_cast<float>(b->dir_gamma_g_rb[1]);
+  if(b->dir_gamma_b_rg[0] != 0.0) out->dirCouplersGammaBToR = static_cast<float>(b->dir_gamma_b_rg[0]);
+  if(b->dir_gamma_b_rg[1] != 0.0) out->dirCouplersGammaBToG = static_cast<float>(b->dir_gamma_b_rg[1]);
+
+  /* --- halation and scatter ----------------------------------------------- */
+  out->halationEnabled = b->halation_on != 0;
+  out->scatterAmount = b->scatter_amount;
+  out->scatterScale = b->scatter_scale;
+  out->halationAmount = b->halation_amount;
+  out->halationScale = b->halation_scale;
+  out->halationBoostEv = b->boost_ev;
+  out->halationBoostRange = b->boost_range;
+  out->halationProtectEv = b->protect_ev;
+  /* A halation weight below 0 is the "the stock's own" sentinel; keep the
+   * renderer default for that channel. */
+  if(b->halation_strength[0] >= 0.0) out->halationStrengthR = static_cast<float>(b->halation_strength[0]);
+  if(b->halation_strength[1] >= 0.0) out->halationStrengthG = static_cast<float>(b->halation_strength[1]);
+  if(b->halation_strength[2] >= 0.0) out->halationStrengthB = static_cast<float>(b->halation_strength[2]);
+  /* A first-bounce radius below 0 is the "the stock's own" sentinel; keep the
+   * renderer default (65 um). */
+  if(b->halation_first_sigma_um[0] >= 0.0) out->halationFirstSigmaUmR = static_cast<float>(b->halation_first_sigma_um[0]);
+  if(b->halation_first_sigma_um[1] >= 0.0) out->halationFirstSigmaUmG = static_cast<float>(b->halation_first_sigma_um[1]);
+  if(b->halation_first_sigma_um[2] >= 0.0) out->halationFirstSigmaUmB = static_cast<float>(b->halation_first_sigma_um[2]);
+
+  /* --- camera diffusion --------------------------------------------------- */
+  out->cameraDiffusionEnabled = b->diffusion_on != 0;
+  out->cameraDiffusionFamily = static_cast<DiffusionFilterFamily>(b->diffusion_family);
+  out->cameraDiffusionStrength = b->diffusion_strength;
+  out->cameraDiffusionSpatialScale = b->diffusion_scale;
+  out->cameraDiffusionHaloWarmth = b->diffusion_warmth;
+  out->cameraDiffusionCoreIntensity = b->diffusion_core_intensity;
+  out->cameraDiffusionCoreSize = b->diffusion_core_size;
+  out->cameraDiffusionHaloIntensity = b->diffusion_halo_intensity;
+  out->cameraDiffusionHaloSize = b->diffusion_halo_size;
+  out->cameraDiffusionBloomIntensity = b->diffusion_bloom_intensity;
+  out->cameraDiffusionBloomSize = b->diffusion_bloom_size;
+
+  /* --- print diffusion ---------------------------------------------------- */
+  out->printDiffusionEnabled = b->print_diffusion_on != 0;
+  out->printDiffusionFamily = static_cast<DiffusionFilterFamily>(b->print_diffusion_family);
+  out->printDiffusionStrength = b->print_diffusion_strength;
+  out->printDiffusionSpatialScale = b->print_diffusion_scale;
+  out->printDiffusionHaloWarmth = b->print_diffusion_warmth;
+  out->printDiffusionCoreIntensity = b->print_diffusion_core_intensity;
+  out->printDiffusionCoreSize = b->print_diffusion_core_size;
+  out->printDiffusionHaloIntensity = b->print_diffusion_halo_intensity;
+  out->printDiffusionHaloSize = b->print_diffusion_halo_size;
+  out->printDiffusionBloomIntensity = b->print_diffusion_bloom_intensity;
+  out->printDiffusionBloomSize = b->print_diffusion_bloom_size;
+
+  /* --- grain -------------------------------------------------------------- */
+  out->grainEnabled = b->grain_on != 0;
+  out->grainModel = static_cast<GrainModel>(b->grain_model);
+  out->grainAmount = b->grain_amount;
+  out->grainSaturation = b->grain_saturation;
+  out->grainSeed = static_cast<uint32_t>(b->grain_seed);
+  out->grainMicroStructureScale = b->grain_micro_structure_scale;
+  out->grainMicroStructureSigmaNm = b->grain_micro_structure_sigma_nm;
+  out->grainSublayersEnabled = b->grain_sublayers_enabled != 0;
+  /* grain_sublayer_count 0 is the "the stock's own" sentinel; the renderer
+   * clamps to a minimum of 1, so map it to the renderer default (1). */
+  if(b->grain_sublayer_count > 0)
+    out->grainSubLayerCount = b->grain_sublayer_count;
+  out->grainParticleScaleR = b->grain_particle_scale[0];
+  out->grainParticleScaleG = b->grain_particle_scale[1];
+  out->grainParticleScaleB = b->grain_particle_scale[2];
+  out->grainParticleScaleLayer0 = b->grain_particle_scale_layer[0];
+  out->grainParticleScaleLayer1 = b->grain_particle_scale_layer[1];
+  out->grainParticleScaleLayer2 = b->grain_particle_scale_layer[2];
+  out->grainUniformityR = b->grain_uniformity_rgb[0];
+  out->grainUniformityG = b->grain_uniformity_rgb[1];
+  out->grainUniformityB = b->grain_uniformity_rgb[2];
+  out->grainDensityMinR = b->grain_density_min_rgb[0];
+  out->grainDensityMinG = b->grain_density_min_rgb[1];
+  out->grainDensityMinB = b->grain_density_min_rgb[2];
+  /* A blur below 0 is the "the stock's own" sentinel; keep the renderer
+   * default (final blur 11.8 um, dye cloud 1.0 um). */
+  if(b->grain_final_blur_um > 0.0) out->grainFinalBlurUm = b->grain_final_blur_um;
+  if(b->grain_dye_cloud_um > 0.0) out->grainBlurDyeCloudsUm = b->grain_dye_cloud_um;
+
+  /* --- scanner ------------------------------------------------------------ */
+  /* The host has no scanner on/off switch (the CPU chain always runs the
+   * scanner stage), so enable it: at the host's defaults every scanner look
+   * parameter is 0, so the stage is a no-op, matching the CPU. The black/white
+   * correction flags and levels are passed independently of scannerEnabled. */
+  out->scannerEnabled = true;
+  out->scannerBlackCorrection = b->scan_black_correction != 0;
+  out->scannerWhiteCorrection = b->scan_white_correction != 0;
+  out->scannerBlackLevel = static_cast<float>(b->scan_black_level);
+  out->scannerWhiteLevel = static_cast<float>(b->scan_white_level);
+  out->scannerMtf50LpMm = static_cast<float>(b->scan_mtf50_lpmm);
+  out->scannerUnsharpRadiusUm = static_cast<float>(b->scan_usm_radius_um);
+  out->scannerUnsharpAmount = b->scan_usm_amount;
+  out->glarePercent = b->glare_percent;
+  out->glareRoughness = b->scan_glare_roughness;
+  out->glareBlur = b->scan_glare_blur;
+
+  /* Fields the host does not expose keep their RenderParams{} defaults:
+   * renderOutput, outputColorSpace, outputRole, the hdr_* family, the
+   * colorAdaptation_* family, enlargerScale/Offset, dirCouplersDiffusionTail*,
+   * grainParticleAreaUm2, grainAnimate, the grainSynthesis_* family,
+   * gpuRenderTiling. The host's legacy sim-build grain scales (grain_blur,
+   * grain_granularity, grain_uniformity, grain_sublayer_scale,
+   * grain_density_min, grain_dye_cloud, grain_usm_*) and the host-only fields
+   * (scan_film, lut_steps, pixel_um, input_profile_auto, input_custom_*,
+   * halation_sigma_max_um, scan_blur, print_auto_exposure, auto_exposure_ev)
+   * have no renderer counterpart and are deliberately not projected. */
+}
