@@ -37,6 +37,11 @@ static void sf_vk_set_error(const char *fmt, ...)
 
 /* ---------------------------------------------------------------------------
  * the entry-point list, defined once and reused for resolve + clear
+ *
+ * Every entry here is cross-platform: each is exported by every Vulkan loader,
+ * so SF_VK_RESOLVE (fatal on a missing name) is safe on all of them. The
+ * platform surface-creation function is deliberately absent (see the note at
+ * the end of sf_vulkan.h); the platform GUI glue resolves it itself.
  * ------------------------------------------------------------------------- */
 
 #define SF_VK_FUNCS(X) \
@@ -90,6 +95,33 @@ static void sf_vk_set_error(const char *fmt, ...)
     X(vkDestroyFence)                                \
     X(vkResetFences)                                 \
     X(vkWaitForFences)                               \
+    X(vkCreateSemaphore)                             \
+    X(vkDestroySemaphore)                            \
+    X(vkGetPhysicalDeviceSurfaceSupportKHR)          \
+    X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)     \
+    X(vkGetPhysicalDeviceSurfaceFormatsKHR)          \
+    X(vkGetPhysicalDeviceSurfacePresentModesKHR)     \
+    X(vkDestroySurfaceKHR)                           \
+    X(vkCreateSwapchainKHR)                          \
+    X(vkDestroySwapchainKHR)                         \
+    X(vkGetSwapchainImagesKHR)                       \
+    X(vkAcquireNextImageKHR)                         \
+    X(vkQueuePresentKHR)                             \
+    X(vkQueueWaitIdle)                               \
+    X(vkCreateRenderPass)                            \
+    X(vkDestroyRenderPass)                           \
+    X(vkCreateImageView)                             \
+    X(vkDestroyImageView)                            \
+    X(vkCreateFramebuffer)                           \
+    X(vkDestroyFramebuffer)                          \
+    X(vkResetCommandPool)                            \
+    X(vkCreateImage)                                 \
+    X(vkDestroyImage)                                \
+    X(vkGetImageMemoryRequirements)                  \
+    X(vkBindImageMemory)                             \
+    X(vkCmdCopyBufferToImage)                        \
+    X(vkCmdBeginRenderPass)                          \
+    X(vkCmdEndRenderPass)                            \
     X(vkGetInstanceProcAddr)                         \
     X(vkGetDeviceProcAddr)
 

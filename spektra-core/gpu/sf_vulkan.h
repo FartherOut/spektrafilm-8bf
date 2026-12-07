@@ -124,11 +124,56 @@ extern PFN_vkCreateFence  vkCreateFence;
 extern PFN_vkDestroyFence vkDestroyFence;
 extern PFN_vkResetFences  vkResetFences;
 extern PFN_vkWaitForFences vkWaitForFences;
+extern PFN_vkCreateSemaphore vkCreateSemaphore;
+extern PFN_vkDestroySemaphore vkDestroySemaphore;
+
+/* surface + swapchain + present (phase 3, the Vulkan GUI). These are the
+ * VK_KHR_surface / VK_KHR_swapchain entry points the dialog needs; the
+ * simulation path never touches them. Every loader exports the whole set on
+ * every platform, so they resolve unconditionally. The one exception is the
+ * surface-creation function, which is platform-specific (below). */
+extern PFN_vkGetPhysicalDeviceSurfaceSupportKHR     vkGetPhysicalDeviceSurfaceSupportKHR;
+extern PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR vkGetPhysicalDeviceSurfaceCapabilitiesKHR;
+extern PFN_vkGetPhysicalDeviceSurfaceFormatsKHR     vkGetPhysicalDeviceSurfaceFormatsKHR;
+extern PFN_vkGetPhysicalDeviceSurfacePresentModesKHR vkGetPhysicalDeviceSurfacePresentModesKHR;
+extern PFN_vkDestroySurfaceKHR                      vkDestroySurfaceKHR;
+extern PFN_vkCreateSwapchainKHR                     vkCreateSwapchainKHR;
+extern PFN_vkDestroySwapchainKHR                    vkDestroySwapchainKHR;
+extern PFN_vkGetSwapchainImagesKHR                  vkGetSwapchainImagesKHR;
+extern PFN_vkAcquireNextImageKHR                    vkAcquireNextImageKHR;
+extern PFN_vkQueuePresentKHR                        vkQueuePresentKHR;
+extern PFN_vkQueueWaitIdle                          vkQueueWaitIdle;
+extern PFN_vkCreateRenderPass                       vkCreateRenderPass;
+extern PFN_vkDestroyRenderPass                      vkDestroyRenderPass;
+extern PFN_vkCreateImageView                        vkCreateImageView;
+extern PFN_vkDestroyImageView                       vkDestroyImageView;
+extern PFN_vkCreateFramebuffer                      vkCreateFramebuffer;
+extern PFN_vkDestroyFramebuffer                     vkDestroyFramebuffer;
+extern PFN_vkResetCommandPool                       vkResetCommandPool;
+
+/* image (the preview texture: a staging buffer is copied into it) */
+extern PFN_vkCreateImage                    vkCreateImage;
+extern PFN_vkDestroyImage                   vkDestroyImage;
+extern PFN_vkGetImageMemoryRequirements     vkGetImageMemoryRequirements;
+extern PFN_vkBindImageMemory                vkBindImageMemory;
+extern PFN_vkCmdCopyBufferToImage           vkCmdCopyBufferToImage;
+extern PFN_vkCmdBeginRenderPass             vkCmdBeginRenderPass;
+extern PFN_vkCmdEndRenderPass               vkCmdEndRenderPass;
 
 /* function resolution (the two entry points the loader always exports; used to
  * reach instance/device functions and to feed ImGui_ImplVulkan_LoadFunctions) */
 extern PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 extern PFN_vkGetDeviceProcAddr   vkGetDeviceProcAddr;
+
+/* NOTE: the platform surface-creation entry point (vkCreateWin32SurfaceKHR on
+ * Windows, vkCreateXlibSurfaceKHR on Linux) is deliberately NOT listed here.
+ * Its PFN typedef and Vk*SurfaceCreateInfoKHR struct live in the platform
+ * header (vulkan_win32.h / vulkan_xlib.h), which drags <windows.h> /
+ * <X11/Xlib.h> into every translation unit that includes this header. The
+ * surface is created by the platform-specific GUI glue instead (hosts/ps8bf for
+ * win32, the Linux GUI smoke test for xlib), which includes the platform header
+ * itself and resolves the function through vkGetInstanceProcAddr. Everything
+ * above is cross-platform and resolves on every loader. */
 
 #ifdef __cplusplus
 }
