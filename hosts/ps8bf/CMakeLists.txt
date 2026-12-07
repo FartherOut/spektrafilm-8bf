@@ -150,6 +150,12 @@ set_source_files_properties(${SF_CORE}
 set(SF_GPU
   "${CORE}/gpu/sf_vulkan.c"
   "${CORE}/gpu/sf_vulkan_device.c"
+  # The windowed GUI framework (phase 3 of docs/VULKAN_GPU_PLAN.md): instance +
+  # surface + swapchain + render pass + present loop, the counterpart of
+  # sf_vulkan_device.c for the parameter dialog. Host-agnostic C; the platform
+  # surface is created by a caller callback, so no platform header is pulled in.
+  # Compiled but inert until the Vulkan GUI cuts over at phase 4 (D3).
+  "${CORE}/gpu/sf_vulkan_gui.c"
   # The resource-provider global + setter (phase 2 seam). C++, host-agnostic;
   # split out of the renderer TU so the host's embedded provider links without
   # the renderer (which joins at the phase 4 cutover). It reads no Vulkan

@@ -40,6 +40,10 @@ HOST_SRC := $(PSRC)/filter_loop.c $(PSRC)/params.c $(PSRC)/preset.c $(PSRC)/icc_
 GPU     := $(CORE)/gpu
 VK_INCS := -I$(CORE)/third_party/vulkan-headers/include -I$(GPU)
 VK_SRC  := $(GPU)/test/vk_smoke.c $(GPU)/sf_vulkan.c $(GPU)/sf_vulkan_device.c
+# The windowed GUI smoke test (phase 3): the GUI framework + the loader, linked
+# against X11 for the test's surface. It does not need the compute device
+# framework, so it is a separate source list from VK_SRC above.
+VK_GUI_SRC := $(GPU)/test/vk_gui_smoke.c $(GPU)/sf_vulkan_gui.c $(GPU)/sf_vulkan.c
 
 .PHONY: all check refrender clean
 
@@ -52,6 +56,10 @@ build/harness: harness.c $(GEN)/pack_list.h $(CORE_SRC) $(HOST_SRC)
 build/vk_smoke: $(VK_SRC)
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(VK_INCS) -DVK_NO_PROTOTYPES $(VK_SRC) -ldl -o $@
+
+build/vk_gui_smoke: $(VK_GUI_SRC)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(VK_INCS) -DVK_NO_PROTOTYPES $(VK_GUI_SRC) -lX11 -ldl -o $@
 
 $(GEN)/pack_list.h: $(REPO)/tools/gen_assets.py
 	@mkdir -p $(GEN)

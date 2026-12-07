@@ -154,5 +154,17 @@ if ! "$here/build/vk_smoke"; then
 fi
 
 echo
+echo "== Vulkan GUI smoke test (Phase 3 GUI framework) =="
+# Windowed end-to-end check of the GUI framework: instance + X11 surface +
+# swapchain + render pass + two presented frames. The test skips (exit 0) when
+# no X display or Vulkan device is present, so the gate stays green on headless
+# machines; a genuine failure still fails the gate.
+make -C "$here" build/vk_gui_smoke
+if ! "$here/build/vk_gui_smoke"; then
+  echo "  FAIL: Vulkan GUI smoke test"
+  exit 1
+fi
+
+echo
 echo "all harness checks passed"
 

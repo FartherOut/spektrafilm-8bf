@@ -82,6 +82,7 @@ SRC="
  $here/src/assets_win.c
  $core/gpu/sf_vulkan.c
  $core/gpu/sf_vulkan_device.c
+ $core/gpu/sf_vulkan_gui.c
 "
 
 # Dear ImGui (vendored) + the C++ adapter TUs. Compiled with g++.

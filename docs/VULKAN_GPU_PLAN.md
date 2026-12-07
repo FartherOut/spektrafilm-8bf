@@ -1,15 +1,21 @@
 # Vulkan GPU plan
 
-Status: **phase 1 complete, 2026-12-07.** This document records the research
-behind moving the plug-in onto a single Vulkan framework: the GPU render path
-for the film simulation and the GUI, replacing the current CPU render path and
-the Direct3D 11 dialog stack. It is the proposal for the next release
-milestone; nothing here is committed to a date.
+Status: **phases 1-2 complete, phase 3 under way, 2026-12-08.** This document
+records the research behind moving the plug-in onto a single Vulkan framework:
+the GPU render path for the film simulation and the GUI, replacing the current
+CPU render path and the Direct3D 11 dialog stack. It is the proposal for the
+next release milestone; nothing here is committed to a date.
 
-Phase 1 (framework foundation) is done and validated headlessly on this
-machine: the Khronos Vulkan headers are vendored, the dynamic loader and device
-framework are written, and the headless compute smoke test passes on a real ICD
-(NVIDIA GeForce GTX 960) and is wired into the Linux gate. Phases 2 to 5 remain.
+Phase 1 (framework foundation) and phase 2 (simulation port) are done and
+validated headlessly on this machine: the Khronos Vulkan headers are vendored,
+the dynamic loader and device framework are written, the OFX renderer is ported
+with the parameter bridge and the embedded-resource provider, and the headless
+compute and render smoke tests pass on a real ICD (NVIDIA GeForce GTX 960).
+Phase 3 (Vulkan GUI) is under way: the host-agnostic GUI framework
+(`sf_vulkan_gui`) and its Linux X11 smoke test are written and present frames
+on the same ICD; the ImGui Vulkan backend wiring and the Windows surface glue
+remain. Phase 2's golden-image validation against the OFX plug-in still needs a
+Windows box (`docs/DEVELOPMENT_PLAN.md` item 5). Phases 4 and 5 remain.
 
 The standing constraints still frame the work (`docs/DEVELOPMENT_PLAN.md`):
 SDR stills, space-preserving output, Windows/MSVC shipping build, vendored code
