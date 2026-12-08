@@ -26,10 +26,18 @@ Both are addressed in code (a host-visible staging-memory fallback for the
 upload, and a fix to the re-mark-dirty loop that re-rendered the preview every
 frame after a failed upload, plus the upload's concrete error and loop
 diagnostics now logged to the transcript), and the preview upload path has a
-Linux smoke test (`vk_tex_smoke`). Re-running the in-host validation on Windows
-is the next step for phase 3. Phase 2's golden-image validation against the OFX
-plug-in still needs a Windows box (`docs/DEVELOPMENT_PLAN.md` item 5). Phases 4
-and 5 remain.
+Linux smoke test (`vk_tex_smoke`). The second in-host run (2026-12-08)
+confirmed the idle-spin fix and that the engine renders, and surfaced two
+further bugs, both fixed: the dialog froze when maximised (the in-flight fence
+was never reset before submit, and the resize path destroyed the swapchain
+before rebuilding it; fixed with a fence reset and a build-then-commit resize),
+and the preview pane stayed blank (the preview upload read a second,
+never-assigned copy of the Vulkan flag, so it took the D3D11 branch with a NULL
+texture; fixed by making the context field the single source of truth). Neither
+fix has been re-validated in-host yet; re-running the in-host validation on
+Windows is the next step for phase 3. Phase 2's golden-image validation against
+the OFX plug-in still needs a Windows box (`docs/DEVELOPMENT_PLAN.md` item 5).
+Phases 4 and 5 remain.
 
 The standing constraints still frame the work (`docs/DEVELOPMENT_PLAN.md`):
 SDR stills, space-preserving output, Windows/MSVC shipping build, vendored code
