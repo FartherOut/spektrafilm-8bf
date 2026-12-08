@@ -186,9 +186,21 @@ set(SF_HOST
   # SPIR-V shaders and output-gamut LUT from the embedded RCDATA via
   # sf_asset_lookup. Installed from DllMain; inert until the renderer joins at
   # the phase 4 cutover. Windows-only (sf_asset_lookup is the Win32 backend).
-  src/sf_gpu_resources.cpp)
+  src/sf_gpu_resources.cpp
+  # Vulkan GUI glue (phase 3 of docs/VULKAN_GPU_PLAN.md): the ImGui Vulkan
+  # backend integration (loader callback + init), the Win32 surface-creation
+  # callback, and the preview texture. Compiled but inert until the Vulkan GUI
+  # cuts over at phase 4 (D3); the dialog reaches them only behind
+  # SPEKTRAFILM_GUI_VULKAN=1. Windows-only (Win32 surface + HWND preview).
+  src/sf_vulkan_imgui.cpp
+  src/sf_vulkan_win32.cpp
+  src/sf_vulkan_tex.cpp)
 
-# Dear ImGui (vendored, pinned, MIT) — core + the official Win32/DX11 backends.
+# Dear ImGui (vendored, pinned, MIT) — core + the official Win32/DX11/Vulkan
+# backends. The Vulkan backend joins the build at phase 3 (docs/VULKAN_GPU_PLAN.md)
+# but stays inert until the Vulkan GUI cuts over at phase 4 (D3); it is compiled
+# with IMGUI_IMPL_VULKAN_NO_PROTOTYPES so it resolves its entry points through our
+# dynamic loader (see sf_vulkan_imgui.cpp), never through linked prototypes.
 set(IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
 set(SF_IMGUI
   "${IMGUI_DIR}/imgui.cpp"
@@ -196,7 +208,8 @@ set(SF_IMGUI
   "${IMGUI_DIR}/imgui_tables.cpp"
   "${IMGUI_DIR}/imgui_widgets.cpp"
   "${IMGUI_DIR}/backends/imgui_impl_win32.cpp"
-  "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp")
+  "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp"
+  "${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp")
 set(SF_RES
   res/resource.rc
   "${GEN}/pack.rc"
@@ -244,6 +257,11 @@ target_compile_definitions(spektrafilm PRIVATE
   # Win32 shell + IME helpers (import-list invariant, D8).
   IMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS
   IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS
+  # The ImGui Vulkan backend resolves its entry points through our dynamic
+  # loader (sf_vulkan_imgui.cpp supplies the loader callback), so it must be
+  # compiled without linked Vulkan prototypes. Inert for TUs that do not
+  # include the Vulkan headers.
+  IMGUI_IMPL_VULKAN_NO_PROTOTYPES
   NOMINMAX)
 
 # The parameter-dialog backend is Dear ImGui + Direct3D 11 (no runtime switch;

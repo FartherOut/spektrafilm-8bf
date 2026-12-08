@@ -79,9 +79,12 @@ inside, and each is stated where it is enforced.
    parameter bridge, embedded resources) are complete and validated headlessly
    on this machine. Phase 3 (Vulkan GUI) is under way: the host-agnostic GUI
    framework and the ImGui Vulkan backend integration are written and present
-   frames on this machine's ICD; the Windows surface glue, the dialog wiring
-   and the in-host validation remain, and the remaining input is a Windows box
-   for the in-host phases 3 and 4. This is also the prerequisite for item 8.
+   frames on this machine's ICD. The Windows surface glue, the Vulkan preview
+   texture and the dialog wiring (the Vulkan GUI behind `SPEKTRAFILM_GUI_VULKAN=1`,
+   falling back to the D3D11 dialog on any failure) are written too; what
+   remains for phase 3 is the in-host validation in Affinity, and the remaining
+   input is a Windows box for the in-host phases 3 and 4. This is also the
+   prerequisite for item 8.
 
 ## Later - deliberately kept alive
 

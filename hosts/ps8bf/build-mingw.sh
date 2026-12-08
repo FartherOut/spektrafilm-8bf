@@ -94,18 +94,25 @@ CXX_SRC="
  $IMGUI/imgui_widgets.cpp
  $IMGUI/backends/imgui_impl_win32.cpp
  $IMGUI/backends/imgui_impl_dx11.cpp
+ $IMGUI/backends/imgui_impl_vulkan.cpp
  $here/src/sf_d3d11.cpp
  $here/src/sf_gui_imgui.cpp
  $here/src/sf_gpu_params.cpp
  $core/gpu/SpektraResourceProvider.cpp
  $here/src/sf_gpu_resources.cpp
+ $here/src/sf_vulkan_imgui.cpp
+ $here/src/sf_vulkan_win32.cpp
+ $here/src/sf_vulkan_tex.cpp
 "
 
 # ImGui config: drop obsolete API + demo, disable the Win32 shell/IME helpers
-# (which would otherwise statically import shell32/imm32), and keep math operators.
+# (which would otherwise statically import shell32/imm32), keep math operators,
+# and compile the Vulkan backend without linked prototypes (it resolves its
+# entry points through our dynamic loader; see sf_vulkan_imgui.cpp).
 IMGUI_DEFS="-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS -DIMGUI_DISABLE_DEMO_WINDOWS \
             -DIMGUI_DEFINE_MATH_OPERATORS -DIMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS \
-            -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS -DNOMINMAX"
+            -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS -DIMGUI_IMPL_VULKAN_NO_PROTOTYPES \
+            -DNOMINMAX"
 
 # Engine TUs (under spektra-core) read the embedded pack through the sf_asset_*
 # shim; map the CRT stdio names onto them for those files only, so host TUs

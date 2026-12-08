@@ -27,6 +27,21 @@
 #include "backends/imgui_impl_win32.h"
 #include "backends/imgui_impl_dx11.h"
 
+/* Vulkan GUI path (phase 3 of docs/VULKAN_GPU_PLAN.md), selected at runtime by
+ * SPEKTRAFILM_GUI_VULKAN. sf_vulkan_gui.h defines VK_NO_PROTOTYPES before the
+ * Vulkan headers are seen, so imgui_impl_vulkan.h (included below) agrees with
+ * the dynamic loader. VK_USE_PLATFORM_WIN32_KHR must be defined before the
+ * Vulkan headers so vulkan.h pulls in vulkan_win32.h (the Win32 surface create
+ * info + VK_KHR_WIN32_SURFACE_EXTENSION_NAME); <windows.h> above already supplies
+ * the HWND/HINSTANCE those need. The D3D11 path above stays the default; these
+ * are only reached when the flag is set. */
+#define VK_USE_PLATFORM_WIN32_KHR 1
+#include "sf_vulkan_gui.h"
+#include "sf_vulkan_imgui.h"
+#include "sf_vulkan_tex.h"
+#include "sf_vulkan_win32.h"
+#include "backends/imgui_impl_vulkan.h"
+
 #include "sf_d3d11.h"
 #include "sf_gui.h"
 #include "sf_preview.h"
@@ -114,6 +129,11 @@ struct sf_imgui_ctx
 {
   sf_d3d11 *d3d;
   sf_tex *tex;
+  /* Vulkan GUI path (phase 3): set when SPEKTRAFILM_GUI_VULKAN selected it and
+   * the Vulkan stack came up. Exactly one of {d3d,tex} / {vg,vtex} is live. */
+  sf_vulkan_gui *vg;
+  sf_vulkan_tex *vtex;
+  int use_vulkan;
   sf_params_block *out; /* committed on OK */
   sf_params_block work; /* live copy the widgets edit */
   const float *src;
@@ -244,7 +264,12 @@ static void sf_imgui_render_preview(sf_imgui_ctx *c, int w, int h)
   }
   free(rgb);
 
-  if(sf_d3d11_tex_update(c->tex, w, h, rgba))
+  int ok;
+  if(c->use_vulkan)
+    ok = sf_vulkan_tex_update(c->vtex, w, h, rgba);
+  else
+    ok = sf_d3d11_tex_update(c->tex, w, h, rgba);
+  if(ok)
   {
     c->tex_w = w;
     c->tex_h = h;
@@ -316,7 +341,10 @@ static void sf_imgui_preview_pane(sf_imgui_ctx *c)
     else if(c->preview_dirty && c->preview_hold)
       sf_preview_mark_dirty(SF_SLIDER_HOLD_MS);
 
-    id = (ImTextureID)(intptr_t)sf_d3d11_tex_srv(c->tex);
+    if(c->use_vulkan)
+      id = (ImTextureID)(intptr_t)sf_vulkan_tex_srv(c->vtex);
+    else
+      id = (ImTextureID)(intptr_t)sf_d3d11_tex_srv(c->tex);
 
     if(id && c->tex_w > 0 && c->tex_h > 0)
     {
@@ -2712,7 +2740,9 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
 {
   HWND howner = (HWND)owner;
   HWND hwnd;
-  sf_d3d11 *d3d;
+  sf_d3d11 *d3d = NULL;
+  sf_vulkan_gui *vg = NULL;
+  int use_vulkan;
   RECT rc;
   WNDCLASSEXA wc;
   UINT dpi0;
@@ -2847,15 +2877,6 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
   if(cw < 1) cw = (int)(SF_WIN_DEF_EM_X * sf_em_px(g_dpi));
   if(ch < 1) ch = (int)(SF_WIN_DEF_EM_Y * sf_em_px(g_dpi));
 
-  d3d = sf_d3d11_create(hwnd, cw, ch);
-  if(!d3d)
-  {
-    g_hwnd = NULL;
-    DestroyWindow(hwnd);
-    UnregisterClassA(cls, g_sf_hinst);
-    return -1; /* D3D11/WARP unavailable -> caller falls back to native. */
-  }
-
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
   {
@@ -2879,11 +2900,67 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
   sf_imgui_load_font();
   sf_imgui_dwm_chrome(hwnd, g_theme == 1);
 
+  /* Platform (input) backend: shared by both render paths, initialised once. */
   ImGui_ImplWin32_Init(hwnd);
-  ImGui_ImplDX11_Init((ID3D11Device *)sf_d3d11_device(d3d),
-                      (ID3D11DeviceContext *)sf_d3d11_context(d3d));
-  g_ctx.d3d = d3d;
-  g_ctx.tex = sf_d3d11_tex_create(d3d);
+
+  /* Vulkan GUI path (phase 3), selected by SPEKTRAFILM_GUI_VULKAN. Tried first;
+   * if any part of the Vulkan stack does not come up we tear it down and fall
+   * through to the D3D11 path so the dialog always opens. D3D11 stays the
+   * default (decision D3). */
+  use_vulkan = 0;
+  {
+    const char *vk_env = getenv("SPEKTRAFILM_GUI_VULKAN");
+    if(vk_env && vk_env[0] == '1')
+    {
+      sf_vulkan_win32_window win;
+      win.hwnd = hwnd;
+      win.hinstance = g_sf_hinst;
+      vg = sf_vulkan_gui_create(VK_KHR_WIN32_SURFACE_EXTENSION_NAME,
+                                sf_vulkan_win32_create_surface, &win, cw, ch);
+      if(vg && sf_vulkan_imgui_init(vg))
+      {
+        g_ctx.vg = vg;
+        g_ctx.vtex = sf_vulkan_tex_create(vg);
+        if(g_ctx.vtex)
+          use_vulkan = 1;
+        else
+        {
+          /* Preview texture unavailable: tear the Vulkan stack down and fall
+           * back to D3D11 so the dialog still opens. */
+          sf_vulkan_imgui_shutdown();
+          sf_vulkan_gui_destroy(vg);
+          vg = NULL;
+          g_ctx.vg = NULL;
+          g_ctx.vtex = NULL;
+        }
+      }
+      else if(vg)
+      {
+        /* The Vulkan stack came up but the ImGui backend did not: tear it down
+         * and fall back to D3D11 so the dialog still opens. */
+        sf_vulkan_gui_destroy(vg);
+        vg = NULL;
+      }
+    }
+  }
+
+  if(!use_vulkan)
+  {
+    d3d = sf_d3d11_create(hwnd, cw, ch);
+    if(!d3d)
+    {
+      ImGui_ImplWin32_Shutdown();
+      ImGui::DestroyContext();
+      g_hwnd = NULL;
+      DestroyWindow(hwnd);
+      UnregisterClassA(cls, g_sf_hinst);
+      return -1; /* D3D11/WARP unavailable -> caller falls back to native. */
+    }
+    ImGui_ImplDX11_Init((ID3D11Device *)sf_d3d11_device(d3d),
+                        (ID3D11DeviceContext *)sf_d3d11_context(d3d));
+    g_ctx.d3d = d3d;
+    g_ctx.tex = sf_d3d11_tex_create(d3d);
+  }
 
   if(howner)
     EnableWindow(howner, FALSE);
@@ -2916,7 +2993,12 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
     if(g_need_resize)
     {
       if(!IsIconic(hwnd))
-        sf_d3d11_resize(d3d, g_resize_w, g_resize_h);
+      {
+        if(use_vulkan)
+          sf_vulkan_gui_resize(vg, g_resize_w, g_resize_h);
+        else
+          sf_d3d11_resize(d3d, g_resize_w, g_resize_h);
+      }
       g_need_resize = 0;
       g_dirty = 1;
     }
@@ -2937,17 +3019,44 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
 
     if(g_dirty)
     {
-      ImGui_ImplDX11_NewFrame();
+      if(use_vulkan)
+        ImGui_ImplVulkan_NewFrame();
+      else
+        ImGui_ImplDX11_NewFrame();
       ImGui_ImplWin32_NewFrame();
       ImGui::NewFrame();
       sf_imgui_build(&g_ctx);
       ImGui::Render();
-      if(g_theme == 1)
-        sf_d3d11_begin(d3d, 0.949f, 0.949f, 0.949f);
+
+      if(use_vulkan)
+      {
+        float cr = (g_theme == 1) ? 0.949f : 0.118f;
+        int begun = sf_vulkan_gui_begin_frame(vg, cr, cr, cr, 1.0f);
+        if(!begun)
+        {
+          /* The swapchain went out of date (a resize we have not processed
+           * yet): resize to the current client size and try once more. */
+          GetClientRect(hwnd, &rc);
+          sf_vulkan_gui_resize(vg, rc.right - rc.left, rc.bottom - rc.top);
+          begun = sf_vulkan_gui_begin_frame(vg, cr, cr, cr, 1.0f);
+        }
+        if(begun)
+        {
+          ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(),
+                                          sf_vulkan_gui_command_buffer(vg));
+          sf_vulkan_gui_end_frame(vg);
+        }
+        /* else: still out of date; skip this frame, the next WM_SIZE resizes. */
+      }
       else
-        sf_d3d11_begin(d3d, 0.118f, 0.118f, 0.118f);
-      ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-      sf_d3d11_present(d3d);
+      {
+        if(g_theme == 1)
+          sf_d3d11_begin(d3d, 0.949f, 0.949f, 0.949f);
+        else
+          sf_d3d11_begin(d3d, 0.118f, 0.118f, 0.118f);
+        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+        sf_d3d11_present(d3d);
+      }
       g_dirty = 0;
     }
 
@@ -2976,12 +3085,26 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
   }
   g_hwnd = NULL;
 
-  ImGui_ImplDX11_Shutdown();
-  ImGui_ImplWin32_Shutdown();
-  ImGui::DestroyContext();
+  if(use_vulkan)
+  {
+    /* The preview texture's descriptor set is freed back to the ImGui backend's
+     * pool, so destroy it before the backend shuts down; the GUI framework owns
+     * the device, so it goes last. */
+    if(g_ctx.vtex) sf_vulkan_tex_destroy(g_ctx.vtex);
+    sf_vulkan_imgui_shutdown();
+    ImGui_ImplWin32_Shutdown();
+    ImGui::DestroyContext();
+    sf_vulkan_gui_destroy(vg);
+  }
+  else
+  {
+    ImGui_ImplDX11_Shutdown();
+    ImGui_ImplWin32_Shutdown();
+    ImGui::DestroyContext();
 
-  if(g_ctx.tex) sf_d3d11_tex_destroy(g_ctx.tex);
-  sf_d3d11_destroy(d3d);
+    if(g_ctx.tex) sf_d3d11_tex_destroy(g_ctx.tex);
+    sf_d3d11_destroy(d3d);
+  }
   DestroyWindow(hwnd);
   UnregisterClassA(cls, g_sf_hinst);
 

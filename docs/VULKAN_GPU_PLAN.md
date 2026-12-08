@@ -15,7 +15,11 @@ Phase 3 (Vulkan GUI) is under way: the host-agnostic GUI framework
 (`sf_vulkan_gui`) and its Linux X11 smoke test are written and present frames
 on the same ICD. The ImGui Vulkan backend integration module (`sf_vulkan_imgui`)
 and its Linux smoke test are also written and present ImGui frames through the
-backend on the same ICD; the Windows surface glue and the dialog wiring remain.
+backend on the same ICD. The Windows side is now written too: the Win32 surface
+glue (`sf_vulkan_win32`), the Vulkan preview texture (`sf_vulkan_tex`) and the
+dialog wiring, which runs the Vulkan GUI behind `SPEKTRAFILM_GUI_VULKAN=1` and
+falls back to the D3D11 dialog on any failure (D3D11 stays the default, decision
+D3). What remains for phase 3 is the in-host validation in Affinity on Windows.
 Phase 2's golden-image validation against the OFX plug-in still needs a Windows
 box (`docs/DEVELOPMENT_PLAN.md` item 5). Phases 4 and 5 remain.
 

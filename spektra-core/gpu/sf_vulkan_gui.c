@@ -110,9 +110,13 @@ static VkExtent2D sf_vg_choose_extent(const VkSurfaceCapabilitiesKHR *caps,
     return e;
 }
 
-/* Pick the swapchain colour format. Prefer an sRGB BGRA8/RGBA8 format (the
- * ImGui backend renders in sRGB), then a UNORM one, then whatever the surface
- * offers first that is not VK_FORMAT_UNDEFINED. */
+/* Pick the swapchain colour format. Prefer a UNORM BGRA8/RGBA8 format: the
+ * ImGui Vulkan backend writes display-space values with no sRGB conversion
+ * (its font atlas is UNORM and its fragment shader does not convert), so an
+ * sRGB swapchain would double-encode the UI and make it too bright. UNORM
+ * also matches the D3D11 dialog's DXGI_FORMAT_R8G8B8A8_UNORM reference path.
+ * Only if no UNORM format is offered do we fall back to sRGB, then to
+ * whatever the surface offers first that is not VK_FORMAT_UNDEFINED. */
 static VkFormat sf_vg_choose_format(VkPhysicalDevice physical, VkSurfaceKHR surface)
 {
     uint32_t count = SF_VG_MAX_FORMATS;
@@ -126,19 +130,19 @@ static VkFormat sf_vg_choose_format(VkPhysicalDevice physical, VkSurfaceKHR surf
         count = SF_VG_MAX_FORMATS;
 
     for (uint32_t i = 0; i < count; ++i) {
-        if (formats[i].format == VK_FORMAT_B8G8R8A8_SRGB)
-            return formats[i].format;
-    }
-    for (uint32_t i = 0; i < count; ++i) {
         if (formats[i].format == VK_FORMAT_B8G8R8A8_UNORM)
             return formats[i].format;
     }
     for (uint32_t i = 0; i < count; ++i) {
-        if (formats[i].format == VK_FORMAT_R8G8B8A8_SRGB)
+        if (formats[i].format == VK_FORMAT_R8G8B8A8_UNORM)
             return formats[i].format;
     }
     for (uint32_t i = 0; i < count; ++i) {
-        if (formats[i].format == VK_FORMAT_R8G8B8A8_UNORM)
+        if (formats[i].format == VK_FORMAT_B8G8R8A8_SRGB)
+            return formats[i].format;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        if (formats[i].format == VK_FORMAT_R8G8B8A8_SRGB)
             return formats[i].format;
     }
     for (uint32_t i = 0; i < count; ++i) {
