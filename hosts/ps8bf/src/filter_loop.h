@@ -10,6 +10,10 @@
 #include "pifilter.h"
 #include "params.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Optional dialog callback (installed by the Win32 host; left NULL by the Linux
  * mock harness). It is invoked exactly once per invocation, from
  * filterSelectorContinue, *after* the selection has been decoded to float and
@@ -66,3 +70,7 @@ void sf_filter_log_end(void);
 
 /* Human-readable text for the last start/continue failure (static storage). */
 const char *sf_filter_last_error(void);
+
+#ifdef __cplusplus
+}
+#endif

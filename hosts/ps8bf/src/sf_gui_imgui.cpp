@@ -52,6 +52,7 @@
 #include "params.h"
 #include "pack_list.h"
 #include "preset.h"
+#include "filter_loop.h" /* sf_filter_log_write: record which GUI path ran */
 
 /* g_sf_hinst is defined (C linkage) in plugin_main.c. Name it with extern "C" so
  * MSVC does not mangle the reference: GCC/Clang leave global-scope variable names
@@ -2912,6 +2913,7 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
     const char *vk_env = getenv("SPEKTRAFILM_GUI_VULKAN");
     if(vk_env && vk_env[0] == '1')
     {
+      sf_filter_log_write("gui: SPEKTRAFILM_GUI_VULKAN=1, trying the Vulkan GUI path");
       sf_vulkan_win32_window win;
       win.hwnd = hwnd;
       win.hinstance = g_sf_hinst;
@@ -2922,11 +2924,15 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
         g_ctx.vg = vg;
         g_ctx.vtex = sf_vulkan_tex_create(vg);
         if(g_ctx.vtex)
+        {
           use_vulkan = 1;
+          sf_filter_log_write("gui: Vulkan GUI path active");
+        }
         else
         {
           /* Preview texture unavailable: tear the Vulkan stack down and fall
            * back to D3D11 so the dialog still opens. */
+          sf_filter_log_write("gui: Vulkan preview texture unavailable; falling back to D3D11");
           sf_vulkan_imgui_shutdown();
           sf_vulkan_gui_destroy(vg);
           vg = NULL;
@@ -2938,8 +2944,17 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
       {
         /* The Vulkan stack came up but the ImGui backend did not: tear it down
          * and fall back to D3D11 so the dialog still opens. */
+        sf_filter_log_write("gui: Vulkan ImGui backend failed (%s); falling back to D3D11",
+                            sf_vulkan_imgui_last_error());
         sf_vulkan_gui_destroy(vg);
         vg = NULL;
+      }
+      else
+      {
+        /* The GUI framework itself did not come up (no Vulkan loader, no
+         * device, no surface): fall back to D3D11 so the dialog still opens. */
+        sf_filter_log_write("gui: Vulkan GUI framework failed (%s); falling back to D3D11",
+                            sf_vulkan_gui_last_error());
       }
     }
   }
