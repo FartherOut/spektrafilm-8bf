@@ -19,9 +19,17 @@ backend on the same ICD. The Windows side is now written too: the Win32 surface
 glue (`sf_vulkan_win32`), the Vulkan preview texture (`sf_vulkan_tex`) and the
 dialog wiring, which runs the Vulkan GUI behind `SPEKTRAFILM_GUI_VULKAN=1` and
 falls back to the D3D11 dialog on any failure (D3D11 stays the default, decision
-D3). What remains for phase 3 is the in-host validation in Affinity on Windows.
-Phase 2's golden-image validation against the OFX plug-in still needs a Windows
-box (`docs/DEVELOPMENT_PLAN.md` item 5). Phases 4 and 5 remain.
+D3). The first in-host validation in Affinity on Windows (2026-12-08) ran the
+Vulkan GUI path: the dialog opened and the engine rendered, but the preview
+texture upload failed and the dialog burned 50-60% of all cores while idle.
+Both are addressed in code (a host-visible staging-memory fallback for the
+upload, and a fix to the re-mark-dirty loop that re-rendered the preview every
+frame after a failed upload, plus the upload's concrete error and loop
+diagnostics now logged to the transcript), and the preview upload path has a
+Linux smoke test (`vk_tex_smoke`). Re-running the in-host validation on Windows
+is the next step for phase 3. Phase 2's golden-image validation against the OFX
+plug-in still needs a Windows box (`docs/DEVELOPMENT_PLAN.md` item 5). Phases 4
+and 5 remain.
 
 The standing constraints still frame the work (`docs/DEVELOPMENT_PLAN.md`):
 SDR stills, space-preserving output, Windows/MSVC shipping build, vendored code
