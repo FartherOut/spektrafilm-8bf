@@ -65,6 +65,16 @@ VKI_CXX_SRC := $(GPU)/test/vk_imgui_smoke.cpp $(PSRC)/sf_vulkan_imgui.cpp \
                $(IMGUI)/imgui.cpp $(IMGUI)/imgui_draw.cpp \
                $(IMGUI)/imgui_tables.cpp $(IMGUI)/imgui_widgets.cpp \
                $(IMGUI)/backends/imgui_impl_vulkan.cpp
+# The preview-texture smoke test (phase 3): the same GUI framework + loader +
+# ImGui backend as vk_imgui_smoke, plus the preview-texture module
+# (hosts/ps8bf/src/sf_vulkan_tex.cpp, portable C++), driving the upload path the
+# dialog's Vulkan preview uses. Same mixed C/C++ build as vk_imgui_smoke.
+VKT_C_SRC   := $(VKI_C_SRC)
+VKT_CXX_SRC := $(GPU)/test/vk_tex_smoke.cpp $(PSRC)/sf_vulkan_imgui.cpp \
+               $(PSRC)/sf_vulkan_tex.cpp \
+               $(IMGUI)/imgui.cpp $(IMGUI)/imgui_draw.cpp \
+               $(IMGUI)/imgui_tables.cpp $(IMGUI)/imgui_widgets.cpp \
+               $(IMGUI)/backends/imgui_impl_vulkan.cpp
 
 .PHONY: all check refrender clean
 
@@ -95,6 +105,24 @@ build/vk_imgui_smoke: $(VKI_C_SRC) $(VKI_CXX_SRC)
 	done; \
 	for src in $(VKI_CXX_SRC); do \
 	  b="$${src##*/}"; o="build/vki_$${b%.cpp}.o"; \
+	  $(CXX) $(CXXFLAGS) $(VKI_INCS) $(VKI_DEFS) -c "$$src" -o "$$o"; \
+	  objs="$$objs $$o"; \
+	done; \
+	$(CXX) $$objs -lX11 -ldl -o $@
+
+# Mixed C/C++ again: the preview-texture smoke test. Same object scheme as
+# vk_imgui_smoke (objects in build/vkt_*.o), with sf_vulkan_tex.cpp added to the
+# C++ group.
+build/vk_tex_smoke: $(VKT_C_SRC) $(VKT_CXX_SRC)
+	@mkdir -p build
+	@set -e; objs=""; \
+	for src in $(VKT_C_SRC); do \
+	  b="$${src##*/}"; o="build/vkt_$${b%.c}.o"; \
+	  $(CC) $(CFLAGS) $(VKI_INCS) -DVK_NO_PROTOTYPES -c "$$src" -o "$$o"; \
+	  objs="$$objs $$o"; \
+	done; \
+	for src in $(VKT_CXX_SRC); do \
+	  b="$${src##*/}"; o="build/vkt_$${b%.cpp}.o"; \
 	  $(CXX) $(CXXFLAGS) $(VKI_INCS) $(VKI_DEFS) -c "$$src" -o "$$o"; \
 	  objs="$$objs $$o"; \
 	done; \

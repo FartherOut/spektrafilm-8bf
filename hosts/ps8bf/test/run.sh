@@ -181,5 +181,21 @@ if ! "$here/build/vk_imgui_smoke"; then
 fi
 
 echo
+echo "== Vulkan preview-texture smoke test (Phase 3 preview upload) =="
+# End-to-end check of the preview-texture upload path the dialog's Vulkan
+# preview uses (hosts/ps8bf/src/sf_vulkan_tex.cpp): create, upload an RGBA
+# image, register the descriptor set, draw it with ImGui::Image, then resize
+# (reallocate the image and re-register the descriptor set). This is the path
+# that failed in the 2026-12-08 in-host validation; it had never been
+# runtime-tested. The test skips (exit 0) when no X display or Vulkan device is
+# present, so the gate stays green on headless machines; a genuine failure still
+# fails the gate.
+make -C "$here" build/vk_tex_smoke
+if ! "$here/build/vk_tex_smoke"; then
+  echo "  FAIL: Vulkan preview-texture smoke test"
+  exit 1
+fi
+
+echo
 echo "all harness checks passed"
 
