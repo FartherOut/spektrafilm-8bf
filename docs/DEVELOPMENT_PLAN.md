@@ -1,6 +1,6 @@
 # Development plan
 
-Status: **current, 2026-12-02.** The forward-looking list: what is worth doing,
+Status: **current, 2026-12-08.** The forward-looking list: what is worth doing,
 what is waiting on something, and what is parked with a reason. v0.2.0 is
 shipped; nothing here is committed to a date.
 
@@ -78,14 +78,16 @@ inside, and each is stated where it is enforced.
    Phase 1 (framework foundation: vendored headers, dynamic loader, device
    framework, headless smoke test) and phase 2 (simulation port: renderer,
    parameter bridge, embedded resources) are complete and validated headlessly
-   on this machine. Phase 3 (Vulkan GUI) is under way: the host-agnostic GUI
+   on this machine. Phase 3 (Vulkan GUI) is complete: the host-agnostic GUI
    framework and the ImGui Vulkan backend integration are written and present
    frames on this machine's ICD. The Windows surface glue, the Vulkan preview
    texture and the dialog wiring (the Vulkan GUI behind `SPEKTRAFILM_GUI_VULKAN=1`,
-   falling back to the D3D11 dialog on any failure) are written too; what
-   remains for phase 3 is the in-host validation in Affinity, and the remaining
-   input is a Windows box for the in-host phases 3 and 4. This is also the
-   prerequisite for item 8.
+   falling back to the D3D11 dialog on any failure) are written too, and the
+   in-host validation in Affinity passed on 2026-12-08: the preview pane shows
+   the image correctly and the plug-in and GUI work as normal. What remains for
+   this milestone is the phase 4 cutover (GPU render and GUI become the
+   default), which needs a Windows box for its in-host validation. This is also
+   the prerequisite for item 8.
 
 ## Later - deliberately kept alive
 
