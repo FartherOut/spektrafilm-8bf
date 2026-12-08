@@ -13,9 +13,11 @@ with the parameter bridge and the embedded-resource provider, and the headless
 compute and render smoke tests pass on a real ICD (NVIDIA GeForce GTX 960).
 Phase 3 (Vulkan GUI) is under way: the host-agnostic GUI framework
 (`sf_vulkan_gui`) and its Linux X11 smoke test are written and present frames
-on the same ICD; the ImGui Vulkan backend wiring and the Windows surface glue
-remain. Phase 2's golden-image validation against the OFX plug-in still needs a
-Windows box (`docs/DEVELOPMENT_PLAN.md` item 5). Phases 4 and 5 remain.
+on the same ICD. The ImGui Vulkan backend integration module (`sf_vulkan_imgui`)
+and its Linux smoke test are also written and present ImGui frames through the
+backend on the same ICD; the Windows surface glue and the dialog wiring remain.
+Phase 2's golden-image validation against the OFX plug-in still needs a Windows
+box (`docs/DEVELOPMENT_PLAN.md` item 5). Phases 4 and 5 remain.
 
 The standing constraints still frame the work (`docs/DEVELOPMENT_PLAN.md`):
 SDR stills, space-preserving output, Windows/MSVC shipping build, vendored code

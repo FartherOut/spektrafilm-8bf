@@ -75,10 +75,13 @@ inside, and each is stated where it is enforced.
    parity reference is the OFX project, not the darktable CPU engine. The six
    decisions (D1 to D6) at the end of that doc were settled on 2026-12-07.
    Phase 1 (framework foundation: vendored headers, dynamic loader, device
-   framework, headless smoke test) is complete and validated on this machine;
-   phase 2 (simulation port) proceeds here, and the remaining input is a
-   Windows box for the in-host phases 3 and 4. This is also the prerequisite
-   for item 8.
+   framework, headless smoke test) and phase 2 (simulation port: renderer,
+   parameter bridge, embedded resources) are complete and validated headlessly
+   on this machine. Phase 3 (Vulkan GUI) is under way: the host-agnostic GUI
+   framework and the ImGui Vulkan backend integration are written and present
+   frames on this machine's ICD; the Windows surface glue, the dialog wiring
+   and the in-host validation remain, and the remaining input is a Windows box
+   for the in-host phases 3 and 4. This is also the prerequisite for item 8.
 
 ## Later - deliberately kept alive
 

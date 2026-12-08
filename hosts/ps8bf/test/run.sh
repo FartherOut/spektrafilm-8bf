@@ -166,5 +166,20 @@ if ! "$here/build/vk_gui_smoke"; then
 fi
 
 echo
+echo "== ImGui + Vulkan smoke test (Phase 3 ImGui backend) =="
+# Windowed end-to-end check of the Dear ImGui Vulkan backend through the
+# sf_vulkan_imgui integration module: ImGui context + backend init via the
+# dynamic loader, then three frames of NewFrame -> build UI -> Render ->
+# begin_frame -> RenderDrawData -> end_frame. The first frame uploads the font
+# atlas through the backend's texture path. The test skips (exit 0) when no X
+# display or Vulkan device is present, so the gate stays green on headless
+# machines; a genuine failure still fails the gate.
+make -C "$here" build/vk_imgui_smoke
+if ! "$here/build/vk_imgui_smoke"; then
+  echo "  FAIL: ImGui + Vulkan smoke test"
+  exit 1
+fi
+
+echo
 echo "all harness checks passed"
 
