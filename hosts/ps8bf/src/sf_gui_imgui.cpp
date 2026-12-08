@@ -2780,7 +2780,6 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
   HWND hwnd;
   sf_d3d11 *d3d = NULL;
   sf_vulkan_gui *vg = NULL;
-  int use_vulkan;
   RECT rc;
   WNDCLASSEXA wc;
   UINT dpi0;
@@ -2945,7 +2944,6 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
    * if any part of the Vulkan stack does not come up we tear it down and fall
    * through to the D3D11 path so the dialog always opens. D3D11 stays the
    * default (decision D3). */
-  use_vulkan = 0;
   {
     const char *vk_env = getenv("SPEKTRAFILM_GUI_VULKAN");
     if(vk_env && vk_env[0] == '1')
@@ -2962,7 +2960,7 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
         g_ctx.vtex = sf_vulkan_tex_create(vg);
         if(g_ctx.vtex)
         {
-          use_vulkan = 1;
+          g_ctx.use_vulkan = 1;
           sf_filter_log_write("gui: Vulkan GUI path active");
         }
         else
@@ -2996,7 +2994,7 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
     }
   }
 
-  if(!use_vulkan)
+  if(!g_ctx.use_vulkan)
   {
     d3d = sf_d3d11_create(hwnd, cw, ch);
     if(!d3d)
@@ -3055,7 +3053,7 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
     {
       if(!IsIconic(hwnd))
       {
-        if(use_vulkan)
+        if(g_ctx.use_vulkan)
         {
           /* A failed resize keeps the old swapchain intact (the framework builds
            * the replacement before retiring the old one), so the dialog keeps
@@ -3087,7 +3085,7 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
 
     if(g_dirty)
     {
-      if(use_vulkan)
+      if(g_ctx.use_vulkan)
         ImGui_ImplVulkan_NewFrame();
       else
         ImGui_ImplDX11_NewFrame();
@@ -3096,7 +3094,7 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
       sf_imgui_build(&g_ctx);
       ImGui::Render();
 
-      if(use_vulkan)
+      if(g_ctx.use_vulkan)
       {
         float cr = (g_theme == 1) ? 0.949f : 0.118f;
         int begun = sf_vulkan_gui_begin_frame(vg, cr, cr, cr, 1.0f);
@@ -3156,7 +3154,7 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
   }
   g_hwnd = NULL;
 
-  if(use_vulkan)
+  if(g_ctx.use_vulkan)
   {
     /* The preview texture's descriptor set is freed back to the ImGui backend's
      * pool, so destroy it before the backend shuts down; the GUI framework owns
