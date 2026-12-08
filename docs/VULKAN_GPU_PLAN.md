@@ -326,11 +326,11 @@ scope, but the framework is its prerequisite: once the Vulkan path exists, the
 Effects shaders still need recovering from the compiled `.spv` or being
 reimplemented, and that is a separate piece of work.
 
-## Decisions (settled 2026-12-07)
+## Decisions
 
-All six decisions below were settled with the maintainer on 2026-12-07. They
-are recorded here so the document reflects the agreed position before any code
-is written.
+D1 to D6 below were settled with the maintainer on 2026-12-07, and D7 on
+2026-12-08. They are recorded here so the document reflects the agreed position
+before any code is written.
 
 - **D1 - parity contract: decided.** The GPU path's parity target is the OFX
   plug-in's output, checked by golden images with a tolerance; the `refrender`
@@ -439,6 +439,19 @@ is written.
   copy is licence-compatible, but it must be attributed in
   `THIRD-PARTY-NOTICES.md` as a derived component, the same way the darktable
   tree is.
+- **D7 - APD / SMPTE ST 2065-2 data: decided (2026-12-08).** The Academy
+  Printer Density data is **not** sourced. The two SMPTE ST 2065-2 CSVs
+  (`st2065-2a-2020.csv`, `st2065-2b-2020.csv`) are licensed standards data, and
+  their use is too limited, in both the OFX plug-in and this port, to be worth
+  the licensing effort. APD data is consumed only by the optional
+  `ApdPrinterDensity` print-timing mode, never by the default `FilteredEnlarger`
+  path, and when `kSpektraAcademyPrinterDensityEnabled` is false the plug-in
+  does not even offer that mode. The CPU path has no APD support either. The
+  current stub setup is kept: the generator produces zero-filled Academy Printer
+  Density tables and sets `kSpektraAcademyPrinterDensityEnabled = false` when
+  the CSVs are absent, and the CSVs are **not** committed. This matches
+  consequence (1) of the profile-curves note above. Revisit only if the use
+  case expands.
 
 ### Upstream-update strategy (design principle for phases 1 and 2)
 

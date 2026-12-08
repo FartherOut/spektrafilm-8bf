@@ -72,8 +72,9 @@ inside, and each is stated where it is enforced.
    vendored ImGui Vulkan backend, replacing the CPU render path and the D3D11
    dialog stack. Research and a phased plan are in `docs/VULKAN_GPU_PLAN.md`;
    the GPU path is seeded from the OFX plug-in's own Vulkan renderer, so its
-   parity reference is the OFX project, not the darktable CPU engine. The six
-   decisions (D1 to D6) at the end of that doc were settled on 2026-12-07.
+   parity reference is the OFX project, not the darktable CPU engine. The
+   decisions (D1 to D7) at the end of that doc were settled on 2026-12-07 and
+   2026-12-08.
    Phase 1 (framework foundation: vendored headers, dynamic loader, device
    framework, headless smoke test) and phase 2 (simulation port: renderer,
    parameter bridge, embedded resources) are complete and validated headlessly
@@ -102,12 +103,25 @@ inside, and each is stated where it is enforced.
    framework (item 7) is its prerequisite; the Effects shaders themselves still
    need recovering from the compiled `.spv` or being reimplemented.
 
+## Final - the release documentation pass
+
+9. **Release documentation pass.** The last phase of the GPU milestone, done
+   once the cutover (phase 4 of `docs/VULKAN_GPU_PLAN.md`, under item 7) lands
+   and the release is cut. Two jobs. First, update every document for the
+   release - `ARCHITECTURE.md`, `BUILDING.md`, `CONVENTIONS.md`, `USER_GUIDE.md`,
+   the hub `README.md`, `CHANGELOG.md` and the version banners - so they
+   describe the shipped GPU path rather than the CPU path and the D3D11 dialog.
+   Second, move `ROADMAP.md` from the project root into `docs/`, where it
+   belongs as the historical record it now is, and fix the references to it
+   across the tree. The version number is a decision to make here, not a
+   foregone conclusion: **0.3.0** is the honest number while the GPU path is new
+   and the golden-image parity check (item 5) is still open, and **1.0.0** is
+   the right number only once the GPU path has cut over *and* that parity check
+   has passed, because 1.0.0 would assert a parity the project has deliberately
+   not measured yet. Record the choice and its trigger here when it is made.
+
 ## Blocked on inputs we do not have
 
-- **APD printer-timing spectral calibration.** The toggle exists and does
-  per-channel trim; the calibrated neutrality needs the licensed
-  `st2065-2a-2020.csv` and `st2065-2b-2020.csv`. Unblocks the moment those
-  files are licensed.
 - **Windows GPU capture**, as item 5.
 
 ## To establish
@@ -137,3 +151,10 @@ Gaps in what we know, phrased as the work that closes them.
   (`docs/GRAIN_SYSTEM_ROADMAP.md` §Phase 3).
 - **A WASM/PhotoCraft host.** Removed 2026-10-12; the rationale is kept in
   `ROADMAP.md` §7 as historical only.
+- **APD printer-timing spectral calibration.** Decided 2026-12-08 not to
+  pursue (decision D7 in `docs/VULKAN_GPU_PLAN.md`). The toggle exists and does
+  per-channel trim, but the calibrated neutrality needs the licensed
+  `st2065-2a-2020.csv` / `st2065-2b-2020.csv`, and the data's use is too limited
+  in both the OFX plug-in and this port to be worth the licensing effort. The
+  stub stays with APD disabled and zero-filled tables; the CSVs are not
+  committed. Revisit only if the use case expands.

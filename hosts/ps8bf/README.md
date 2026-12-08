@@ -713,8 +713,6 @@ Still open (cannot be closed on Linux; tracked as items in
       (`SpektraVulkanCopyHarness`) and a `tools/parity/` image-diff reporter.
       The CPU engine-side comparison against `tools/refrender` is already in
       the Linux suite.
-- [ ] Printer-timing APD spectral calibration — still blocked on the licensed
-      `st2065-2a-2020.csv` / `st2065-2b-2020.csv`.
 
 None of the open items change the default render; the engine keeps the
 filtered-enlarger (`printTiming = 0`) and Hanatos2026 RGB→raw defaults.
