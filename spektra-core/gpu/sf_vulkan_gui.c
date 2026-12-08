@@ -234,12 +234,30 @@ static void sf_vg_destroy_image_views(sf_vulkan_gui *g)
     }
 }
 
-/* Create the swapchain, its image views and the framebuffers. The render pass
- * is created separately (it does not depend on the swapchain). Returns 1 on
- * success. `extent` is the extent to build for. */
-static int sf_vg_create_swapchain(sf_vulkan_gui *g, VkExtent2D extent)
+/* Create the swapchain, its image views and the framebuffers for `extent`. The
+ * render pass is created separately (it does not depend on the swapchain).
+ *
+ * The replacement resources are built entirely into the out parameters; the
+ * context's existing swapchain / image views / framebuffers are left untouched,
+ * so a failure here can never leave the context without a swapchain (the bug
+ * behind the freeze-on-maximise: the old code tore the swapchain down first and
+ * then failed to build the replacement, leaving a NULL swapchain for the next
+ * acquire). `old_swapchain` is handed to the driver as a recreation hint
+ * (VK_NULL_HANDLE for the first swapchain). Returns 1 on success; on failure any
+ * partially created resources are destroyed and 0 is returned. */
+static int sf_vg_create_swapchain(sf_vulkan_gui *g, VkExtent2D extent,
+                                  VkSwapchainKHR old_swapchain,
+                                  VkSwapchainKHR *out_swapchain,
+                                  VkImageView **out_image_views,
+                                  VkFramebuffer **out_framebuffers,
+                                  uint32_t *out_image_count)
 {
     s_error[0] = '\0';
+
+    VkSwapchainKHR swapchain = VK_NULL_HANDLE;
+    VkImageView *image_views = NULL;
+    VkFramebuffer *framebuffers = NULL;
+    uint32_t image_count = 0;
 
     VkSurfaceCapabilitiesKHR caps = {0};
     VkResult r = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g->physical, g->surface, &caps);
@@ -251,16 +269,16 @@ static int sf_vg_create_swapchain(sf_vulkan_gui *g, VkExtent2D extent)
 
     /* Image count: at least 2 (the ImGui backend requires it), clamped to the
      * surface's maximum when it reports one. */
-    uint32_t image_count = caps.minImageCount;
-    if (image_count < 2)
-        image_count = 2;
-    if (caps.maxImageCount != 0 && image_count > caps.maxImageCount)
-        image_count = caps.maxImageCount;
+    uint32_t want = caps.minImageCount;
+    if (want < 2)
+        want = 2;
+    if (caps.maxImageCount != 0 && want > caps.maxImageCount)
+        want = caps.maxImageCount;
 
     VkSwapchainCreateInfoKHR swap_info = {0};
     swap_info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
     swap_info.surface = g->surface;
-    swap_info.minImageCount = image_count;
+    swap_info.minImageCount = want;
     swap_info.imageFormat = g->surface_format;
     swap_info.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     swap_info.imageExtent = extent;
@@ -273,17 +291,18 @@ static int sf_vg_create_swapchain(sf_vulkan_gui *g, VkExtent2D extent)
     swap_info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     swap_info.presentMode = VK_PRESENT_MODE_FIFO_KHR;
     swap_info.clipped = VK_TRUE;
-    swap_info.oldSwapchain = VK_NULL_HANDLE;
+    swap_info.oldSwapchain = old_swapchain;
 
-    r = vkCreateSwapchainKHR(g->device, &swap_info, NULL, &g->swapchain);
+    r = vkCreateSwapchainKHR(g->device, &swap_info, NULL, &swapchain);
     if (r != VK_SUCCESS) {
         sf_vg_set_error("vkCreateSwapchainKHR failed with %s", sf_vg_result_name(r));
         return 0;
     }
 
-    r = vkGetSwapchainImagesKHR(g->device, g->swapchain, &image_count, NULL);
+    r = vkGetSwapchainImagesKHR(g->device, swapchain, &image_count, NULL);
     if (r != VK_SUCCESS) {
         sf_vg_set_error("vkGetSwapchainImagesKHR failed with %s", sf_vg_result_name(r));
+        vkDestroySwapchainKHR(g->device, swapchain, NULL);
         return 0;
     }
 
@@ -291,21 +310,21 @@ static int sf_vg_create_swapchain(sf_vulkan_gui *g, VkExtent2D extent)
     if (image_count > 16) {
         sf_vg_set_error("the swapchain reported %u images; this framework supports up to 16",
                         image_count);
+        vkDestroySwapchainKHR(g->device, swapchain, NULL);
         return 0;
     }
-    r = vkGetSwapchainImagesKHR(g->device, g->swapchain, &image_count, images);
+    r = vkGetSwapchainImagesKHR(g->device, swapchain, &image_count, images);
     if (r != VK_SUCCESS) {
         sf_vg_set_error("vkGetSwapchainImagesKHR failed with %s", sf_vg_result_name(r));
+        vkDestroySwapchainKHR(g->device, swapchain, NULL);
         return 0;
     }
 
-    g->image_count = image_count;
-    g->extent = extent;
-    g->image_views = (VkImageView *)calloc(image_count, sizeof(VkImageView));
-    g->framebuffers = (VkFramebuffer *)calloc(image_count, sizeof(VkFramebuffer));
-    if (!g->image_views || !g->framebuffers) {
+    image_views = (VkImageView *)calloc(image_count, sizeof(VkImageView));
+    framebuffers = (VkFramebuffer *)calloc(image_count, sizeof(VkFramebuffer));
+    if (!image_views || !framebuffers) {
         sf_vg_set_error("out of host memory");
-        return 0;
+        goto fail;
     }
 
     for (uint32_t i = 0; i < image_count; ++i) {
@@ -320,29 +339,51 @@ static int sf_vg_create_swapchain(sf_vulkan_gui *g, VkExtent2D extent)
         view_info.subresourceRange = (VkImageSubresourceRange){
             VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 
-        r = vkCreateImageView(g->device, &view_info, NULL, &g->image_views[i]);
+        r = vkCreateImageView(g->device, &view_info, NULL, &image_views[i]);
         if (r != VK_SUCCESS) {
             sf_vg_set_error("vkCreateImageView failed with %s", sf_vg_result_name(r));
-            return 0;
+            goto fail;
         }
 
         VkFramebufferCreateInfo fb_info = {0};
         fb_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
         fb_info.renderPass = g->render_pass;
         fb_info.attachmentCount = 1;
-        fb_info.pAttachments = &g->image_views[i];
+        fb_info.pAttachments = &image_views[i];
         fb_info.width = extent.width;
         fb_info.height = extent.height;
         fb_info.layers = 1;
 
-        r = vkCreateFramebuffer(g->device, &fb_info, NULL, &g->framebuffers[i]);
+        r = vkCreateFramebuffer(g->device, &fb_info, NULL, &framebuffers[i]);
         if (r != VK_SUCCESS) {
             sf_vg_set_error("vkCreateFramebuffer failed with %s", sf_vg_result_name(r));
-            return 0;
+            goto fail;
         }
     }
 
+    *out_swapchain = swapchain;
+    *out_image_views = image_views;
+    *out_framebuffers = framebuffers;
+    *out_image_count = image_count;
     return 1;
+
+fail:
+    /* Tear down whatever was built so far; calloc zeroed the arrays, so the
+     * not-yet-created entries are VK_NULL_HANDLE and are skipped. */
+    if (framebuffers) {
+        for (uint32_t i = 0; i < image_count; ++i)
+            if (framebuffers[i] != VK_NULL_HANDLE)
+                vkDestroyFramebuffer(g->device, framebuffers[i], NULL);
+        free(framebuffers);
+    }
+    if (image_views) {
+        for (uint32_t i = 0; i < image_count; ++i)
+            if (image_views[i] != VK_NULL_HANDLE)
+                vkDestroyImageView(g->device, image_views[i], NULL);
+        free(image_views);
+    }
+    vkDestroySwapchainKHR(g->device, swapchain, NULL);
+    return 0;
 }
 
 /* Create the render pass: one colour attachment, the swapchain format, no
@@ -582,10 +623,13 @@ sf_vulkan_gui *sf_vulkan_gui_create(const char *surface_ext,
     }
 
     VkExtent2D extent = sf_vg_choose_extent(&caps, width, height);
-    if (!sf_vg_create_swapchain(g, extent)) {
+    if (!sf_vg_create_swapchain(g, extent, VK_NULL_HANDLE,
+                                &g->swapchain, &g->image_views,
+                                &g->framebuffers, &g->image_count)) {
         sf_vulkan_gui_destroy(g);
         return NULL;
     }
+    g->extent = extent;
 
     if (!sf_vg_create_command_pool(g)) {
         sf_vulkan_gui_destroy(g);
@@ -682,8 +726,21 @@ int sf_vulkan_gui_resize(sf_vulkan_gui *g, int width, int height)
     if (extent.width == g->extent.width && extent.height == g->extent.height)
         return 1; /* nothing to do */
 
-    vkDeviceWaitIdle(g->device);
+    /* Build the replacement swapchain first, with the current one as the
+     * recreation hint. If this fails, the old swapchain, image views and
+     * framebuffers are all still intact, so the next frame keeps presenting
+     * instead of acquiring from a NULL swapchain (the freeze-on-maximise). */
+    VkSwapchainKHR new_swapchain = VK_NULL_HANDLE;
+    VkImageView *new_image_views = NULL;
+    VkFramebuffer *new_framebuffers = NULL;
+    uint32_t new_image_count = 0;
+    if (!sf_vg_create_swapchain(g, extent, g->swapchain,
+                                &new_swapchain, &new_image_views,
+                                &new_framebuffers, &new_image_count))
+        return 0;
 
+    /* The replacement is ready: retire the old resources, then commit. */
+    vkDeviceWaitIdle(g->device);
     sf_vg_destroy_framebuffers(g);
     sf_vg_destroy_image_views(g);
     if (g->swapchain != VK_NULL_HANDLE) {
@@ -691,9 +748,11 @@ int sf_vulkan_gui_resize(sf_vulkan_gui *g, int width, int height)
         g->swapchain = VK_NULL_HANDLE;
     }
 
-    if (!sf_vg_create_swapchain(g, extent))
-        return 0;
-
+    g->swapchain = new_swapchain;
+    g->image_views = new_image_views;
+    g->framebuffers = new_framebuffers;
+    g->image_count = new_image_count;
+    g->extent = extent;
     g->width = width;
     g->height = height;
     return 1;
@@ -813,6 +872,15 @@ int sf_vulkan_gui_end_frame(sf_vulkan_gui *g)
     submit.pCommandBuffers = &g->command_buffer;
     submit.signalSemaphoreCount = 0;
     submit.pSignalSemaphores = NULL;
+
+    /* begin_frame waited on this fence and it is now signalled; reset it so the
+     * submit below does not hand the driver an already-signalled fence, which is
+     * undefined behaviour and a freeze candidate on some drivers. */
+    vr = vkResetFences(g->device, 1, &g->in_flight_fence);
+    if (vr != VK_SUCCESS) {
+        sf_vg_set_error("vkResetFences failed with %s", sf_vg_result_name(vr));
+        return 0;
+    }
 
     vr = vkQueueSubmit(g->queue, 1, &submit, g->in_flight_fence);
     if (vr != VK_SUCCESS) {

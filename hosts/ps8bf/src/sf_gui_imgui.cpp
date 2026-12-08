@@ -244,14 +244,20 @@ static void sf_imgui_render_preview(sf_imgui_ctx *c, int w, int h)
   }
   if(!rgb)
     rgb = sf_preview_render(&b, w, h, &err);
-  if(err) free(err);
   if(!rgb)
   {
+    /* Surface the concrete render failure (the CPU renderer's error string) so
+     * a blank preview is diagnosable from the transcript, not just the pane.
+     * free(NULL) is safe, so this also covers the success path's cleanup. */
+    sf_filter_log_write("gui: preview render failed at %dx%d (%s)", w, h,
+                        err ? err : "no error reported");
+    free(err);
     c->has_err = 1;
     strncpy(c->err, "preview: render failed", sizeof(c->err) - 1);
     c->err[sizeof(c->err) - 1] = '\0';
     return;
   }
+  free(err);
 
   /* Expand RGB -> RGBA for the GPU texture. */
   n = w * h;
@@ -259,6 +265,7 @@ static void sf_imgui_render_preview(sf_imgui_ctx *c, int w, int h)
   if(!rgba)
   {
     free(rgb);
+    sf_filter_log_write("gui: preview out of memory allocating %dx%d RGBA", w, h);
     c->has_err = 1;
     strncpy(c->err, "preview: out of memory", sizeof(c->err) - 1);
     c->err[sizeof(c->err) - 1] = '\0';
@@ -298,6 +305,7 @@ static void sf_imgui_render_preview(sf_imgui_ctx *c, int w, int h)
     }
     else
     {
+      sf_filter_log_write("gui: preview texture upload failed (D3D11) at %dx%d", w, h);
       strncpy(c->err, "preview: texture upload failed", sizeof(c->err) - 1);
       c->err[sizeof(c->err) - 1] = '\0';
     }
@@ -3048,7 +3056,14 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
       if(!IsIconic(hwnd))
       {
         if(use_vulkan)
-          sf_vulkan_gui_resize(vg, g_resize_w, g_resize_h);
+        {
+          /* A failed resize keeps the old swapchain intact (the framework builds
+           * the replacement before retiring the old one), so the dialog keeps
+           * presenting; log it so a stuck window can be diagnosed from the log. */
+          if(!sf_vulkan_gui_resize(vg, g_resize_w, g_resize_h))
+            sf_filter_log_write("gui: Vulkan swapchain resize to %dx%d failed (%s); keeping the old swapchain",
+                                g_resize_w, g_resize_h, sf_vulkan_gui_last_error());
+        }
         else
           sf_d3d11_resize(d3d, g_resize_w, g_resize_h);
       }
@@ -3090,7 +3105,10 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
           /* The swapchain went out of date (a resize we have not processed
            * yet): resize to the current client size and try once more. */
           GetClientRect(hwnd, &rc);
-          sf_vulkan_gui_resize(vg, rc.right - rc.left, rc.bottom - rc.top);
+          if(!sf_vulkan_gui_resize(vg, rc.right - rc.left, rc.bottom - rc.top))
+            sf_filter_log_write("gui: Vulkan swapchain resize to %dx%d failed (%s); skipping this frame",
+                                (int)(rc.right - rc.left), (int)(rc.bottom - rc.top),
+                                sf_vulkan_gui_last_error());
           begun = sf_vulkan_gui_begin_frame(vg, cr, cr, cr, 1.0f);
         }
         if(begun)
