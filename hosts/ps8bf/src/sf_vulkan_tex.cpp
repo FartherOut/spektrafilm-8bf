@@ -212,13 +212,24 @@ static int sf_vt_ensure_staging(sf_vulkan_tex *t, VkDeviceSize size)
     return 0;
   }
 
+  /* Prefer host-coherent staging memory, but fall back to plain host-visible.
+   * The ImGui backend's font atlas (which uploads successfully on the same
+   * device) asks for host-visible only and flushes explicitly; this upload
+   * already calls vkFlushMappedMemoryRanges, so a host-visible-only buffer is
+   * safe. Requiring the combined type here would fail on a device that exposes
+   * no host-visible+coherent type while the backend's own atlas still works. */
   if (!sf_vt_alloc_memory(t, 0, t->staging,
                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                           VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                           &t->staging_memory)) {
-    vkDestroyBuffer(t->device, t->staging, NULL);
-    t->staging = VK_NULL_HANDLE;
-    return 0;
+    s_error[0] = '\0'; /* the coherent attempt failed; retry host-visible only */
+    if (!sf_vt_alloc_memory(t, 0, t->staging,
+                            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+                            &t->staging_memory)) {
+      vkDestroyBuffer(t->device, t->staging, NULL);
+      t->staging = VK_NULL_HANDLE;
+      return 0;
+    }
   }
   r = vkBindBufferMemory(t->device, t->staging, t->staging_memory, 0);
   if (r != VK_SUCCESS) {

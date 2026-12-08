@@ -184,6 +184,12 @@ static sf_imgui_ctx g_ctx;
 static int g_slider_held;
 static int g_wheel_notch;
 
+/* Diagnostic: how many preview renders have run since the dialog opened. The
+ * modal loop blocks in WaitMessage() when idle, so a count that keeps climbing
+ * in the transcript means something is re-arming the render every frame (a
+ * frame-rate spin) rather than the loop sleeping as it should. */
+static unsigned long long g_preview_renders = 0;
+
 static void sf_preview_mark_dirty(unsigned int delay_ms)
 {
   g_ctx.preview_dirty = 1;
@@ -210,6 +216,8 @@ static void sf_imgui_render_preview(sf_imgui_ctx *c, int w, int h)
 
   if(w < 8) w = 8;
   if(h < 8) h = 8;
+
+  g_preview_renders++;
 
   c->has_err = 0;
   c->err[0] = '\0';
@@ -278,8 +286,21 @@ static void sf_imgui_render_preview(sf_imgui_ctx *c, int w, int h)
   else
   {
     c->has_err = 1;
-    strncpy(c->err, "preview: texture upload failed", sizeof(c->err) - 1);
-    c->err[sizeof(c->err) - 1] = '\0';
+    if(c->use_vulkan)
+    {
+      /* Surface the concrete Vulkan reason (memory type, AddTexture, submit)
+       * so a failed upload is diagnosable from the transcript and the pane,
+       * rather than a generic message. */
+      const char *why = sf_vulkan_tex_last_error();
+      sf_filter_log_write("gui: preview texture upload failed (%s)", why);
+      snprintf(c->err, sizeof(c->err),
+               "preview: texture upload failed: %s", why);
+    }
+    else
+    {
+      strncpy(c->err, "preview: texture upload failed", sizeof(c->err) - 1);
+      c->err[sizeof(c->err) - 1] = '\0';
+    }
   }
   free(rgba);
 }
@@ -321,8 +342,14 @@ static void sf_imgui_preview_pane(sf_imgui_ctx *c)
     if(w < 8) w = 8;
     if(h < 8) h = 8;
 
-    /* Re-render when the pane size changed (immediate), else on the debounce. */
-    if(c->tex_w != w || c->tex_h != h)
+    /* Re-render when the pane size changed (immediate), else on the debounce.
+     * shown_w/shown_h record the size the preview was last rendered (or tried
+     * to) for, not the size the texture upload succeeded at. Comparing against
+     * the attempted size means a failed upload does not re-arm this every
+     * frame: the retry then waits for the next user change or a genuine
+     * resize, instead of spinning the threaded all-core render at frame rate
+     * while the pane stays black. */
+    if(c->shown_w != w || c->shown_h != h)
       sf_preview_mark_dirty(0);
 
     /* A slider under the button holds the preview: the deadline is renewed here
@@ -336,6 +363,8 @@ static void sf_imgui_preview_pane(sf_imgui_ctx *c)
     if(c->preview_dirty && !c->preview_hold &&
        GetTickCount64() >= c->preview_at)
     {
+      c->shown_w = w;
+      c->shown_h = h;
       sf_imgui_render_preview(c, w, h);
       c->preview_dirty = 0;
     }
@@ -2983,8 +3012,17 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
   ShowWindow(hwnd, SW_SHOW);
   UpdateWindow(hwnd);
 
+  unsigned long long loop_iters = 0;
   while(!g_done)
   {
+    /* Spin diagnostic: the loop blocks in WaitMessage() when idle, so a count
+     * climbing quickly in the transcript (with the preview-render count next
+     * to it) means something is waking or re-arming the loop every iteration. */
+    loop_iters++;
+    if((loop_iters % 600) == 0)
+      sf_filter_log_write("gui: loop iteration %llu, preview renders %llu",
+                          loop_iters, g_preview_renders);
+
     MSG msg;
     BOOL any = FALSE;
 
