@@ -142,9 +142,10 @@ inside, and each is stated where it is enforced.
    predates the Effects family entirely; the compiled runtime is proprietary),
    so these must be reimplemented from first principles or published optical
    literature (`docs/EFFECTS_FAMILY_FINDINGS.md`). The film plane enlarger is
-   already partially implemented in the GPU renderer (`enlargerScale`,
-   `enlargerOffsetXPercent`, `enlargerOffsetYPercent` in `SpektraParameters.h`)
-   but not exposed in the host. The orphan `IDC_EFX_*` / `IDC_BOKEH_*` /
+   already implemented in the GPU renderer and exposed in the host
+   (`enlargerScale`, `enlargerOffsetXPercent`, `enlargerOffsetYPercent` in
+   `SpektraParameters.h`; commit `ef8b89c`, recorded under item 8). The orphan
+   `IDC_EFX_*` / `IDC_BOKEH_*` /
    `IDC_VIGNETTE_*` identifiers in `hosts/ps8bf/res/resource_ids.h` are already
    there for the UI wiring. The Vulkan framework (item 7) is complete and is the
    prerequisite; the Effects shaders need to be written from scratch.
@@ -165,11 +166,24 @@ inside, and each is stated where it is enforced.
     `SPEKTRAFILM_LICENSE.txt`), compatible with this project's GPL-3.0, and
     attribution already travels in `THIRD-PARTY-NOTICES.md`. The generation
     toolchain is private but not needed: we consume the data, we do not
-    regenerate it. Work needed: embed the LUT through the resource provider,
-    add an `Arctic2026` value to the renderer's upsampler method, and wire
-    the reflectance consume path (which the Mallett2019 reflectance method
-    may already exercise). The existing Hanatos upsampler stays; Arctic2026
-    is an added option, not a replacement.
+    regenerate it. Done (commit `197fae0`): the beta04 LUT is vendored
+    unmodified under `spektra-core/gpu/data/arctic2026beta04/` (with a
+    provenance README and a `THIRD-PARTY-NOTICES.md` section 2a), the
+    renderer gains an `Arctic2026` upsampler method that relights the
+    reflectance by the film reference illuminant, integrates against the
+    film sensitivity and midgray-normalises per channel (following the
+    Python reference, not the Rust port which omits the normalisation),
+    precomputing the response into the same buffer the vendored exposure
+    shader's generic TC lookup reads, so no shader change was needed. The
+    input projection is swapped to D65-referred matrices (the LUT is
+    recovered under D65) and the input-gamut-compression remap is centred on
+    the D65 scene white. The LUT is converted to float32 at build time and
+    embedded as its own GPU asset (it has no pack equivalent). The host
+    exposes the method in the RGB-to-raw combo. The process-negative paper
+    response stays on the Hanatos irradiance LUT (the Arctic reflectance LUT
+    has no printer-weight consume path defined yet; noted in a code comment).
+    The existing Hanatos upsampler stays; Arctic2026 is an added option, not
+    a replacement.
 
 ## Final - the release documentation pass
 
