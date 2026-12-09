@@ -29,7 +29,7 @@ extern "C" {
 
 /* Four-char tag: 'SFP1'. */
 #define SF_PARAMS_BLOCK_MAGIC 0x31504653u
-#define SF_PARAMS_BLOCK_VERSION 21
+#define SF_PARAMS_BLOCK_VERSION 22
 
 /* Highest halation ceiling the surface accepts, um. The GUI's "Sigma max um"
  * slider stops here and sf_params_validate() rejects anything above it, so the
@@ -92,6 +92,9 @@ typedef struct sf_params_block
   double pixel_um;          /* image pixel size on film (blur scale) */
   int32_t input_space;      /* input gamut index (sp_color.h; 0 = sRGB) */
   int32_t input_transfer;   /* sp_input_transfer_t: how samples map to linear */
+  int32_t output_space;     /* output colour-space index (0-8: sRGB, Display P3,
+                               ProPhoto, Adobe RGB, DCI-P3, P3 g2.2, P3 g2.6,
+                               Rec709 g2.2, Rec709 g2.4); 0 = sRGB */
   int32_t input_profile_auto; /* auto document ICC */
   int32_t input_custom_xyz_valid; /* derived from document ICC */
   double input_custom_rgb_to_xyz[9];

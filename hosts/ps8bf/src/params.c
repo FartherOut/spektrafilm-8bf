@@ -193,6 +193,9 @@ int sf_params_validate(const sf_params_block *b)
   if(b->input_space < 0 || b->input_space >= sp_color_space_count()) return 10;
   if(b->input_transfer < SP_TRANSFER_SRGB || b->input_transfer >= SP_TRANSFER_COUNT)
     return 15;
+  /* Output colour-space index (0-8: sRGB, Display P3, ProPhoto, Adobe RGB,
+   * DCI-P3, P3 g2.2, P3 g2.6, Rec709 g2.2, Rec709 g2.4). */
+  if(b->output_space < 0 || b->output_space > 8) return 40;
   /* RGB -> raw method enum (0 Hanatos2025, 1 Mallett2019, 2 Hanatos2026). */
   if(b->rgb_to_raw_method < 0 || b->rgb_to_raw_method > 2) return 17;
   /* -1.0 is the "use the pack's diffusion" sentinel; anything else must be > 0. */

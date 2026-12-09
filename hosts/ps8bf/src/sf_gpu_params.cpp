@@ -88,6 +88,27 @@ ColorSpace sf_gpu_color_space(int gamut, int transfer)
   return ColorSpace::Srgb; /* the renderer cannot represent this pair exactly */
 }
 
+/* Map the host's output_space index (0-8) to the renderer's ColorSpace enum.
+ * The nine SDR output spaces are: sRGB, Display P3, ProPhoto, Adobe RGB,
+ * DCI-P3, P3 g2.2, P3 g2.6, Rec709 g2.2, Rec709 g2.4. */
+ColorSpace sf_gpu_output_color_space(int output_space)
+{
+  static const ColorSpace kOutputSpaces[] = {
+    ColorSpace::Srgb,              /* 0 */
+    ColorSpace::DisplayP3,         /* 1 */
+    ColorSpace::ProPhotoRgb,       /* 2 */
+    ColorSpace::AdobeRgb1998,      /* 3 */
+    ColorSpace::DciP3,             /* 4 */
+    ColorSpace::P3D65Gamma22,      /* 5 */
+    ColorSpace::P3D65Gamma26,      /* 6 */
+    ColorSpace::Rec709Gamma22,     /* 7 */
+    ColorSpace::Rec709Gamma24      /* 8 */
+  };
+  if(output_space < 0 || output_space >= 9)
+    return ColorSpace::Srgb;
+  return kOutputSpaces[output_space];
+}
+
 /* Map a host stock index to the renderer's index by stock name. Returns
  * *fallback* (the renderer's default) when the index is out of range or the
  * stock has no OFX counterpart (the host-only stocks). */
@@ -167,6 +188,10 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
 
   /* --- input colour space ------------------------------------------------- */
   out->inputColorSpace = sf_gpu_color_space(b->input_space, b->input_transfer);
+
+  /* --- output colour space ------------------------------------------------ */
+  out->outputColorSpace = sf_gpu_output_color_space(b->output_space);
+  out->outputRole = OutputRole::DisplaySdr; /* .8bf is SDR-only */
 
   /* --- RGB -> film raw ---------------------------------------------------- */
   out->rgbToRawMethod = static_cast<RgbToRawMethod>(b->rgb_to_raw_method);
@@ -315,13 +340,13 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->glareBlur = b->scan_glare_blur;
 
   /* Fields the host does not expose keep their RenderParams{} defaults:
-   * renderOutput, outputColorSpace, outputRole, the hdr_* family, the
-   * colorAdaptation_* family, enlargerScale/Offset, dirCouplersDiffusionTail*,
-   * grainParticleAreaUm2, grainAnimate, the grainSynthesis_* family. The host's
-   * legacy sim-build grain scales (grain_blur,
-   * grain_granularity, grain_uniformity, grain_sublayer_scale,
-   * grain_density_min, grain_dye_cloud, grain_usm_*) and the host-only fields
-   * (scan_film, lut_steps, pixel_um, input_profile_auto, input_custom_*,
-   * halation_sigma_max_um, scan_blur, print_auto_exposure, auto_exposure_ev)
-   * have no renderer counterpart and are deliberately not projected. */
+   * renderOutput, the hdr_* family, the colorAdaptation_* family,
+   * enlargerScale/Offset, dirCouplersDiffusionTail*, grainParticleAreaUm2,
+   * grainAnimate, the grainSynthesis_* family. The host's legacy sim-build
+   * grain scales (grain_blur, grain_granularity, grain_uniformity,
+   * grain_sublayer_scale, grain_density_min, grain_dye_cloud, grain_usm_*)
+   * and the host-only fields (scan_film, lut_steps, pixel_um,
+   * input_profile_auto, input_custom_*, halation_sigma_max_um, scan_blur,
+   * print_auto_exposure, auto_exposure_ev) have no renderer counterpart and
+   * are deliberately not projected. */
 }

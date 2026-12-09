@@ -76,6 +76,7 @@ static const sf_pfield sf_pfields[] =
   PF(pixel_um, PT_F64),
   PF(input_space, PT_I32),
   PF(input_transfer, PT_I32),
+  PF(output_space, PT_I32),
   PF(input_profile_auto, PT_I32),
   /* input_custom_* (derived from the document ICC) and auto_exposure_ev
    * (metered by the host every invocation) are deliberately absent. */

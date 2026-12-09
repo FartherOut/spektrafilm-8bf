@@ -1484,6 +1484,17 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                      "opens, so a change here applies to this render; untick "
                      "Auto-detect to keep a curve of your own. Default sRGB.",
                      &changed);
+    {
+      static const char *const kOutputSpaceLabels[] = {
+        "sRGB", "Display P3", "ProPhoto", "Adobe RGB", "DCI-P3",
+        "P3 g2.2", "P3 g2.6", "Rec709 g2.2", "Rec709 g2.4"
+      };
+      sf_row_combo("Output colour space", &b->output_space, kOutputSpaceLabels,
+                   9,
+                   "Output colour space for the final render. The GPU renderer "
+                   "is display-referred, so this controls the gamut and transfer "
+                   "curve applied to the output. Default sRGB.", &changed);
+    }
     sf_row_combo("RGB to raw", &b->rgb_to_raw_method, SF_RGB_TO_RAW_METHOD_LABELS,
                  SF_RGB_TO_RAW_METHOD_COUNT,
                  "How the scene-linear input is converted to film raw "
