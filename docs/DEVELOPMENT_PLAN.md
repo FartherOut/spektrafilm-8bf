@@ -96,28 +96,48 @@ inside, and each is stated where it is enforced.
    CPU path. The first run exposed a VRAM blow-up (21.8 GB, no speed-up over
    CPU), fixed by selecting the renderer's tiled path by default (commit
    349d53c). The milestone's technical work is complete and is the
-   prerequisite for item 8; the golden-image parity check (item 5) is the
+   prerequisite for item 9; the golden-image parity check (item 5) is the
    remaining open validation.
+8. **0.3.0 scope: OFX parity for still images.** The agreed scope (confirmed
+   2026-12-09) is to bring the plug-in to OFX feature parity for still images,
+   excluding motion-based features. The work breaks into four pieces. First,
+   **retire the legacy grain scales** (`grain_blur`, `grain_granularity`,
+   `grain_uniformity`, `grain_sublayer_scale`, `grain_density_min`,
+   `grain_dye_cloud`, `grain_usm_sigma`, `grain_usm_amount`) in favour of the
+   OFX grain fields the GPU already uses, to bring the plug-in closer to OFX
+   behaviour. Second, **add output colour-space control** to the host: the
+   bridge's `kColorSpacePairs` covers 26 host pairs but `outputColorSpace`,
+   `outputRole` and `renderOutput` are never set, so the final render has no
+   output colour-space control. Third, **map the remaining unmapped sliders**
+   (the bridge notes them at `sf_gpu_params.cpp:317-326`). Fourth, **move the
+   preview onto the GPU** to reconcile the preview/final-render mismatch: the
+   preview currently runs the CPU chain and converts the space-preserving result
+   to sRGB, while the final render is display-referred on the GPU. The Effects
+   family (item 9) is the largest remaining piece of the parity work.
 
 ## Later - deliberately kept alive
 
-8. **The Effects family (the lens framework).** Vignette, bokeh, coma, lens
-   distortion, chromatic aberration, film gate, gate weave, flicker and
-   breathing, timing shift, film damage, telecine. Cut from v1 on evidence and
-   effort, not on principle: they are Vulkan compute shaders with no CPU
-   implementation and no shader source in the tree, only compiled `.spv`, and
-   the classic FilterRecord host has no GPU pipeline to put them in
-   (`docs/EFFECTS_FAMILY_FINDINGS.md`, which also gives the three-step route if
-   a port is ever revisited). The orphan `IDC_EFX_*` / `IDC_BOKEH_*` /
+9. **The Effects family (the lens framework), still-image subset.** Scope
+   confirmed 2026-12-09: the still-image Effects family is now in scope for
+   0.3.0, to be implemented independently in the GPU renderer. The subset is:
+   lens distortion, vignetting, chromatic aberration, bokeh, coma, film gate
+   (black borders simulating a film gate), and the film plane enlarger (crop,
+   scale, pan). Motion-based features are excluded: gate weave, animated grain,
+   film breathe, camera shake, flicker/breathing, timing shift. The upstream
+   source is not available (the GitHub repository is stale at v0.2.8/v0.1.9 and
+   predates the Effects family entirely; the compiled runtime is proprietary),
+   so these must be reimplemented from first principles or published optical
+   literature (`docs/EFFECTS_FAMILY_FINDINGS.md`). The film plane enlarger is
+   already partially implemented in the GPU renderer (`enlargerScale`,
+   `enlargerOffsetXPercent`, `enlargerOffsetYPercent` in `SpektraParameters.h`)
+   but not exposed in the host. The orphan `IDC_EFX_*` / `IDC_BOKEH_*` /
    `IDC_VIGNETTE_*` identifiers in `hosts/ps8bf/res/resource_ids.h` are already
-   there for it. This is the largest single piece of unported upstream
-   behaviour, and it is the one most likely to be asked for. The Vulkan
-   framework (item 7) is its prerequisite; the Effects shaders themselves still
-   need recovering from the compiled `.spv` or being reimplemented.
+   there for the UI wiring. The Vulkan framework (item 7) is complete and is the
+   prerequisite; the Effects shaders need to be written from scratch.
 
 ## Final - the release documentation pass
 
-9. **Release documentation pass.** The last phase of the GPU milestone, done
+10. **Release documentation pass.** The last phase of the GPU milestone, done
    once the cutover (phase 4 of `docs/VULKAN_GPU_PLAN.md`, under item 7) lands
    and the release is cut. Two jobs. First, update every document for the
    release - `ARCHITECTURE.md`, `BUILDING.md`, `CONVENTIONS.md`, `USER_GUIDE.md`,

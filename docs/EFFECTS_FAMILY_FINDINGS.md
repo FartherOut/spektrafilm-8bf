@@ -1,10 +1,21 @@
 # Findings — the "Effects" family (vignette / bokeh / coma / CA / film gate / timing shift …)
 
-Status: **investigation complete, 2026-10-15**. This document records what the
+Status: **investigation complete, updated 2026-12-09**. This document records what the
 supplied runtime bundles actually contain, so the `.8bf` port scope is grounded in
 evidence rather than guesses. The tree was reorganized on 2026-10-16 (everything
 under `docs/spektrafilm-*` moved into the upstream checkouts, which now live under
 `upstream/`); the paths below are the current ones.
+
+**Update 2026-12-09:** The upstream GitHub repository (`chaert-s/spektrafilm-ofx`) was
+fetched and searched exhaustively. The repository is stale at v0.2.8 (macOS) / v0.1.9
+(Windows), last pushed 2026-07-06. The Effects family was added in v0.3.0/v0.3.3
+(2026-07-13) and v0.3.5/v0.4.0 (2026-07-24), all after the repository went stale. A
+pickaxe search across the entire git history (all commits, all branches, all PR refs)
+confirms the Effects family code has never existed in the repository. The current
+shipped version is v0.5.0 (2026-11-22), distributed via downloads.spektrafilm.114c.de.
+The plugin is proprietary (Copyright © CML. All rights reserved.). **The Effects family
+source is not available anywhere public.** To achieve feature parity, these features
+must be implemented independently in the GPU renderer.
 
 ## Question
 
@@ -107,9 +118,14 @@ engine-backed surface only; the Effects family stays an OFX/Vulkan feature.
 
 ## If a port is ever revisited
 
-1. Disassemble the `.spv` shaders (`spirv-cross --output`) to recover the algorithms
-   (Bokeh/Coma pupil models, distortion pyramid, timing-shift masks).
-2. Recover the full parameter schema (names/labels/ranges/defaults/tooltips) from the
-   binary string tables and the Quick Access mirrors.
-3. Implement CPU counterparts as new `spektra-core` stages, then wire them into
-   `sf_params_block` and the dialog — the same pattern as the other engine features.
+The original three-step route (disassemble the `.spv`, recover the parameter schema,
+implement CPU counterparts) is **not viable**: the compiled shaders are proprietary
+(Copyright © CML. All rights reserved.) and cannot be legally incorporated into this
+GPL-3.0 project, and the source has never been published (see the 2026-12-09 update
+above). The only route is **independent reimplementation** of the algorithms from
+first principles or from published optical literature, guided by the parameter schema
+observable in the compiled runtime's string tables (which is factual metadata, not
+code). The GPU renderer (`spektra-core/gpu/`) is the natural home for these, since
+they are inherently GPU compute work and the classic FilterRecord host has no GPU
+pipeline. The orphan `IDC_EFX_*` / `IDC_BOKEH_*` / `IDC_VIGNETTE_*` identifiers in
+`hosts/ps8bf/res/resource_ids.h` are already there for the UI wiring.

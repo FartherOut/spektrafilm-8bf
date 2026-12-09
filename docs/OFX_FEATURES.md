@@ -4,12 +4,17 @@ Extracted from `upstream/spektrafilm-ofx/src/SpektraFilmPlugin.cpp`
 (`describeInContext`) + the `kParamMetadata` visibility table. This is exactly what
 a user sees in DaVinci Resolve (and any OFX host).
 
-> **Note (2026-10-15):** this document covers the source snapshot in
-> `upstream/spektrafilm-ofx` (OFX **v0.2.1**). The shipping runtime bundles in `docs/`
-> (OFX **v0.3.12**, Vulkan) add a whole GPU-only **Effects** family — lens
-> distortion, vignette, bokeh, coma, chromatic aberration, film gate, gate weave,
-> flicker/breathing, timing shift, film damage, telecine. None of it exists in the
-> reference source or the CPU engine; see `docs/EFFECTS_FAMILY_FINDINGS.md`.
+> **Note (2026-10-15, updated 2026-12-09):** this document covers the source snapshot
+> in `upstream/spektrafilm-ofx` (OFX **v0.2.1**). The shipping runtime (OFX **v0.5.0**,
+> Vulkan) adds a whole GPU-only **Effects** family — lens distortion, vignette, bokeh,
+> coma, chromatic aberration, film gate, gate weave, flicker/breathing, timing shift,
+> film damage, telecine. None of it exists in the reference source or the CPU engine,
+> and the upstream source has never been published (the GitHub repository is stale at
+> v0.2.8/v0.1.9 and predates the Effects family entirely); see
+> `docs/EFFECTS_FAMILY_FINDINGS.md`. The still-image subset (lens distortion, vignette,
+> bokeh, coma, chromatic aberration, film gate, film plane enlarger) is in scope for
+> 0.3.0 and will be implemented independently in the GPU renderer; motion-based
+> features (gate weave, flicker/breathing, timing shift) are excluded.
 
 ## The three installable builds (flavors)
 
