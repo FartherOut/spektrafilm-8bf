@@ -100,20 +100,34 @@ inside, and each is stated where it is enforced.
    remaining open validation.
 8. **0.3.0 scope: OFX parity for still images.** The agreed scope (confirmed
    2026-12-09) is to bring the plug-in to OFX feature parity for still images,
-   excluding motion-based features. The work breaks into four pieces. First,
-   **retire the legacy grain scales** (`grain_blur`, `grain_granularity`,
-   `grain_uniformity`, `grain_sublayer_scale`, `grain_density_min`,
-   `grain_dye_cloud`, `grain_usm_sigma`, `grain_usm_amount`) in favour of the
-   OFX grain fields the GPU already uses, to bring the plug-in closer to OFX
-   behaviour. Second, **add output colour-space control** to the host: the
-   bridge's `kColorSpacePairs` covers 26 host pairs but `outputColorSpace`,
-   `outputRole` and `renderOutput` are never set, so the final render has no
-   output colour-space control. Third, **map the remaining unmapped sliders**
-   (the bridge notes them at `sf_gpu_params.cpp:317-326`). Fourth, **move the
-   preview onto the GPU** to reconcile the preview/final-render mismatch: the
-   preview currently runs the CPU chain and converts the space-preserving result
-   to sRGB, while the final render is display-referred on the GPU. The Effects
-   family (item 9) is the largest remaining piece of the parity work.
+   excluding motion-based features. The work breaks into four pieces, all now
+   complete:
+   - **Retire the legacy grain scales** (`grain_blur`, `grain_granularity`,
+     `grain_uniformity`, `grain_sublayer_scale`, `grain_density_min`,
+     `grain_dye_cloud`, `grain_usm_sigma`, `grain_usm_amount`) in favour of the
+     OFX grain fields the GPU already uses, to bring the plug-in closer to OFX
+     behaviour. Done: the eight darktable-derived scales are removed from the
+     GUI but remain in the params block for backward compatibility.
+   - **Add output colour-space control** to the host: the bridge's
+     `kColorSpacePairs` covers 26 host pairs but `outputColorSpace`,
+     `outputRole` and `renderOutput` are never set, so the final render has no
+     output colour-space control. Done: the dialog now exposes the nine SDR
+     output spaces (sRGB, Display P3, ProPhoto, Adobe RGB, DCI-P3, P3 g2.2,
+     P3 g2.6, Rec709 g2.2, Rec709 g2.4), persisted in the params block and
+     mapped in the bridge.
+   - **Map the remaining unmapped sliders** (the bridge notes them at
+     `sf_gpu_params.cpp:347-355`). Done: the film plane enlarger
+     (`enlargerScale`, `enlargerOffsetXPercent`, `enlargerOffsetYPercent`) is
+     now exposed in the dialog and mapped in the bridge, and the Scan negative
+     checkbox is mapped to the renderer's `ProcessMode::ScanNegative`.
+   - **Move the preview onto the GPU** to reconcile the preview/final-render
+     mismatch: the preview currently runs the CPU chain and converts the
+     space-preserving result to sRGB, while the final render is display-referred
+     on the GPU. Done: the GUI now calls GPU preview paths when
+     `SPEKTRAFILM_GPU_RENDER` is defined, so the preview matches the final
+     render exactly.
+
+   The Effects family (item 9) is the largest remaining piece of the parity work.
 
 ## Later - deliberately kept alive
 
