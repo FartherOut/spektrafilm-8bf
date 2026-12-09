@@ -4,8 +4,9 @@
  * The shipping .8bf must import only KERNEL32 / USER32 / GDI32 (decision D8),
  * so the Vulkan API is never linked: vulkan-1.dll (Windows) or libvulkan.so.1
  * (Linux) is opened at runtime and the entry points are resolved by name, the
- * same way sf_d3d11.cpp reaches D3D11. The Khronos headers are vendored under
- * spektra-core/third_party/vulkan-headers (decision D5).
+ * same way the retired D3D11 stack (sf_d3d11.cpp) reached D3D11. The Khronos
+ * headers are vendored under spektra-core/third_party/vulkan-headers
+ * (decision D5).
  *
  * Mechanism: VK_NO_PROTOTYPES makes vulkan_core.h omit the vk* function
  * prototypes but keep the PFN_vk* typedefs. This header then declares each

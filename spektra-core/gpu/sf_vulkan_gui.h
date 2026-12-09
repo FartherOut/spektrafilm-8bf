@@ -5,7 +5,7 @@
  * The windowed counterpart of sf_vulkan_device.h: where the device framework
  * gives the simulation its compute queue, this gives the parameter dialog its
  * presentation path. It owns everything a swapchain-backed dialog needs, in the
- * order the D3D11 wrapper (hosts/ps8bf/src/sf_d3d11.cpp) reaches them:
+ * order the retired D3D11 wrapper (hosts/ps8bf/src/sf_d3d11.cpp) reached them:
  *
  *   - an instance with the surface extensions, the platform surface (created by
  *     the caller's callback, see below), the best graphics+present physical
@@ -14,8 +14,8 @@
  *   - a command buffer and the synchronisation (fence + acquire semaphore) for
  *     an acquire -> render-pass -> submit -> present loop.
  *
- * The API mirrors sf_d3d11's create/resize/begin/present shape, but Vulkan is
- * explicit about the render pass, so the frame loop is split into
+ * The API mirrors the retired sf_d3d11's create/resize/begin/present shape, but
+ * Vulkan is explicit about the render pass, so the frame loop is split into
  * sf_vulkan_gui_begin_frame (acquire + begin the render pass) and
  * sf_vulkan_gui_end_frame (end + submit + present), with the command buffer
  * handed to the caller in between for the ImGui backend to record into.

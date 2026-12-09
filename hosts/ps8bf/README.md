@@ -1,7 +1,7 @@
 # hosts/ps8bf — Windows `.8bf` adapter
 
 Shipping host. A Photoshop-format 64-bit filter plug-in (`PluginMain` + a
-binary PiPL + a `FilterRecord` ABI + a Dear ImGui/Direct3D 11 modal dialog) that
+binary PiPL + a `FilterRecord` ABI + a Dear ImGui/Vulkan modal dialog) that
 translates host selectors into the core's `SpektraAppBridge`-shaped C ABI
 (`spektra-core`).
 
@@ -54,12 +54,17 @@ src/preset.*      preset codec: sf_params_block <-> portable JSON (no disk/Win32
 src/pix_convert.* 8/16/32-bit <-> float sample mapping (byte-linear, refrender)
 src/filter_loop.* selector Start/Continue/Finish bodies over sp_chain
 src/sf_gui.*      the sf_run_params_dialog seam + shared document-profile detection
-src/sf_gui_imgui.cpp  Dear ImGui + Direct3D 11 parameter dialog (the only backend)
-src/sf_d3d11.*    dynamically loaded D3D11 device/swap-chain + preview texture
+src/sf_gui_imgui.cpp  Dear ImGui + Vulkan parameter dialog (the only backend)
+src/sf_gpu_render.*   C-callable seam: renders the final frame through the Vulkan
+                      renderer (spektra-core/gpu), behind SPEKTRAFILM_GPU_RENDER
+src/sf_vulkan_imgui.cpp / sf_vulkan_win32.cpp / sf_vulkan_tex.cpp
+                   Vulkan GUI glue: ImGui Vulkan backend init, Win32 surface,
+                   preview texture (phase 3; the Vulkan device framework itself
+                   lives in spektra-core/gpu)
 src/sf_preview.*  preview render: whole-image fit + 1:1 crop (chart fallback)
 src/sf_parallel.* Win32 thread runner (CreateThread) for the engine's stage/loop hooks
 src/assets_win.c  sf_asset_lookup() over Win32 RCDATA resources
-third_party/imgui vendored Dear ImGui v1.93.0 (core + win32 + dx11 backends)
+third_party/imgui vendored Dear ImGui v1.93.0 (core + win32 + vulkan backends)
 res/resource.rc   PiPL + VERSIONINFO
 res/pipl.bin      generated binary PiPL (210 bytes)
 res/plugin.def    exports PluginMain
@@ -81,11 +86,16 @@ Required packages:
 sudo pacman -S mingw-w64-gcc python
 ```
 
-Then:
+The build also generates the GPU profile-curve tables at build time
+(`spektra-core/gpu/tools/generate_profile_curves.py`), which needs `numpy`,
+`scipy` and `colour-science` importable from the Python it runs. Point it at an
+interpreter that has them with `SPEKTRAFILM_GPU_PYTHON` (a venv with
+`--system-site-packages` over the distro numpy/scipy plus `pip install
+colour-science` works); without it the script fails with a remedy message:
 
 ```sh
 cd hosts/ps8bf
-./build-mingw.sh          # -> build/spektrafilm.8bf
+SPEKTRAFILM_GPU_PYTHON=/path/to/venv/bin/python ./build-mingw.sh   # -> build/spektrafilm.8bf
 ```
 
 The script runs `tools/gen_assets.py --win`, regenerates `res/pipl.bin`, then
@@ -112,7 +122,9 @@ Prereqs: Visual Studio 2022 or 2026 (any edition — the free **Community**
 edition is enough) with "Desktop development with C++", CMake **4.2+** for the
 VS 2026 generator (note: VS 2026 18.0 bundles CMake 4.1.1, which does *not*
 know that generator — install a current standalone CMake), Ninja (or the VS
-generator), Python 3 on PATH. From a normal PowerShell:
+generator), Python 3 on PATH with `numpy`, `scipy` and `colour-science`
+importable (`pip install numpy scipy colour-science`), because the build
+generates the GPU profile-curve tables at build time. From a normal PowerShell:
 
 ```powershell
 cd hosts\ps8bf
@@ -127,8 +139,8 @@ the embedded pack's provenance, the warning count broken out per diagnostic code
 the artifact's size and sha256, and the import table (expected: `KERNEL32.dll`,
 `USER32.dll` and `GDI32.dll` only — no CRT DLLs, thanks to `/MT`). GDI32 is
 ImGui's Win32 backend querying the display DPI through a GDI DC; the backend adds
-no other imports of its own (Direct3D 11/DXGI/D3DCompile and the DWM chrome are
-all resolved with `LoadLibrary`). The retired native
+no other imports of its own (the Vulkan loader and the DWM chrome are all
+resolved with `LoadLibrary`). The retired native
 dialog's halation colour picker used COMDLG32; after retiring it, the shipping
 build imports only KERNEL32/USER32/GDI32.
 
@@ -232,15 +244,15 @@ A single dialog sits behind the `sf_run_params_dialog` seam in `src/sf_gui.c`.
 It edits the `sf_params_block` directly, so a filter invocation round-trips
 through the same block the render consumes. The original Win32 template dialog
 was retired in phase B6 (see
-`docs/GUI_ROADMAP.md`); the only backend now is Dear ImGui + Direct3D 11.
+`docs/GUI_ROADMAP.md`); the only backend now is Dear ImGui + Vulkan.
 
 `src/sf_gui_imgui.cpp` draws the whole dialog with the vendored Dear ImGui
 v1.93.0 (`third_party/imgui`) through its stock `imgui_impl_win32` +
-`imgui_impl_dx11` backends. It creates a native-framed top-level window (client
+`imgui_impl_vulkan` backends. It creates a native-framed top-level window (client
 area fully ImGui-drawn) with its own modal message loop, and renders on demand
 (when input arrives or state changes), so an idle dialog costs nothing.
 
-- **Live preview** as an RGBA8 Direct3D 11 texture, produced by the existing
+- **Live preview** as an RGBA8 Vulkan image, produced by the existing
   `sf_preview` display transform (fit / 1:1 centre crop, with 1:1 panning).
 - **Every numeric setting is a slider** with an editable buddy box (min/max from
   the OFX parameter range, reset value = the engine-neutral default); a middle-
@@ -264,9 +276,9 @@ area fully ImGui-drawn) with its own modal message loop, and renders on demand
   title bar via `DwmSetWindowAttribute`. Per-monitor DPI changes are handled
   (`WM_DPICHANGED` rescales the style and the per-monitor font size between
   frames).
-- **Import guard.** The GPU stack (`d3d11.dll`/`dxgi.dll`/`d3dcompiler_47.dll`)
-  and `dwmapi.dll` are reached through `LoadLibrary`, so the shipping `.8bf`
-  statically imports only KERNEL32/USER32/GDI32.
+- **Import guard.** The Vulkan loader (`vulkan-1.dll`) and `dwmapi.dll` are
+  reached through `LoadLibrary`, so the shipping `.8bf` statically imports only
+  KERNEL32/USER32/GDI32.
 
 ### Presets
 
@@ -327,9 +339,11 @@ table in `preset.c` or presets keep the engine default for it (see the note in
 
 ### Startup failure
 
-If the Direct3D 11 device cannot be created (no usable hardware or WARP software
-renderer), `sf_gui.c` shows an error message and cancels the filter rather than
-running with no UI. There is no native fallback any more.
+If the Vulkan loader cannot be found or a usable Vulkan device cannot be created
+(no ICD installed, or the device fails to initialise), `sf_gui.c` shows an error
+message and cancels the filter rather than running with no UI. There is no
+native fallback and no shipping CPU fallback (decision D2): the CPU engine stays
+in the tree as the harness oracle, not a user-facing path.
 
 ### Shared details
 

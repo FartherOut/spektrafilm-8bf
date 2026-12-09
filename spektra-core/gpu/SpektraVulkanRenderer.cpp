@@ -5588,10 +5588,9 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   filmScanIlluminantBufferInfo.buffer = staticFilm.filmScanIlluminant.buffer;
   filmScanIlluminantBufferInfo.offset = 0;
   filmScanIlluminantBufferInfo.range = staticFilm.filmScanIlluminant.capacity;
-  VkDescriptorBufferInfo paperScanIlluminantBufferInfo{};
-  paperScanIlluminantBufferInfo.buffer = staticFilm.paperScanIlluminant.buffer;
-  paperScanIlluminantBufferInfo.offset = 0;
-  paperScanIlluminantBufferInfo.range = staticFilm.paperScanIlluminant.capacity;
+  // NOTE: the OFX original also builds a paperScanIlluminantBufferInfo here but
+  // never writes it to a descriptor binding (the paper scan illuminant is not a
+  // separate shader binding); the dead local was dropped so -Wall stays clean.
   VkDescriptorBufferInfo standardObserverCmfsBufferInfo{};
   standardObserverCmfsBufferInfo.buffer = staticFilm.standardObserverCmfs.buffer;
   standardObserverCmfsBufferInfo.offset = 0;

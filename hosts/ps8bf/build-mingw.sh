@@ -8,6 +8,10 @@
 #
 # Requirements (Arch/CachyOS):
 #   pacman -S mingw-w64-gcc
+#   a Python 3 with numpy, scipy and colour-science for the build-time
+#   profile-curve generation (see the generation step below; point
+#   SPEKTRAFILM_GPU_PYTHON at a venv that has them if the default python3 does
+#   not).
 # Usage:
 #   ./build-mingw.sh            -> build/spektrafilm.8bf
 set -euo pipefail
@@ -47,8 +51,38 @@ python3 "$core/gpu/tools/gen_gpu_assets.py" \
   --shaders "$core/gpu/resources/shaders" \
   --gamut "$core/gpu/resources/SpektraOutputGamutCompression.f32" \
   "$gen"
+# The Vulkan renderer's profile-curve tables are generated at build time from
+# the pinned OFX submodule's data (phase 4 cutover), the same model the OFX
+# build itself uses: there is no committed fallback. The generator needs numpy,
+# scipy and colour-science; point SPEKTRAFILM_GPU_PYTHON at an interpreter that
+# has them (e.g. a venv), the default is python3. Only the tables + counts
+# header are generated here: the spectra LUT comes from the pack (decision D4)
+# and the output-gamut LUT is committed under gpu/resources, so neither is
+# regenerated. The counts header must sit on the include path for
+# SpektraProfileCurves.h's __has_include to pick it up (added to INC below).
+gpu_gen="$gen/gpu"
+ofx_data="$repo/upstream/spektrafilm-ofx/Resources/data"
+if [ ! -d "$ofx_data/profiles" ]; then
+  echo "build-mingw: OFX submodule data not found at:" >&2
+  echo "  $ofx_data" >&2
+  echo "Run: git submodule update --init upstream/spektrafilm-ofx" >&2
+  exit 1
+fi
+py="${SPEKTRAFILM_GPU_PYTHON:-python3}"
+if ! "$py" -c "import numpy, scipy, colour" >/dev/null 2>&1; then
+  echo "build-mingw: Python dependencies missing for $py." >&2
+  echo "The profile-curve generator needs numpy, scipy and colour-science. Either:" >&2
+  echo "  $py -m pip install numpy scipy colour-science" >&2
+  echo "or point SPEKTRAFILM_GPU_PYTHON at a venv that has them, e.g.:" >&2
+  echo "  SPEKTRAFILM_GPU_PYTHON=/path/to/venv/bin/python $0" >&2
+  exit 1
+fi
+mkdir -p "$gpu_gen"
+SPEKTRAFILM_DATA_DIR="$ofx_data" "$py" "$core/gpu/tools/generate_profile_curves.py" \
+  --output "$gpu_gen/SpektraGeneratedProfileCurves.cpp" \
+  --counts-output "$gpu_gen/SpektraGeneratedProfileCounts.h"
 
-INC="-I$here/pi -I$here/src -I$here/res -I$gen
+INC="-I$here/pi -I$here/src -I$here/res -I$gen -I$gpu_gen
      -I$here/third_party/imgui -I$here/third_party/imgui/backends
      -I$core/third_party/darktable -I$core/sim_port -I$core/shims
      -I$core/shims/portability -I$core/shims/portability/glib-2.0
@@ -93,12 +127,13 @@ CXX_SRC="
  $IMGUI/imgui_tables.cpp
  $IMGUI/imgui_widgets.cpp
  $IMGUI/backends/imgui_impl_win32.cpp
- $IMGUI/backends/imgui_impl_dx11.cpp
  $IMGUI/backends/imgui_impl_vulkan.cpp
- $here/src/sf_d3d11.cpp
  $here/src/sf_gui_imgui.cpp
  $here/src/sf_gpu_params.cpp
+ $here/src/sf_gpu_render.cpp
  $core/gpu/SpektraResourceProvider.cpp
+ $core/gpu/SpektraVulkanRenderer.cpp
+ $gpu_gen/SpektraGeneratedProfileCurves.cpp
  $here/src/sf_gpu_resources.cpp
  $here/src/sf_vulkan_imgui.cpp
  $here/src/sf_vulkan_win32.cpp
@@ -130,8 +165,9 @@ $RC "$gen/gpu_assets.rc"    -O coff -o "$out/gpu_assets.o"
 # APIs) and gdi32 (ImGui's Win32 backend queries the display DPI through a GDI
 # DC) are linked. shell32 is deliberately not used by the slice. comdlg32 was
 # only the retired native dialog's colour picker, so it is no longer imported.
-# The GPU stack (d3d11/dxgi/d3dcompiler_47) is LoadLibrary()'d at runtime, so no
-# additional import libs are needed (decision D8).
+# The Vulkan loader (vulkan-1.dll) is LoadLibrary()'d at runtime by sf_vulkan.c,
+# so no Vulkan import lib is linked and the import-table invariant
+# (kernel32/user32/gdi32) is preserved (decisions D5/D8).
 # -static keeps the C++ runtime (libstdc++/libgcc/libwinpthread) out of the
 # import table, matching the intent of the shipping /MT build.
 CXX=x86_64-w64-mingw32-g++
@@ -140,7 +176,13 @@ CXX=x86_64-w64-mingw32-g++
 # darktable headers (one -Wunknown-pragmas line per file that includes grain.h);
 # that code is kept unmodified, so the notice stays in the report.
 WARNFLAGS="-Wall"
-CXXFLAGS="-m64 -O2 -std=gnu++17 $WARNFLAGS -fno-exceptions -fno-rtti $IMGUI_DEFS"
+# Phase 4 cutover: the shipping builds render through the Vulkan renderer and
+# drive the GUI from Vulkan. filter_loop.c switches its final render to the GPU
+# seam under SPEKTRAFILM_GPU_RENDER; the Linux byte-parity harness compiles
+# filter_loop.c without it and stays on the CPU chain (decision D2). Defined for
+# every TU here so the gate matches the CMake shipping build.
+GPU_DEFS="-DSPEKTRAFILM_GPU_RENDER"
+CXXFLAGS="-m64 -O2 -std=gnu++17 $WARNFLAGS -fno-exceptions -fno-rtti $IMGUI_DEFS $GPU_DEFS"
 
 # A compile's diagnostics go to a log so they can be shown for failures *and*
 # for warnings: printing them only when the compile fails lets a build quietly
@@ -169,7 +211,7 @@ for f in $SRC; do
     "$core"/gpu/*) extra="-DVK_NO_PROTOTYPES" ;;
     "$core"/*)     extra="$ASSET_DEFS" ;;
   esac
-  if ! $CC -m64 -O2 -std=gnu11 $WARNFLAGS $extra $INC -c "$f" -o "$o" 2>"$out/compile.log"; then
+  if ! $CC -m64 -O2 -std=gnu11 $WARNFLAGS $GPU_DEFS $extra $INC -c "$f" -o "$o" 2>"$out/compile.log"; then
     echo "FAILED: $f"; cat "$out/compile.log"; exit 1
   fi
   show_diagnostics "$f" "$out/compile.log"
@@ -181,10 +223,11 @@ cxx_obj=""
 n_cxx=0
 for f in $CXX_SRC; do
   o="$out/$(basename "${f%.cpp}").o"
-  # imgui_impl_dx11.cpp must call our dynamically-loaded D3DCompile shim.
   extra=""
   case "$f" in
-    */imgui_impl_dx11.cpp) extra="-DD3DCompile=sf_d3d_compile_shim" ;;
+    # GPU framework TUs (the renderer, the resource provider): the Vulkan loader
+    # backstop. sf_vulkan.h also defines it, so this is belt-and-braces.
+    "$core"/gpu/*) extra="-DVK_NO_PROTOTYPES" ;;
   esac
   if ! $CXX $CXXFLAGS $extra $INC -c "$f" -o "$o" 2>"$out/compile.log"; then
     echo "FAILED: $f"; cat "$out/compile.log"; exit 1

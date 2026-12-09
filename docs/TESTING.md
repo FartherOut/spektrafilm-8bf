@@ -58,7 +58,7 @@ import guards, and the pack provenance line in its report. Then the in-host
 checklist from `hosts/ps8bf/INSTALL.md`: the plug-in appears **once** in
 Affinity's filter menu, the dialog opens with a live preview, a render
 matches the preview, settings persist across invocations. Visual and
-host-interop behaviour (ImGui/D3D11 presentation, DPI, host tile behaviour,
+host-interop behaviour (ImGui/Vulkan presentation, DPI, host tile behaviour,
 the About modal) can only be confirmed on Windows 11 + Affinity Photo; the
 build report and the log (`%TEMP%\spektrafilm.log`) are what to ask for when
 something looks wrong there.

@@ -42,6 +42,28 @@ set(GEN      "${CMAKE_CURRENT_BINARY_DIR}/gen")
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
+# The Vulkan renderer's profile-curve tables are generated at build time from
+# the pinned OFX submodule's data (phase 4 of docs/VULKAN_GPU_PLAN.md), the same
+# model the OFX build itself uses: the generator needs numpy, scipy and
+# colour-science, and there is no committed fallback. Check the imports up front
+# and fail with the remedy, rather than a traceback mid-build. Point
+# -DPython3_EXECUTABLE at a venv that has them if the default interpreter does
+# not.
+execute_process(
+  COMMAND "${Python3_EXECUTABLE}" -c "import numpy, scipy, colour"
+  RESULT_VARIABLE SF_GPU_PY_DEPS_RC
+  OUTPUT_QUIET
+  ERROR_VARIABLE SF_GPU_PY_DEPS_ERR)
+if(NOT SF_GPU_PY_DEPS_RC EQUAL 0)
+  message(FATAL_ERROR
+    "spektrafilm build-time Python dependencies are missing for ${Python3_EXECUTABLE}.\n"
+    "The Vulkan renderer's profile-curve tables need numpy, scipy and colour-science.\n"
+    "Install them with:\n"
+    "  ${Python3_EXECUTABLE} -m pip install numpy scipy colour-science\n"
+    "or re-run CMake with -DPython3_EXECUTABLE pointing at a venv that has them.\n"
+    "Python error:\n${SF_GPU_PY_DEPS_ERR}")
+endif()
+
 file(GLOB SF_PACK_SRCS "${CORE}/third_party/darktable-spektrafilm/packs/*/pack.json")
 # Deliberately uncaptured: what the derivation did is part of the build report,
 # so it streams into the build output instead of being held for the failure path.
@@ -117,6 +139,44 @@ add_custom_command(
   COMMENT "gen_gpu_assets: embedded Vulkan renderer resources")
 add_custom_target(sf_gpu_assets DEPENDS "${GEN}/gpu_asset_ids.h" "${GEN}/gpu_assets.rc")
 
+# --- generated: Vulkan renderer profile-curve tables (phase 4) ---------------
+# The renderer calls filmProfileCurves()/paperProfileCurves() and the sibling
+# accessors SpektraProfileCurves.h declares, implemented in a generated
+# SpektraGeneratedProfileCurves.cpp. We generate it at build time from the
+# pinned OFX submodule's data, the same model the OFX build itself uses (the
+# tables are a build artefact, not vendored source). Only --output and
+# --counts-output are requested: the spectra LUT comes from the pack (D4) and
+# the output-gamut LUT is committed under gpu/resources, so neither is
+# regenerated here. The counts header must sit on the include path for
+# SpektraProfileCurves.h's __has_include to pick it up (added below).
+set(SF_GPU_GEN "${GEN}/gpu")
+set(OFX_DATA   "${REPO}/upstream/spektrafilm-ofx/Resources/data")
+if(NOT EXISTS "${OFX_DATA}/profiles")
+  message(FATAL_ERROR
+    "OFX submodule data not found at ${OFX_DATA}.\n"
+    "Run: git submodule update --init upstream/spektrafilm-ofx")
+endif()
+file(GLOB_RECURSE SF_OFX_PROFILE_DATA CONFIGURE_DEPENDS "${OFX_DATA}/profiles/*.json")
+file(GLOB_RECURSE SF_OFX_FILTER_DATA  CONFIGURE_DEPENDS "${OFX_DATA}/filters/*")
+file(GLOB_RECURSE SF_OFX_STANDARD_DATA CONFIGURE_DEPENDS "${OFX_DATA}/standards/*")
+file(GLOB_RECURSE SF_OFX_LUT_DATA     CONFIGURE_DEPENDS "${OFX_DATA}/luts/*")
+add_custom_command(
+  OUTPUT "${SF_GPU_GEN}/SpektraGeneratedProfileCurves.cpp"
+         "${SF_GPU_GEN}/SpektraGeneratedProfileCounts.h"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${SF_GPU_GEN}"
+  COMMAND "${CMAKE_COMMAND}" -E env "SPEKTRAFILM_DATA_DIR=${OFX_DATA}"
+          ${Python3_EXECUTABLE} "${CORE}/gpu/tools/generate_profile_curves.py"
+          --output "${SF_GPU_GEN}/SpektraGeneratedProfileCurves.cpp"
+          --counts-output "${SF_GPU_GEN}/SpektraGeneratedProfileCounts.h"
+  DEPENDS "${CORE}/gpu/tools/generate_profile_curves.py"
+          "${CORE}/gpu/tools/ofx_stock_lists.py"
+          ${SF_OFX_PROFILE_DATA} ${SF_OFX_FILTER_DATA}
+          ${SF_OFX_STANDARD_DATA} ${SF_OFX_LUT_DATA}
+  COMMENT "generate_profile_curves: Vulkan renderer profile-curve tables")
+add_custom_target(sf_gpu_profile_curves DEPENDS
+  "${SF_GPU_GEN}/SpektraGeneratedProfileCurves.cpp"
+  "${SF_GPU_GEN}/SpektraGeneratedProfileCounts.h")
+
 # --- sources ----------------------------------------------------------------
 # The real CRT supplies the printf/strtod family on Windows. stdio_asset.c is
 # linked so the engine's file reads resolve against the RCDATA pack served by
@@ -158,9 +218,16 @@ set(SF_GPU
   "${CORE}/gpu/sf_vulkan_gui.c"
   # The resource-provider global + setter (phase 2 seam). C++, host-agnostic;
   # split out of the renderer TU so the host's embedded provider links without
-  # the renderer (which joins at the phase 4 cutover). It reads no Vulkan
-  # entry points, so the VK_NO_PROTOTYPES define below is inert for it.
-  "${CORE}/gpu/SpektraResourceProvider.cpp")
+  # the renderer. It reads no Vulkan entry points, so the VK_NO_PROTOTYPES
+  # define below is inert for it.
+  "${CORE}/gpu/SpektraResourceProvider.cpp"
+  # The ported OFX Vulkan renderer (phase 4 cutover). C++, host-agnostic; joins
+  # the build now that the GPU render path is the default. It reaches Vulkan
+  # only through the dynamic loader (sf_vulkan.h), so the VK_NO_PROTOTYPES
+  # define below keeps the import-table invariant (D5/D8). Its profile-curve
+  # tables are the generated TU below, and its SPIR-V shaders + output-gamut
+  # LUT are served from embedded RCDATA by the host's sf_gpu_resources.cpp.
+  "${CORE}/gpu/SpektraVulkanRenderer.cpp")
 set_source_files_properties(${SF_GPU}
   PROPERTIES COMPILE_DEFINITIONS "VK_NO_PROTOTYPES")
 
@@ -175,8 +242,12 @@ set(SF_HOST
   src/sf_parallel.c
   src/sf_preview.c
   src/assets_win.c
-  src/sf_d3d11.cpp
   src/sf_gui_imgui.cpp
+  # GPU render seam (phase 4 cutover): the C-callable bridge filter_loop.c uses
+  # to render through the Vulkan renderer (expand RGB->RGBA, project params,
+  # render, collapse back). Host-side C++; only the shipping builds define
+  # SPEKTRAFILM_GPU_RENDER, so the Linux byte-parity harness never calls it.
+  src/sf_gpu_render.cpp
   # GPU parameter bridge (phase 2 of docs/VULKAN_GPU_PLAN.md): projects the
   # persisted sf_params_block onto the Vulkan renderer's RenderParams. Host-side
   # C++ (it needs params.h and the generated pack/stock-order headers); nothing
@@ -196,10 +267,10 @@ set(SF_HOST
   src/sf_vulkan_win32.cpp
   src/sf_vulkan_tex.cpp)
 
-# Dear ImGui (vendored, pinned, MIT) — core + the official Win32/DX11/Vulkan
-# backends. The Vulkan backend joins the build at phase 3 (docs/VULKAN_GPU_PLAN.md)
-# but stays inert until the Vulkan GUI cuts over at phase 4 (D3); it is compiled
-# with IMGUI_IMPL_VULKAN_NO_PROTOTYPES so it resolves its entry points through our
+# Dear ImGui (vendored, pinned, MIT) — core + the official Win32/Vulkan
+# backends. The Vulkan GUI cut over at phase 4 (docs/VULKAN_GPU_PLAN.md, D3):
+# the DX11 backend is gone. The Vulkan backend is compiled with
+# IMGUI_IMPL_VULKAN_NO_PROTOTYPES so it resolves its entry points through our
 # dynamic loader (see sf_vulkan_imgui.cpp), never through linked prototypes.
 set(IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
 set(SF_IMGUI
@@ -208,15 +279,19 @@ set(SF_IMGUI
   "${IMGUI_DIR}/imgui_tables.cpp"
   "${IMGUI_DIR}/imgui_widgets.cpp"
   "${IMGUI_DIR}/backends/imgui_impl_win32.cpp"
-  "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp"
   "${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp")
 set(SF_RES
   res/resource.rc
   "${GEN}/pack.rc"
   "${GEN}/gpu_assets.rc")
 
-# A MODULE library with no prefix and a .8bf suffix => spektrafilm.8bf.
-add_library(spektrafilm MODULE ${SF_CORE} ${SF_HOST} ${SF_IMGUI} ${SF_GPU} ${SF_RES} res/plugin.def)
+# A MODULE library with no prefix and a .8bf suffix => spektrafilm.8bf. The
+# generated profile-curve tables (sf_gpu_profile_curves) join as a source; they
+# are a build artefact, not vendored code, so they are not in any of the lists
+# above. The counts header they need sits in ${SF_GPU_GEN}, on the include path
+# below so SpektraProfileCurves.h's __has_include picks it up.
+add_library(spektrafilm MODULE ${SF_CORE} ${SF_HOST} ${SF_IMGUI} ${SF_GPU} ${SF_RES}
+  "${SF_GPU_GEN}/SpektraGeneratedProfileCurves.cpp" res/plugin.def)
 
 target_include_directories(spektrafilm PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/pi"
@@ -225,6 +300,7 @@ target_include_directories(spektrafilm PRIVATE
   "${IMGUI_DIR}"
   "${IMGUI_DIR}/backends"
   "${GEN}"
+  "${SF_GPU_GEN}"
   "${CORE}/third_party/darktable"
   "${CORE}/sim_port"
   "${CORE}/shims"
@@ -234,7 +310,8 @@ target_include_directories(spektrafilm PRIVATE
   "${CORE}/third_party/vulkan-headers/include"
   "${CORE}/gpu")
 
-add_dependencies(spektrafilm sf_assets sf_pipl sf_ofx_stock_order sf_gpu_assets)
+add_dependencies(spektrafilm sf_assets sf_pipl sf_ofx_stock_order sf_gpu_assets
+  sf_gpu_profile_curves)
 
 set_target_properties(spektrafilm PROPERTIES
   PREFIX "" SUFFIX ".8bf" OUTPUT_NAME "spektrafilm")
@@ -246,8 +323,9 @@ target_compile_definitions(spektrafilm PRIVATE _USE_MATH_DEFINES)
 
 # ---------------------------------------------------------------------------
 # Dear ImGui (vendored under third_party/imgui) is the only parameter-dialog
-# backend; the original Win32 dialog was retired in phase B6. sf_gui.c runs it
-# and reports if the D3D11 device cannot be created.
+# backend; the original Win32 dialog was retired in phase B6 and the DX11
+# backend at the phase 4 cutover. sf_gui.c runs it and reports if a Vulkan
+# device cannot be created.
 # ---------------------------------------------------------------------------
 target_compile_definitions(spektrafilm PRIVATE
   IMGUI_DISABLE_OBSOLETE_FUNCTIONS
@@ -262,17 +340,17 @@ target_compile_definitions(spektrafilm PRIVATE
   # compiled without linked Vulkan prototypes. Inert for TUs that do not
   # include the Vulkan headers.
   IMGUI_IMPL_VULKAN_NO_PROTOTYPES
+  # Phase 4 cutover: the shipping builds render through the Vulkan renderer and
+  # drive the GUI from Vulkan. filter_loop.c switches its final render to the
+  # GPU seam under this gate; the Linux byte-parity harness compiles
+  # filter_loop.c without it and stays on the CPU chain (decision D2: no
+  # shipping CPU fallback, the CPU engine remains the dev oracle).
+  SPEKTRAFILM_GPU_RENDER
   NOMINMAX)
 
-# The parameter-dialog backend is Dear ImGui + Direct3D 11 (no runtime switch;
-# the Win32 dialog was retired in phase B6). If no D3D11/WARP device can be
-# created, sf_gui.c reports the failure and cancels.
-
-# The DX11 backend calls D3DCompile(); redirect it to our dynamically loaded
-# shim so it never links d3dcompiler.lib (keeps d3dcompiler_47.dll dynamic).
-set_source_files_properties(
-  "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp"
-  PROPERTIES COMPILE_DEFINITIONS "D3DCompile=sf_d3d_compile_shim")
+# The parameter-dialog backend is Dear ImGui + Vulkan (no runtime switch; the
+# Win32 dialog was retired in phase B6 and the DX11 backend at phase 4). If no
+# Vulkan device can be created, sf_gui.c reports the failure and cancels.
 
 # No warning suppressions on any route, and /W3 is MSVC's default level: whatever
 # the compiler reports is printed and counted in the build report. What it reports

@@ -84,10 +84,15 @@ inside, and each is stated where it is enforced.
    texture and the dialog wiring (the Vulkan GUI behind `SPEKTRAFILM_GUI_VULKAN=1`,
    falling back to the D3D11 dialog on any failure) are written too, and the
    in-host validation in Affinity passed on 2026-12-08: the preview pane shows
-   the image correctly and the plug-in and GUI work as normal. What remains for
-   this milestone is the phase 4 cutover (GPU render and GUI become the
-   default), which needs a Windows box for its in-host validation. This is also
-   the prerequisite for item 8.
+   the image correctly and the plug-in and GUI work as normal. Phase 4 (the
+   cutover) is now done in code: GPU render and the Vulkan GUI are the default,
+   `sf_d3d11.cpp`/`sf_d3d11.h`, the `d3dcompiler` shim and the WARP logic are
+   removed, and the profile-curve tables are generated at build time from the
+   pinned OFX submodule data (decision of 2026-12-09). Both Linux gates are
+   green: the mingw build is at the 5-warning baseline and the harness stays
+   byte-identical to `refrender` on the CPU path. What remains for this
+   milestone is the phase 4 in-host validation in Affinity on Windows, which
+   needs a Windows box. This is also the prerequisite for item 8.
 
 ## Later - deliberately kept alive
 

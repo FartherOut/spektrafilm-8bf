@@ -2,17 +2,15 @@
 /* sf_vulkan_tex.h — Vulkan preview texture for the parameter dialog
  * (docs/VULKAN_GPU_PLAN.md, phase 3).
  *
- * The Vulkan counterpart of sf_d3d11's sf_tex (hosts/ps8bf/src/sf_d3d11.h):
- * an RGBA8 UNORM image the dialog renders the preview into and draws with
- * ImGui::Image. The D3D11 path hands ImGui a shader-resource view; this hands
- * it a descriptor set, registered with the ImGui Vulkan backend through
- * ImGui_ImplVulkan_AddTexture (so the backend must be initialised first).
+ * An RGBA8 UNORM image the dialog renders the preview into and draws with
+ * ImGui::Image. It hands ImGui a descriptor set, registered with the ImGui
+ * Vulkan backend through ImGui_ImplVulkan_AddTexture (so the backend must be
+ * initialised first).
  *
  * The image is GPU-local (DEVICE_LOCAL where available) for good sampling;
  * uploads go through a host-visible staging buffer copied into it with
  * vkCmdCopyBufferToImage, the same pattern the ImGui backend uses for its font
- * atlas. The upload is synchronous (vkQueueWaitIdle), matching the D3D11 path's
- * UpdateSubresource.
+ * atlas. The upload is synchronous (vkQueueWaitIdle).
  *
  * All functions return 1 on success / 0 on failure; on failure
  * sf_vulkan_tex_last_error() explains why. */
@@ -41,7 +39,7 @@ void sf_vulkan_tex_destroy(sf_vulkan_tex *t);
 
 /* The ImGui texture identifier for ImGui::Image: a VkDescriptorSet cast to
  * void* (ImTextureID is ImU64, so it fits). NULL until the first successful
- * update, mirroring sf_d3d11_tex_srv. */
+ * update. */
 void *sf_vulkan_tex_srv(sf_vulkan_tex *t);
 
 /* Last error, or "" when none. */

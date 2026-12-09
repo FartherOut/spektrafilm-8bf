@@ -3,7 +3,8 @@
  *
  * Opens vulkan-1.dll / libvulkan.so.1 at runtime and resolves the entry points
  * declared in sf_vulkan.h, so the .8bf keeps its KERNEL32/USER32/GDI32-only
- * import table (decision D8). The same approach sf_d3d11.cpp uses for D3D11.
+ * import table (decision D8). The same approach the retired sf_d3d11.cpp used
+ * for D3D11.
  */
 #include <stdio.h>
 #include <stdarg.h>

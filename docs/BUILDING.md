@@ -58,7 +58,7 @@ At configure/build time the scripts derive everything the DLL carries:
 
 The staged DLL must be: CRT-static (`/MT`), importing **only**
 `KERNEL32.dll`/`USER32.dll`/`GDI32.dll`, with the GPU stack
-(d3d11/dxgi/d3dcompiler_47) `LoadLibrary`'d at runtime (decision D8).
+(vulkan-1.dll) `LoadLibrary`'d at runtime (decision D8).
 `build.ps1` runs `dumpbin /dependents` and fails loudly on any UCRT/VC
 runtime import (that means a mingw validation DLL or a `/MD` build got
 staged), on any static GPU import, and on anything outside the allow-list.

@@ -8,7 +8,7 @@ spektrafilm is a Photoshop-compatible `.8bf` stills filter for Windows x64
 layers, each independently testable:
 
 ```
-hosts/ps8bf/          the .8bf adapter (Win32, ImGui+D3D11 dialog)
+hosts/ps8bf/          the .8bf adapter (Win32, ImGui+Vulkan dialog)
 spektra-core/sim_port/  sp_chain: parameter struct + stage orchestration
 spektra-core/third_party/darktable/  the vendored engine (spektra_core.c,
                         spektra_sim.c) behind shims/ (glib/json stubs, asset stdio)
@@ -78,7 +78,7 @@ input family: a slider held under the mouse button defers the render until the
 button is released, a wheel notch arms a 700 ms settle window so a rolling
 wheel renders once the rolling stops, and every other change takes the 120 ms
 debounce; a pane resize re-renders immediately. The GPU stack
-(d3d11/dxgi/d3dcompiler_47) is `LoadLibrary`'d at runtime (decision D8) so the
+(vulkan-1.dll) is `LoadLibrary`'d at runtime (decision D8) so the
 shipping import table stays KERNEL32/USER32/
 GDI32; `build.ps1` fails the build if a static GPU import appears.
 
@@ -153,7 +153,7 @@ stays serial. `SPEKTRAFILM_THREADS=1` forces serial for debugging.
 | Preset codec (pure, harness-tested) | `hosts/ps8bf/src/preset.c` |
 | Dialog, preview wiring, presets UI, About modal | `hosts/ps8bf/src/sf_gui_imgui.cpp` |
 | Preview engine paths + display transform | `hosts/ps8bf/src/sf_preview.c` |
-| D3D11 device, dynamic loading | `hosts/ps8bf/src/sf_d3d11.cpp` |
+| Vulkan device framework, dynamic loading | `spektra-core/gpu/sf_vulkan.c`, `sf_vulkan_device.c` |
 | Document ICC detection | `hosts/ps8bf/src/sf_gui.c`, `icc_profile.c` |
 | Stage orchestration, chain clamps | `spektra-core/sim_port/sp_chain.c` |
 | Engine (vendored, unmodified) | `spektra-core/third_party/darktable/` |

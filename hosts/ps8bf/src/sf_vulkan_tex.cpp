@@ -5,10 +5,9 @@
  * (imgui_impl_vulkan.cpp): a host-visible staging buffer is filled on the CPU,
  * copied into the GPU-local image with vkCmdCopyBufferToImage between pipeline
  * barriers, and submitted on a one-time command buffer with vkQueueWaitIdle.
- * The synchronous wait matches the D3D11 path's UpdateSubresource.
  *
- * On a size change the image is reallocated (as sf_d3d11's sf_tex does) and the
- * descriptor set is freed back to the ImGui backend's pool with
+ * On a size change the image is reallocated and the descriptor set is freed
+ * back to the ImGui backend's pool with
  * ImGui_ImplVulkan_RemoveTexture before a fresh one is registered, so a window
  * resize drag cannot exhaust the pool. The free happens after the upload's
  * vkQueueWaitIdle, so the previous frame (which still referenced the old image

@@ -171,12 +171,13 @@ if ($bad) {
     throw "staged DLL is not CRT-static (unexpected runtime imports):`n$($bad -join "`n")"
 }
 
-# Decision D8: the GPU stack (d3d11/dxgi/d3dcompiler_47) is LoadLibrary()'d at
-# runtime, so it must NOT appear as a static import. A stray import means the
-# dynamic-load policy was bypassed somewhere.
-$gpu = $deps | Select-String -Pattern "d3d11|dxgi|d3dcompiler" -CaseSensitive:$false
+# Decision D8: the Vulkan loader (vulkan-1.dll) is LoadLibrary()'d at runtime by
+# sf_vulkan.c, so it must NOT appear as a static import. A stray import means the
+# dynamic-load policy was bypassed somewhere. (The D3D11 stack this replaced was
+# retired at the phase 4 cutover; see docs/VULKAN_GPU_PLAN.md.)
+$gpu = $deps | Select-String -Pattern "vulkan" -CaseSensitive:$false
 if ($gpu) {
-    throw "static GPU import detected (D8 violation; expected dynamic loading):`n$($gpu -join "`n")"
+    throw "static Vulkan import detected (D8 violation; expected dynamic loading):`n$($gpu -join "`n")"
 }
 
 # Positive allow-list: nothing outside the expected Win32 DLLs may be imported.

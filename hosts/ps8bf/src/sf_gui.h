@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* sf_gui.h — parameter-dialog seam and shared document-profile detection.
  *
- * The dialog is Dear ImGui + Direct3D 11 (src/sf_gui_imgui.cpp). The original
+ * The dialog is Dear ImGui + Vulkan (src/sf_gui_imgui.cpp). The original
  * Win32 dialog (dialog.c) was retired in phase B6, once ImGui was signed off in
  * Affinity, so there is now a single backend. */
 #pragma once
@@ -35,8 +35,8 @@ typedef struct sf_detect_result
  * human-readable name. `fr` and `out` may be NULL (then *out is cleared). */
 void sf_detect_document_profile(FilterRecordPtr fr, sf_detect_result *out);
 
-/* ImGui + Direct3D 11 backend (sf_gui_imgui.cpp). Returns 1=OK, 0=Cancel,
-   <0 on setup failure (e.g. D3D11/WARP init failure). */
+/* ImGui + Vulkan backend (sf_gui_imgui.cpp). Returns 1=OK, 0=Cancel,
+   <0 on setup failure (e.g. Vulkan init failure). */
 short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
                           sf_params_block *block,
                           const float *src, int sw, int sh);

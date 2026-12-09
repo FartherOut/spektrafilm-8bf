@@ -3,7 +3,7 @@
  * dialog shares with the render's start path.
  *
  * The original Win32 dialog (dialog.c) was retired in phase B6: the only
- * backend now is Dear ImGui + Direct3D 11 (sf_gui_imgui.cpp). */
+ * backend now is Dear ImGui + Vulkan (sf_gui_imgui.cpp). */
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -63,13 +63,12 @@ short sf_run_params_dialog(void *owner, FilterRecordPtr fr,
   if (r >= 0)
     return r;
 
-  /* The ImGui/D3D11 dialog could not start (no usable hardware or WARP
-   * device). There is no native fallback any more, so report and cancel rather
-   * than silently doing nothing. */
+  /* The ImGui/Vulkan dialog could not start (no Vulkan loader, device or
+   * surface). There is no fallback any more (decision D2), so report and cancel
+   * rather than silently doing nothing. */
   MessageBoxA((HWND)owner,
-              "The spektrafilm dialog needs a working Direct3D 11 device "
-              "(hardware or the WARP software renderer). GPU initialisation "
-              "failed, so the filter was not applied.",
+              "The spektrafilm dialog needs a working Vulkan device. "
+              "GPU initialisation failed, so the filter was not applied.",
               "spektrafilm", MB_OK | MB_ICONERROR);
   return 0;
 }

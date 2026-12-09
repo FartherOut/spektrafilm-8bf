@@ -1,21 +1,28 @@
-/* sf_gui_imgui.cpp — Dear ImGui + D3D11 dialog.
+/* sf_gui_imgui.cpp — Dear ImGui + Vulkan dialog.
  *
  * Owns the whole dialog: a native-framed top-level window whose client area is
- * drawn entirely by ImGui through imgui_impl_win32 + imgui_impl_dx11. The
- * device/swap-chain come from sf_d3d11 (dynamic D8 loading); the D3DCompile
- * call inside imgui_impl_dx11 is redirected to sf_d3d_compile_shim.
+ * drawn entirely by ImGui through imgui_impl_win32 + imgui_impl_vulkan. The
+ * device/swap-chain come from the Vulkan GUI framework (sf_vulkan_gui), which
+ * loads Vulkan dynamically (sf_vulkan); the DWM chrome is reached through
+ * LoadLibrary too, so the shipping static import table stays within the
+ * standard Win32 DLLs (decision D8).
  *
- * Phases B2–B4: the preview is rendered through the *same* engine as the final
- * render (sf_preview), uploaded to an RGBA8 D3D11 texture and drawn with
- * ImGui::Image. Two view modes mirror the old native dialog (whole-image fit vs
- * a 1:1 centre crop that can be panned). The settings pane is the full 1:1 port
- * of the retired dialog.c (phase B3). Phase B4 adds the dark/light theme, the
- * accent OK button, keyboard navigation (Tab and the arrows move focus, Esc
- * cancels, and no key presses OK: dismissing the dialog takes a click on OK,
- * Cancel or the title-bar X), per-monitor DPI handling and the Windows 11 DWM
- * chrome (rounded corners + immersive title bar). DWM is reached through
- * LoadLibrary, so the shipping static import table stays within the standard
- * Win32 DLLs (decision D8).
+ * Phases B2–B4: the preview is rendered through the CPU engine (sf_preview),
+ * uploaded to an RGBA8 Vulkan texture and drawn with ImGui::Image. Two view
+ * modes mirror the old native dialog (whole-image fit vs a 1:1 centre crop that
+ * can be panned). The settings pane is the full 1:1 port of the retired
+ * dialog.c (phase B3). Phase B4 adds the dark/light theme, the accent OK
+ * button, keyboard navigation (Tab and the arrows move focus, Esc cancels, and
+ * no key presses OK: dismissing the dialog takes a click on OK, Cancel or the
+ * title-bar X), per-monitor DPI handling and the Windows 11 DWM chrome (rounded
+ * corners + immersive title bar).
+ *
+ * Phase 4 (docs/VULKAN_GPU_PLAN.md): the Vulkan GUI is the only backend; the
+ * Direct3D 11 path and its WARP fallback were removed. If the Vulkan stack does
+ * not come up the dialog reports the error and does not open (decision D2). The
+ * preview stays on the CPU engine while the final render goes through the
+ * Vulkan renderer, so the two can differ in colour (the preview is sRGB, the
+ * final render is display-referred); this is a known limitation, not a bug.
  */
 #include <windows.h>
 #include <cmath>
@@ -25,16 +32,14 @@
 
 #include "imgui.h"
 #include "backends/imgui_impl_win32.h"
-#include "backends/imgui_impl_dx11.h"
 
-/* Vulkan GUI path (phase 3 of docs/VULKAN_GPU_PLAN.md), selected at runtime by
- * SPEKTRAFILM_GUI_VULKAN. sf_vulkan_gui.h defines VK_NO_PROTOTYPES before the
- * Vulkan headers are seen, so imgui_impl_vulkan.h (included below) agrees with
- * the dynamic loader. VK_USE_PLATFORM_WIN32_KHR must be defined before the
- * Vulkan headers so vulkan.h pulls in vulkan_win32.h (the Win32 surface create
- * info + VK_KHR_WIN32_SURFACE_EXTENSION_NAME); <windows.h> above already supplies
- * the HWND/HINSTANCE those need. The D3D11 path above stays the default; these
- * are only reached when the flag is set. */
+/* The Vulkan GUI backend (phase 4 of docs/VULKAN_GPU_PLAN.md). sf_vulkan_gui.h
+ * defines VK_NO_PROTOTYPES before the Vulkan headers are seen, so
+ * imgui_impl_vulkan.h (included below) agrees with the dynamic loader.
+ * VK_USE_PLATFORM_WIN32_KHR must be defined before the Vulkan headers so
+ * vulkan.h pulls in vulkan_win32.h (the Win32 surface create info +
+ * VK_KHR_WIN32_SURFACE_EXTENSION_NAME); <windows.h> above already supplies the
+ * HWND/HINSTANCE those need. */
 #define VK_USE_PLATFORM_WIN32_KHR 1
 #include "sf_vulkan_gui.h"
 #include "sf_vulkan_imgui.h"
@@ -42,7 +47,6 @@
 #include "sf_vulkan_win32.h"
 #include "backends/imgui_impl_vulkan.h"
 
-#include "sf_d3d11.h"
 #include "sf_gui.h"
 #include "sf_preview.h"
 #include "sp_color.h"
@@ -128,13 +132,10 @@ static int sf_halation_reconcile(sf_params_block *b);
 
 struct sf_imgui_ctx
 {
-  sf_d3d11 *d3d;
-  sf_tex *tex;
-  /* Vulkan GUI path (phase 3): set when SPEKTRAFILM_GUI_VULKAN selected it and
-   * the Vulkan stack came up. Exactly one of {d3d,tex} / {vg,vtex} is live. */
+  /* The Vulkan GUI stack (phase 4): the only backend. vg owns the device and
+   * swap-chain, vtex the preview texture. */
   sf_vulkan_gui *vg;
   sf_vulkan_tex *vtex;
-  int use_vulkan;
   sf_params_block *out; /* committed on OK */
   sf_params_block work; /* live copy the widgets edit */
   const float *src;
@@ -280,11 +281,7 @@ static void sf_imgui_render_preview(sf_imgui_ctx *c, int w, int h)
   }
   free(rgb);
 
-  int ok;
-  if(c->use_vulkan)
-    ok = sf_vulkan_tex_update(c->vtex, w, h, rgba);
-  else
-    ok = sf_d3d11_tex_update(c->tex, w, h, rgba);
+  int ok = sf_vulkan_tex_update(c->vtex, w, h, rgba);
   if(ok)
   {
     c->tex_w = w;
@@ -293,22 +290,13 @@ static void sf_imgui_render_preview(sf_imgui_ctx *c, int w, int h)
   else
   {
     c->has_err = 1;
-    if(c->use_vulkan)
-    {
-      /* Surface the concrete Vulkan reason (memory type, AddTexture, submit)
-       * so a failed upload is diagnosable from the transcript and the pane,
-       * rather than a generic message. */
-      const char *why = sf_vulkan_tex_last_error();
-      sf_filter_log_write("gui: preview texture upload failed (%s)", why);
-      snprintf(c->err, sizeof(c->err),
-               "preview: texture upload failed: %s", why);
-    }
-    else
-    {
-      sf_filter_log_write("gui: preview texture upload failed (D3D11) at %dx%d", w, h);
-      strncpy(c->err, "preview: texture upload failed", sizeof(c->err) - 1);
-      c->err[sizeof(c->err) - 1] = '\0';
-    }
+    /* Surface the concrete Vulkan reason (memory type, AddTexture, submit)
+     * so a failed upload is diagnosable from the transcript and the pane,
+     * rather than a generic message. */
+    const char *why = sf_vulkan_tex_last_error();
+    sf_filter_log_write("gui: preview texture upload failed (%s)", why);
+    snprintf(c->err, sizeof(c->err),
+             "preview: texture upload failed: %s", why);
   }
   free(rgba);
 }
@@ -379,10 +367,7 @@ static void sf_imgui_preview_pane(sf_imgui_ctx *c)
     else if(c->preview_dirty && c->preview_hold)
       sf_preview_mark_dirty(SF_SLIDER_HOLD_MS);
 
-    if(c->use_vulkan)
-      id = (ImTextureID)(intptr_t)sf_vulkan_tex_srv(c->vtex);
-    else
-      id = (ImTextureID)(intptr_t)sf_d3d11_tex_srv(c->tex);
+    id = (ImTextureID)(intptr_t)sf_vulkan_tex_srv(c->vtex);
 
     if(id && c->tex_w > 0 && c->tex_h > 0)
     {
@@ -2778,7 +2763,6 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
 {
   HWND howner = (HWND)owner;
   HWND hwnd;
-  sf_d3d11 *d3d = NULL;
   sf_vulkan_gui *vg = NULL;
   RECT rc;
   WNDCLASSEXA wc;
@@ -2940,76 +2924,59 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
   /* Platform (input) backend: shared by both render paths, initialised once. */
   ImGui_ImplWin32_Init(hwnd);
 
-  /* Vulkan GUI path (phase 3), selected by SPEKTRAFILM_GUI_VULKAN. Tried first;
-   * if any part of the Vulkan stack does not come up we tear it down and fall
-   * through to the D3D11 path so the dialog always opens. D3D11 stays the
-   * default (decision D3). */
+  /* The Vulkan GUI stack (phase 4): the only backend. If any part of it does
+   * not come up there is no fallback (decision D2): tear it down, report the
+   * failure through the return code and let the caller tell the user. */
   {
-    const char *vk_env = getenv("SPEKTRAFILM_GUI_VULKAN");
-    if(vk_env && vk_env[0] == '1')
+    sf_vulkan_win32_window win;
+    win.hwnd = hwnd;
+    win.hinstance = g_sf_hinst;
+    vg = sf_vulkan_gui_create(VK_KHR_WIN32_SURFACE_EXTENSION_NAME,
+                              sf_vulkan_win32_create_surface, &win, cw, ch);
+    if(vg && sf_vulkan_imgui_init(vg))
     {
-      sf_filter_log_write("gui: SPEKTRAFILM_GUI_VULKAN=1, trying the Vulkan GUI path");
-      sf_vulkan_win32_window win;
-      win.hwnd = hwnd;
-      win.hinstance = g_sf_hinst;
-      vg = sf_vulkan_gui_create(VK_KHR_WIN32_SURFACE_EXTENSION_NAME,
-                                sf_vulkan_win32_create_surface, &win, cw, ch);
-      if(vg && sf_vulkan_imgui_init(vg))
+      g_ctx.vg = vg;
+      g_ctx.vtex = sf_vulkan_tex_create(vg);
+      if(g_ctx.vtex)
       {
-        g_ctx.vg = vg;
-        g_ctx.vtex = sf_vulkan_tex_create(vg);
-        if(g_ctx.vtex)
-        {
-          g_ctx.use_vulkan = 1;
-          sf_filter_log_write("gui: Vulkan GUI path active");
-        }
-        else
-        {
-          /* Preview texture unavailable: tear the Vulkan stack down and fall
-           * back to D3D11 so the dialog still opens. */
-          sf_filter_log_write("gui: Vulkan preview texture unavailable; falling back to D3D11");
-          sf_vulkan_imgui_shutdown();
-          sf_vulkan_gui_destroy(vg);
-          vg = NULL;
-          g_ctx.vg = NULL;
-          g_ctx.vtex = NULL;
-        }
-      }
-      else if(vg)
-      {
-        /* The Vulkan stack came up but the ImGui backend did not: tear it down
-         * and fall back to D3D11 so the dialog still opens. */
-        sf_filter_log_write("gui: Vulkan ImGui backend failed (%s); falling back to D3D11",
-                            sf_vulkan_imgui_last_error());
-        sf_vulkan_gui_destroy(vg);
-        vg = NULL;
+        sf_filter_log_write("gui: Vulkan GUI path active");
       }
       else
       {
-        /* The GUI framework itself did not come up (no Vulkan loader, no
-         * device, no surface): fall back to D3D11 so the dialog still opens. */
-        sf_filter_log_write("gui: Vulkan GUI framework failed (%s); falling back to D3D11",
-                            sf_vulkan_gui_last_error());
+        /* Preview texture unavailable: tear the Vulkan stack down. */
+        sf_filter_log_write("gui: Vulkan preview texture unavailable");
+        sf_vulkan_imgui_shutdown();
+        sf_vulkan_gui_destroy(vg);
+        vg = NULL;
+        g_ctx.vg = NULL;
+        g_ctx.vtex = NULL;
       }
+    }
+    else if(vg)
+    {
+      /* The Vulkan stack came up but the ImGui backend did not: tear it down. */
+      sf_filter_log_write("gui: Vulkan ImGui backend failed (%s)",
+                          sf_vulkan_imgui_last_error());
+      sf_vulkan_gui_destroy(vg);
+      vg = NULL;
+    }
+    else
+    {
+      /* The GUI framework itself did not come up (no Vulkan loader, no device,
+       * no surface). */
+      sf_filter_log_write("gui: Vulkan GUI framework failed (%s)",
+                          sf_vulkan_gui_last_error());
     }
   }
 
-  if(!g_ctx.use_vulkan)
+  if(!vg)
   {
-    d3d = sf_d3d11_create(hwnd, cw, ch);
-    if(!d3d)
-    {
-      ImGui_ImplWin32_Shutdown();
-      ImGui::DestroyContext();
-      g_hwnd = NULL;
-      DestroyWindow(hwnd);
-      UnregisterClassA(cls, g_sf_hinst);
-      return -1; /* D3D11/WARP unavailable -> caller falls back to native. */
-    }
-    ImGui_ImplDX11_Init((ID3D11Device *)sf_d3d11_device(d3d),
-                        (ID3D11DeviceContext *)sf_d3d11_context(d3d));
-    g_ctx.d3d = d3d;
-    g_ctx.tex = sf_d3d11_tex_create(d3d);
+    ImGui_ImplWin32_Shutdown();
+    ImGui::DestroyContext();
+    g_hwnd = NULL;
+    DestroyWindow(hwnd);
+    UnregisterClassA(cls, g_sf_hinst);
+    return -1; /* Vulkan unavailable -> caller reports the error. */
   }
 
   if(howner)
@@ -3053,17 +3020,12 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
     {
       if(!IsIconic(hwnd))
       {
-        if(g_ctx.use_vulkan)
-        {
-          /* A failed resize keeps the old swapchain intact (the framework builds
-           * the replacement before retiring the old one), so the dialog keeps
-           * presenting; log it so a stuck window can be diagnosed from the log. */
-          if(!sf_vulkan_gui_resize(vg, g_resize_w, g_resize_h))
-            sf_filter_log_write("gui: Vulkan swapchain resize to %dx%d failed (%s); keeping the old swapchain",
-                                g_resize_w, g_resize_h, sf_vulkan_gui_last_error());
-        }
-        else
-          sf_d3d11_resize(d3d, g_resize_w, g_resize_h);
+        /* A failed resize keeps the old swapchain intact (the framework builds
+         * the replacement before retiring the old one), so the dialog keeps
+         * presenting; log it so a stuck window can be diagnosed from the log. */
+        if(!sf_vulkan_gui_resize(vg, g_resize_w, g_resize_h))
+          sf_filter_log_write("gui: Vulkan swapchain resize to %dx%d failed (%s); keeping the old swapchain",
+                              g_resize_w, g_resize_h, sf_vulkan_gui_last_error());
       }
       g_need_resize = 0;
       g_dirty = 1;
@@ -3085,16 +3047,12 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
 
     if(g_dirty)
     {
-      if(g_ctx.use_vulkan)
-        ImGui_ImplVulkan_NewFrame();
-      else
-        ImGui_ImplDX11_NewFrame();
+      ImGui_ImplVulkan_NewFrame();
       ImGui_ImplWin32_NewFrame();
       ImGui::NewFrame();
       sf_imgui_build(&g_ctx);
       ImGui::Render();
 
-      if(g_ctx.use_vulkan)
       {
         float cr = (g_theme == 1) ? 0.949f : 0.118f;
         int begun = sf_vulkan_gui_begin_frame(vg, cr, cr, cr, 1.0f);
@@ -3116,15 +3074,6 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
           sf_vulkan_gui_end_frame(vg);
         }
         /* else: still out of date; skip this frame, the next WM_SIZE resizes. */
-      }
-      else
-      {
-        if(g_theme == 1)
-          sf_d3d11_begin(d3d, 0.949f, 0.949f, 0.949f);
-        else
-          sf_d3d11_begin(d3d, 0.118f, 0.118f, 0.118f);
-        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-        sf_d3d11_present(d3d);
       }
       g_dirty = 0;
     }
@@ -3154,26 +3103,14 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
   }
   g_hwnd = NULL;
 
-  if(g_ctx.use_vulkan)
-  {
-    /* The preview texture's descriptor set is freed back to the ImGui backend's
-     * pool, so destroy it before the backend shuts down; the GUI framework owns
-     * the device, so it goes last. */
-    if(g_ctx.vtex) sf_vulkan_tex_destroy(g_ctx.vtex);
-    sf_vulkan_imgui_shutdown();
-    ImGui_ImplWin32_Shutdown();
-    ImGui::DestroyContext();
-    sf_vulkan_gui_destroy(vg);
-  }
-  else
-  {
-    ImGui_ImplDX11_Shutdown();
-    ImGui_ImplWin32_Shutdown();
-    ImGui::DestroyContext();
-
-    if(g_ctx.tex) sf_d3d11_tex_destroy(g_ctx.tex);
-    sf_d3d11_destroy(d3d);
-  }
+  /* The preview texture's descriptor set is freed back to the ImGui backend's
+   * pool, so destroy it before the backend shuts down; the GUI framework owns
+   * the device, so it goes last. */
+  if(g_ctx.vtex) sf_vulkan_tex_destroy(g_ctx.vtex);
+  sf_vulkan_imgui_shutdown();
+  ImGui_ImplWin32_Shutdown();
+  ImGui::DestroyContext();
+  sf_vulkan_gui_destroy(vg);
   DestroyWindow(hwnd);
   UnregisterClassA(cls, g_sf_hinst);
 
