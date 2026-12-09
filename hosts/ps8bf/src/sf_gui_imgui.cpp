@@ -1498,15 +1498,20 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                        "ProPhoto, ACES2065-1, ACEScg, ARRI Wide, ...). Used when "
                        "Auto-detect input profile is off, or when the document "
                        "carries no usable profile. Default sRGB.", &changed);
-    sf_row_combo_dyn("Input transfer", &b->input_transfer, sp_transfer_count(),
-                     sp_transfer_label,
+    /* Display-referred curves only (sRGB .. Gamma 2.6, sp_input_transfer_t
+     * 0..5). The log/scene-referred entries stay in the engine enum for the
+     * CPU path and saved presets, but an Affinity pixel layer is always
+     * display-referred, so they are not offered here; a saved log curve is
+     * folded to sRGB once per frame, before either pane is drawn. */
+    sf_row_combo_dyn("Input transfer", &b->input_transfer,
+                     (int)SP_TRANSFER_G26 + 1, sp_transfer_label,
                      "How the host's samples map to scene-linear light (sRGB, "
-                     "Linear, Gamma 2,2/2,4/2,6, LogC, S-Log3, V-Log, ACEScct, "
-                     "...). What you pick here is what gets used. With "
-                     "Auto-detect on it starts at the curve the document profile "
-                     "declares, refreshed from the document each time the dialog "
-                     "opens, so a change here applies to this render; untick "
-                     "Auto-detect to keep a curve of your own. Default sRGB.",
+                     "Linear, Gamma 2,2/2,4/2,6, ProPhoto). What you pick here "
+                     "is what gets used. With Auto-detect on it starts at the "
+                     "curve the document profile declares, refreshed from the "
+                     "document each time the dialog opens, so a change here "
+                     "applies to this render; untick Auto-detect to keep a curve "
+                     "of your own. Default sRGB.",
                      &changed);
     sf_row_combo("RGB to raw", &b->rgb_to_raw_method, SF_RGB_TO_RAW_METHOD_LABELS,
                  SF_RGB_TO_RAW_METHOD_COUNT,
@@ -2400,6 +2405,16 @@ static void sf_imgui_build(sf_imgui_ctx *c)
    * preview should wait. */
   g_slider_held = 0;
   g_wheel_notch = 0;
+
+  /* The .8bf GUI only offers display-referred input transfers (see the combo in
+   * the Colour Management group). A block or preset saved before that change can
+   * still carry a log/scene-referred curve; fold it to sRGB here, once per frame
+   * before either pane, so the first preview and the combo both see the folded
+   * value even while a group is collapsed. The engine enum keeps the log curves
+   * so the CPU path and saved presets stay loadable. */
+  if(c->work.input_transfer < SP_TRANSFER_SRGB ||
+     c->work.input_transfer > SP_TRANSFER_G26)
+    c->work.input_transfer = SP_TRANSFER_SRGB;
 
   ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
   ImGui::SetNextWindowSize(io.DisplaySize);
