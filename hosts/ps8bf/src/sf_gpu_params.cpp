@@ -146,7 +146,14 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->gpuRenderTiling = GpuRenderTilingMode::Tiled;
 
   /* --- process and stock -------------------------------------------------- */
-  out->process = static_cast<ProcessMode>(b->process_mode);
+  /* The host's "Scan negative" checkbox only applies when the processing mode
+   * is "Print simulation" (0): it skips the print stage. The renderer's
+   * ProcessMode::ScanNegative does the same, so map the checkbox to that mode
+   * when it is checked and the mode is Print simulation. */
+  if(b->process_mode == 0 && b->scan_film)
+    out->process = ProcessMode::ScanNegative;
+  else
+    out->process = static_cast<ProcessMode>(b->process_mode);
   out->scanNegativeInvert = b->scan_negative_invert != 0;
   /* Map by stock name; the renderer's default (film 2 / paper 3) is the
    * fallback for host-only stocks and out-of-range indices. */
