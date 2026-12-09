@@ -113,6 +113,17 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
     return;
   *out = RenderParams{}; /* start from the renderer's own defaults */
 
+  /* --- tiling --------------------------------------------------------------- */
+  /* The renderer's default is LegacyFullFrame, which allocates every scratch
+   * buffer at full image resolution and keeps them all alive at once: at 48 MP
+   * that is ~23 GB of VRAM, which spills to system RAM on a 12 GB card and
+   * makes the render PCIe-bound. The tiled path processes the image in
+   * 512x256 tiles and reuses the scratch buffers across tiles, so the same
+   * render needs ~800 MB. The host never selects Grain Synthesis (its grain
+   * model is 0 or 1 only), so the tiled path's one unsupported feature does
+   * not apply here. */
+  out->gpuRenderTiling = GpuRenderTilingMode::Tiled;
+
   /* --- process and stock -------------------------------------------------- */
   out->process = static_cast<ProcessMode>(b->process_mode);
   out->scanNegativeInvert = b->scan_negative_invert != 0;
@@ -306,8 +317,8 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   /* Fields the host does not expose keep their RenderParams{} defaults:
    * renderOutput, outputColorSpace, outputRole, the hdr_* family, the
    * colorAdaptation_* family, enlargerScale/Offset, dirCouplersDiffusionTail*,
-   * grainParticleAreaUm2, grainAnimate, the grainSynthesis_* family,
-   * gpuRenderTiling. The host's legacy sim-build grain scales (grain_blur,
+   * grainParticleAreaUm2, grainAnimate, the grainSynthesis_* family. The host's
+   * legacy sim-build grain scales (grain_blur,
    * grain_granularity, grain_uniformity, grain_sublayer_scale,
    * grain_density_min, grain_dye_cloud, grain_usm_*) and the host-only fields
    * (scan_film, lut_steps, pixel_um, input_profile_auto, input_custom_*,
