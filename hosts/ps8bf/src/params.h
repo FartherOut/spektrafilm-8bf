@@ -190,6 +190,14 @@ typedef struct sf_params_block
    * byte-identically. Persisted as the enum value, not the combo index. */
   int32_t rgb_to_raw_method;
 
+  /* Film plane enlarger (OFX enlargerScale / enlargerOffsetXPercent /
+   * enlargerOffsetYPercent). Crop, scale and pan the film plane before the
+   * print stage. 1.0 scale and 0.0 offset are the no-ops, so an unedited block
+   * renders the Phase-1 slice. */
+  float enlarger_scale;          /* 0.1..4.0, 1.0 = no scaling */
+  float enlarger_offset_x_pct;   /* -50..50, 0.0 = no horizontal pan */
+  float enlarger_offset_y_pct;   /* -50..50, 0.0 = no vertical pan */
+
   /* Auto-exposure correction (sp_chain_params_t::auto_exposure_ev): the host
    * meters the frame before the dialog and writes the EV here; sp_chain.c adds
    * it to the film exposure at filter start. It is recomputed and overwritten

@@ -193,6 +193,11 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->outputColorSpace = sf_gpu_output_color_space(b->output_space);
   out->outputRole = OutputRole::DisplaySdr; /* .8bf is SDR-only */
 
+  /* --- film plane enlarger ------------------------------------------------ */
+  out->enlargerScale = b->enlarger_scale;
+  out->enlargerOffsetXPercent = b->enlarger_offset_x_pct;
+  out->enlargerOffsetYPercent = b->enlarger_offset_y_pct;
+
   /* --- RGB -> film raw ---------------------------------------------------- */
   out->rgbToRawMethod = static_cast<RgbToRawMethod>(b->rgb_to_raw_method);
 
@@ -341,12 +346,11 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
 
   /* Fields the host does not expose keep their RenderParams{} defaults:
    * renderOutput, the hdr_* family, the colorAdaptation_* family,
-   * enlargerScale/Offset, dirCouplersDiffusionTail*, grainParticleAreaUm2,
-   * grainAnimate, the grainSynthesis_* family. The host's legacy sim-build
-   * grain scales (grain_blur, grain_granularity, grain_uniformity,
-   * grain_sublayer_scale, grain_density_min, grain_dye_cloud, grain_usm_*)
-   * and the host-only fields (scan_film, lut_steps, pixel_um,
-   * input_profile_auto, input_custom_*, halation_sigma_max_um, scan_blur,
-   * print_auto_exposure, auto_exposure_ev) have no renderer counterpart and
-   * are deliberately not projected. */
+   * dirCouplersDiffusionTail*, grainParticleAreaUm2, grainAnimate, the
+   * grainSynthesis_* family. The host's legacy sim-build grain scales
+   * (grain_blur, grain_granularity, grain_uniformity, grain_sublayer_scale,
+   * grain_density_min, grain_dye_cloud, grain_usm_*) and the host-only fields
+   * (scan_film, lut_steps, pixel_um, input_profile_auto, input_custom_*,
+   * halation_sigma_max_um, scan_blur, print_auto_exposure, auto_exposure_ev)
+   * have no renderer counterpart and are deliberately not projected. */
 }

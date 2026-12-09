@@ -170,6 +170,10 @@ void sf_params_init(sf_params_block *b)
   b->print_shadow_shape = cp.print_shadow_shape;
   b->print_highlight_shape = cp.print_highlight_shape;
   b->rgb_to_raw_method = cp.rgb_to_raw_method;
+  /* Film plane enlarger: 1.0 scale and 0.0 offset are the no-ops. */
+  b->enlarger_scale = 1.0f;
+  b->enlarger_offset_x_pct = 0.0f;
+  b->enlarger_offset_y_pct = 0.0f;
 }
 
 int sf_params_validate(const sf_params_block *b)
@@ -196,6 +200,13 @@ int sf_params_validate(const sf_params_block *b)
   /* Output colour-space index (0-8: sRGB, Display P3, ProPhoto, Adobe RGB,
    * DCI-P3, P3 g2.2, P3 g2.6, Rec709 g2.2, Rec709 g2.4). */
   if(b->output_space < 0 || b->output_space > 8) return 40;
+  /* Film plane enlarger: scale 0.1..4.0, offsets -50..50, all finite. */
+  if(!(b->enlarger_scale >= 0.1f && b->enlarger_scale <= 4.0f) ||
+     !isfinite(b->enlarger_scale)) return 41;
+  if(!(b->enlarger_offset_x_pct >= -50.0f && b->enlarger_offset_x_pct <= 50.0f) ||
+     !isfinite(b->enlarger_offset_x_pct)) return 42;
+  if(!(b->enlarger_offset_y_pct >= -50.0f && b->enlarger_offset_y_pct <= 50.0f) ||
+     !isfinite(b->enlarger_offset_y_pct)) return 43;
   /* RGB -> raw method enum (0 Hanatos2025, 1 Mallett2019, 2 Hanatos2026). */
   if(b->rgb_to_raw_method < 0 || b->rgb_to_raw_method > 2) return 17;
   /* -1.0 is the "use the pack's diffusion" sentinel; anything else must be > 0. */

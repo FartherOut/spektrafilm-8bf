@@ -1767,6 +1767,20 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "Blue printer-light trim; needs spectral APD data. Default 0.", &changed);
   }
 
+  /* ---------------------------------------------------------- Film Plane */
+  if(ImGui::CollapsingHeader("Film Plane"))
+  {
+    sf_row_f("Scale", &b->enlarger_scale, 0.1f, 4.0f, 1.0f, "%.3f",
+             "Film plane enlarger scale. Crops or expands the film plane before "
+             "the print stage. 1.0 is the no-op. Default 1,000.", &changed);
+    sf_row_f("Offset X %", &b->enlarger_offset_x_pct, -50.0f, 50.0f, 0.0f, "%.2f",
+             "Film plane horizontal pan as a percentage of the frame width. "
+             "0.0 is centred. Default 0,00.", &changed);
+    sf_row_f("Offset Y %", &b->enlarger_offset_y_pct, -50.0f, 50.0f, 0.0f, "%.2f",
+             "Film plane vertical pan as a percentage of the frame height. "
+             "0.0 is centred. Default 0,00.", &changed);
+  }
+
   /* ----------------------------------------------------------- Halation */
   if(ImGui::CollapsingHeader("Halation"))
   {
