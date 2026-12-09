@@ -77,6 +77,11 @@ static const sf_pfield sf_pfields[] =
   PF(input_space, PT_I32),
   PF(input_transfer, PT_I32),
   PF(output_space, PT_I32),
+  PF(color_adaptation, PT_I32),
+  PF(color_adaptation_input_compression, PT_I32),
+  PF(color_adaptation_curve_smoothing, PT_I32),
+  PF(color_adaptation_output_lightness_compression, PT_I32),
+  PF(color_adaptation_output_chroma_compression, PT_I32),
   PF(enlarger_scale, PT_F32),
   PF(enlarger_offset_x_pct, PT_F32),
   PF(enlarger_offset_y_pct, PT_F32),
@@ -88,6 +93,8 @@ static const sf_pfield sf_pfields[] =
   PF(coupler_amount, PT_F64),
   PF(coupler_inhibition_samelayer, PT_F64),
   PF(coupler_inhibition_interlayer, PT_F64),
+  PF(dir_couplers_diffusion_tail_um, PT_F32),
+  PF(dir_couplers_diffusion_tail_weight, PT_F32),
 
   PF(boost_ev, PT_F32),
   PF(boost_range, PT_F32),
@@ -132,6 +139,7 @@ static const sf_pfield sf_pfields[] =
   PFA(grain_density_min_rgb, PT_F32, 3),
   PF(grain_final_blur_um, PT_F32),
   PF(grain_dye_cloud_um, PT_F32),
+  PF(grain_particle_area_um2, PT_F32),
 
   PF(print_diffusion_on, PT_I32),
   PF(print_diffusion_family, PT_I32),

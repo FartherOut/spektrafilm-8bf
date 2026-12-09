@@ -56,6 +56,7 @@
 #include "params.h"
 #include "pack_list.h"
 #include "preset.h"
+#include "sf_tooltips.h" /* ported OFX tooltip table: group-header hover hints */
 #include "filter_loop.h" /* sf_filter_log_write: record which GUI path ran */
 
 /* g_sf_hinst is defined (C linkage) in plugin_main.c. Name it with extern "C" so
@@ -540,6 +541,22 @@ static void sf_tip(const char *tip)
 {
   if(tip && tip[0] && ImGui::IsItemHovered())
     ImGui::SetTooltip("%s", tip);
+}
+
+/* Collapsing group header with an optional hover tooltip looked up from the
+ * ported OFX tooltip table (sf_tooltips.h). tip_key may be NULL for a group the
+ * table has no entry for; the header then behaves like a plain CollapsingHeader.
+ * Returns the open state, so it drops into the existing `if(...)` patterns. */
+static bool sf_group_header(const char *label, const char *tip_key = NULL,
+                            ImGuiTreeNodeFlags flags = 0)
+{
+  bool open = ImGui::CollapsingHeader(label, flags);
+  if(tip_key && ImGui::IsItemHovered())
+  {
+    const char *tip = spektrafilm::tooltipForParam(tip_key);
+    if(tip && tip[0]) ImGui::SetTooltip("%s", tip);
+  }
+  return open;
 }
 
 static int sf_reset_clicked(void)
@@ -1286,7 +1303,7 @@ static void sf_imgui_presets_group(sf_imgui_ctx *c, int *changed)
   char name[SF_PRESET_NAME];
   float bw;
 
-  if(!ImGui::CollapsingHeader("Presets")) return;
+  if(!sf_group_header("Presets")) return;
 
   if(g_preset_list_dirty)
   {
@@ -1449,7 +1466,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   sf_imgui_presets_group(c, &changed);
 
   /* ------------------------------------------------------ Colour Management */
-  if(ImGui::CollapsingHeader("Colour Management", ImGuiTreeNodeFlags_DefaultOpen))
+  if(sf_group_header("Colour Management", "colorGroup", ImGuiTreeNodeFlags_DefaultOpen))
   {
     sf_row_combo("Processing mode", &b->process_mode, SF_PROCESS_MODE_LABELS,
                  SF_PROCESS_MODE_COUNT,
@@ -1508,6 +1525,28 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "sensitivities: Hanatos 2026 (reference, default), Hanatos "
                  "2025 (per-profile bandpass), or Mallett 2019 (sRGB matrix "
                  "approximation).", &changed);
+    sf_row_check("Colour adaptation", &b->color_adaptation,
+                 "Experimental visible-locus input compression for Hanatos and "
+                 "analytical perceptual output gamut compression for SDR/HDR "
+                 "display output. Off preserves the legacy SDR colour pipeline. "
+                 "Default off.", &changed);
+    if(b->color_adaptation)
+    {
+      sf_row_check("  Input compression", &b->color_adaptation_input_compression,
+                   "Use the visible-locus-compressed Hanatos response for "
+                   "RGB-to-raw conversion. Default on.", &changed);
+      sf_row_check("  Curve smoothing", &b->color_adaptation_curve_smoothing,
+                   "Use smooth density-curve interpolation for film and print "
+                   "development. Default on.", &changed);
+      sf_row_check("  Output lightness compression",
+                   &b->color_adaptation_output_lightness_compression,
+                   "Apply the OKLch output lightness knee before display "
+                   "encoding. Default on.", &changed);
+      sf_row_check("  Output chroma compression",
+                   &b->color_adaptation_output_chroma_compression,
+                   "Apply OKLch output chroma compression against the "
+                   "destination display gamut. Default on.", &changed);
+    }
     sf_row_check("Auto-detect input profile", &b->input_profile_auto,
                  "Read the document ICC profile and use its primaries for the "
                  "input instead of the manual selection above; it also sets the "
@@ -1564,7 +1603,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   }
 
   /* ------------------------------------------------------------- Engine */
-  if(ImGui::CollapsingHeader("Engine"))
+  if(sf_group_header("Engine"))
   {
     sf_row_i("LUT size", &b->lut_steps, 0, 33, 17,
              "Cube resolution of the engine's internal tables; 0 renders exact "
@@ -1578,7 +1617,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   }
 
   /* --------------------------------------------------------------- Film */
-  if(ImGui::CollapsingHeader("Film", ImGuiTreeNodeFlags_DefaultOpen))
+  if(sf_group_header("Film", "filmGroup", ImGuiTreeNodeFlags_DefaultOpen))
   {
     {
       int v = b->film_index;
@@ -1643,7 +1682,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   }
 
   /* -------------------------------------------------------- DIR Couplers */
-  if(ImGui::CollapsingHeader("DIR Couplers"))
+  if(sf_group_header("DIR Couplers", "couplerGroup"))
   {
     sf_row_check("Enable DIR couplers", &b->couplers_active,
                  "DIR coupler redevelopment for contrast and interlayer colour "
@@ -1662,6 +1701,15 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     { b->coupler_diffusion_um = -1.0; changed = 1; }
     else if(b->coupler_diffusion_um >= 0.0 && b->coupler_diffusion_um < 0.01)
     { b->coupler_diffusion_um = 0.01; changed = 1; }
+    sf_row_f("Diffusion tail um", &b->dir_couplers_diffusion_tail_um, 1.0f, 1000.0f,
+             200.0f, "%.1f",
+             "Long exponential-tail diffusion distance for DIR inhibition, in "
+             "micrometres. Default 200.0.", &changed);
+    sf_row_f("Diffusion tail weight", &b->dir_couplers_diffusion_tail_weight, 0.0f,
+             1.0f, 0.06f, "%.3f",
+             "Blend from Gaussian DIR diffusion toward the long exponential-tail "
+             "diffusion model. 0 = pure Gaussian, 1 = pure tail. Default 0.060.",
+             &changed);
     sf_row_d("Amount", &b->coupler_amount, 0.0f, 2.0f, 1.0f, "%.3f",
              "Overall redevelopment strength. 0 bypasses the effect; 1,0 is the "
              "reference. Default 1,000.", &changed);
@@ -1703,7 +1751,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   }
 
   /* -------------------------------------------------------------- Print */
-  if(ImGui::CollapsingHeader("Print", ImGuiTreeNodeFlags_DefaultOpen))
+  if(sf_group_header("Print", "printGroup", ImGuiTreeNodeFlags_DefaultOpen))
   {
     {
       int v = b->paper_index;
@@ -1775,7 +1823,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   }
 
   /* ---------------------------------------------------------- Film Plane */
-  if(ImGui::CollapsingHeader("Film Plane"))
+  if(sf_group_header("Film Plane", "enlargerGroup"))
   {
     sf_row_f("Scale", &b->enlarger_scale, 0.1f, 4.0f, 1.0f, "%.3f",
              "Film plane enlarger scale. Crops or expands the film plane before "
@@ -1789,7 +1837,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   }
 
   /* ----------------------------------------------------------- Halation */
-  if(ImGui::CollapsingHeader("Halation"))
+  if(sf_group_header("Halation", "halationGroup"))
   {
     sf_row_check("Enable halation", &b->halation_on,
                  "Film halation and near-emulsion scatter around highlights. "
@@ -1922,7 +1970,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   }
 
   /* ---------------------------------------------------------- Diffusion */
-  if(ImGui::CollapsingHeader("Diffusion"))
+  if(sf_group_header("Diffusion", "diffusionGroup"))
   {
     ImGui::TextDisabled("Camera");
     sf_row_check("Enable camera diffusion", &b->diffusion_on,
@@ -2012,7 +2060,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   }
 
   /* -------------------------------------------------------------- Grain */
-  if(ImGui::CollapsingHeader("Grain"))
+  if(sf_group_header("Grain", "grainGroup"))
   {
     sf_row_check("Enable grain", &b->grain_on,
                  "Enable production grain (layered dye-cloud grain on the "
@@ -2046,6 +2094,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     sf_row_f("Dye cloud um", &b->grain_dye_cloud_um, -1.0f, 10.0f, -1.0f, "%.2f",
              "Absolute dye-cloud blur in um; -1 keeps the stock-scaled "
              "dye-cloud blur. Default -1.", &changed);
+    sf_row_f("Particle area um2", &b->grain_particle_area_um2, 0.01f, 1.0f, 0.1f, "%.3f",
+             "Mean silver-halide particle area before scaling, in square "
+             "micrometres. Default 0.100.", &changed);
     ImGui::TextDisabled("Per-channel / per-layer (1 = the stock's own)");
     sf_row_f("Uniformity R", &b->grain_uniformity_rgb[0], 0.0f, 1.0f, 1.0f, "%.3f",
              "Red uniformity multiplier on the stock's own figure. Default 1.", &changed);
@@ -2074,7 +2125,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   }
 
   /* ------------------------------------------------------------ Scanner */
-  if(ImGui::CollapsingHeader("Scanner"))
+  if(sf_group_header("Scanner", "scannerGroup"))
   {
     sf_row_f("Optical blur px", &b->scan_blur, 0.0f, 20.0f, 0.0f, "%.3f",
              "Gaussian blur of the scanner lens; 0 bypasses optical blur. "
@@ -2111,7 +2162,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   }
 
   /* ------------------------------------------------------ Camera Filters */
-  if(ImGui::CollapsingHeader("Camera Filters"))
+  if(sf_group_header("Camera Filters", "filteringGroup"))
   {
     sf_row_check("Filter UV", &b->camera_uv_filter_enabled,
                  "Apply camera-side UV cut before film exposure (spectral "

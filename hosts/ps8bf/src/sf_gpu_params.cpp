@@ -200,6 +200,15 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->outputColorSpace = sf_gpu_output_color_space(b->output_space);
   out->outputRole = OutputRole::DisplaySdr; /* .8bf is SDR-only */
 
+  /* --- colour adaptation -------------------------------------------------- */
+  out->colorAdaptation = b->color_adaptation != 0;
+  out->colorAdaptationInputCompression = b->color_adaptation_input_compression != 0;
+  out->colorAdaptationCurveSmoothing = b->color_adaptation_curve_smoothing != 0;
+  out->colorAdaptationOutputLightnessCompression =
+      b->color_adaptation_output_lightness_compression != 0;
+  out->colorAdaptationOutputChromaCompression =
+      b->color_adaptation_output_chroma_compression != 0;
+
   /* --- film plane enlarger ------------------------------------------------ */
   out->enlargerScale = b->enlarger_scale;
   out->enlargerOffsetXPercent = b->enlarger_offset_x_pct;
@@ -244,6 +253,8 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
    * sentinel; keep the renderer default (20 um). */
   if(b->coupler_diffusion_um >= 0.0)
     out->dirCouplersDiffusionUm = static_cast<float>(b->coupler_diffusion_um);
+  out->dirCouplersDiffusionTailUm = b->dir_couplers_diffusion_tail_um;
+  out->dirCouplersDiffusionTailWeight = b->dir_couplers_diffusion_tail_weight;
   out->dirCouplersInhibitionSameLayer = static_cast<float>(b->coupler_inhibition_samelayer);
   out->dirCouplersInhibitionInterlayer = static_cast<float>(b->coupler_inhibition_interlayer);
   /* A dir gamma of 0 is the "the stock's own fitted coefficients" sentinel;
@@ -333,6 +344,7 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
    * default (final blur 11.8 um, dye cloud 1.0 um). */
   if(b->grain_final_blur_um > 0.0) out->grainFinalBlurUm = b->grain_final_blur_um;
   if(b->grain_dye_cloud_um > 0.0) out->grainBlurDyeCloudsUm = b->grain_dye_cloud_um;
+  out->grainParticleAreaUm2 = b->grain_particle_area_um2;
 
   /* --- scanner ------------------------------------------------------------ */
   /* The host has no scanner on/off switch (the CPU chain always runs the
@@ -352,12 +364,11 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->glareBlur = b->scan_glare_blur;
 
   /* Fields the host does not expose keep their RenderParams{} defaults:
-   * renderOutput, the hdr_* family, the colorAdaptation_* family,
-   * dirCouplersDiffusionTail*, grainParticleAreaUm2, grainAnimate, the
-   * grainSynthesis_* family. The host's legacy sim-build grain scales
-   * (grain_blur, grain_granularity, grain_uniformity, grain_sublayer_scale,
-   * grain_density_min, grain_dye_cloud, grain_usm_*) and the host-only fields
-   * (scan_film, lut_steps, pixel_um, input_profile_auto, input_custom_*,
-   * halation_sigma_max_um, scan_blur, print_auto_exposure, auto_exposure_ev)
-   * have no renderer counterpart and are deliberately not projected. */
+   * renderOutput, the hdr_* family, grainAnimate, the grainSynthesis_* family.
+   * The host's legacy sim-build grain scales (grain_blur, grain_granularity,
+   * grain_uniformity, grain_sublayer_scale, grain_density_min, grain_dye_cloud,
+   * grain_usm_*) and the host-only fields (scan_film, lut_steps, pixel_um,
+   * input_profile_auto, input_custom_*, halation_sigma_max_um, scan_blur,
+   * print_auto_exposure, auto_exposure_ev) have no renderer counterpart and are
+   * deliberately not projected. */
 }

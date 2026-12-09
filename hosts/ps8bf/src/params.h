@@ -29,7 +29,7 @@ extern "C" {
 
 /* Four-char tag: 'SFP1'. */
 #define SF_PARAMS_BLOCK_MAGIC 0x31504653u
-#define SF_PARAMS_BLOCK_VERSION 22
+#define SF_PARAMS_BLOCK_VERSION 23
 
 /* Highest halation ceiling the surface accepts, um. The GUI's "Sigma max um"
  * slider stops here and sf_params_validate() rejects anything above it, so the
@@ -95,6 +95,11 @@ typedef struct sf_params_block
   int32_t output_space;     /* output colour-space index (0-8: sRGB, Display P3,
                                ProPhoto, Adobe RGB, DCI-P3, P3 g2.2, P3 g2.6,
                                Rec709 g2.2, Rec709 g2.4); 0 = sRGB */
+  int32_t color_adaptation;                    /* 0 = off, 1 = on */
+  int32_t color_adaptation_input_compression;  /* visible-locus-compressed Hanatos response */
+  int32_t color_adaptation_curve_smoothing;    /* smooth density-curve interpolation */
+  int32_t color_adaptation_output_lightness_compression;  /* OKLch output lightness knee */
+  int32_t color_adaptation_output_chroma_compression;     /* OKLch output chroma compression */
   int32_t input_profile_auto; /* auto document ICC */
   int32_t input_custom_xyz_valid; /* derived from document ICC */
   double input_custom_rgb_to_xyz[9];
@@ -109,6 +114,8 @@ typedef struct sf_params_block
   double coupler_amount;               /* 0..2, OFX dirAmount */
   double coupler_inhibition_samelayer; /* 0..2, OFX dirInhibitionSameLayer */
   double coupler_inhibition_interlayer;/* 0..2, OFX dirInhibitionInterlayer */
+  float dir_couplers_diffusion_tail_um;     /* long exponential-tail diffusion distance, um */
+  float dir_couplers_diffusion_tail_weight; /* blend from Gaussian toward exponential-tail model */
 
   /* Phase 2 spatial look stages (mirror sp_chain_params_t). The on/off flags
    * default to 0 so an unedited block renders exactly the Phase-1 slice. */
@@ -138,6 +145,7 @@ typedef struct sf_params_block
   float grain_density_min_rgb[3];      /* per-channel density-floor scale (1 = stock) */
   float grain_final_blur_um;           /* > 0 = absolute clump blur um; < 0 = stock */
   float grain_dye_cloud_um;            /* > 0 = absolute dye-cloud blur um; < 0 = stock */
+  float grain_particle_area_um2;       /* mean silver-halide particle area before scaling, um^2 */
   int32_t print_diffusion_on, print_diffusion_family;
   float print_diffusion_strength, print_diffusion_scale, print_diffusion_warmth;
   float print_diffusion_core_intensity, print_diffusion_core_size, print_diffusion_halo_intensity,

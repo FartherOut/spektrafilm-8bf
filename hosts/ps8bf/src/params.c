@@ -174,6 +174,18 @@ void sf_params_init(sf_params_block *b)
   b->enlarger_scale = 1.0f;
   b->enlarger_offset_x_pct = 0.0f;
   b->enlarger_offset_y_pct = 0.0f;
+  /* DIR coupler diffusion tail: renderer defaults are 200 um and 0.06 weight. */
+  b->dir_couplers_diffusion_tail_um = 200.0f;
+  b->dir_couplers_diffusion_tail_weight = 0.06f;
+  /* Grain particle area: renderer default is 0.1 um^2. */
+  b->grain_particle_area_um2 = 0.1f;
+  /* Colour adaptation: off by default, sub-flags on by default (matching the
+   * renderer's RenderParams defaults). */
+  b->color_adaptation = 0;
+  b->color_adaptation_input_compression = 1;
+  b->color_adaptation_curve_smoothing = 1;
+  b->color_adaptation_output_lightness_compression = 1;
+  b->color_adaptation_output_chroma_compression = 1;
 }
 
 int sf_params_validate(const sf_params_block *b)
@@ -353,6 +365,25 @@ int sf_params_validate(const sf_params_block *b)
        b->negative_leuco_cyan_coupling <= 2.0)) return 34;
   if(!(b->print_bleach_bypass_amount >= 0.0 &&
        b->print_bleach_bypass_amount <= 1.0)) return 35;
+  /* DIR coupler diffusion tail: positive finite, weight 0..1. */
+  if(!(b->dir_couplers_diffusion_tail_um > 0.0 &&
+       isfinite(b->dir_couplers_diffusion_tail_um))) return 44;
+  if(!(b->dir_couplers_diffusion_tail_weight >= 0.0 &&
+       b->dir_couplers_diffusion_tail_weight <= 1.0) ||
+     !isfinite(b->dir_couplers_diffusion_tail_weight)) return 45;
+  /* Grain particle area: positive finite. */
+  if(!(b->grain_particle_area_um2 > 0.0 &&
+       isfinite(b->grain_particle_area_um2))) return 46;
+  /* Colour adaptation: flags must be 0/1. */
+  if(b->color_adaptation < 0 || b->color_adaptation > 1) return 47;
+  if(b->color_adaptation_input_compression < 0 ||
+     b->color_adaptation_input_compression > 1) return 48;
+  if(b->color_adaptation_curve_smoothing < 0 ||
+     b->color_adaptation_curve_smoothing > 1) return 49;
+  if(b->color_adaptation_output_lightness_compression < 0 ||
+     b->color_adaptation_output_lightness_compression > 1) return 50;
+  if(b->color_adaptation_output_chroma_compression < 0 ||
+     b->color_adaptation_output_chroma_compression > 1) return 51;
   return 0;
 }
 
