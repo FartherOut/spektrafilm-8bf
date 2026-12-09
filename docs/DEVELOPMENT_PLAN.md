@@ -149,9 +149,31 @@ inside, and each is stated where it is enforced.
    there for the UI wiring. The Vulkan framework (item 7) is complete and is the
    prerequisite; the Effects shaders need to be written from scratch.
 
+10. **Arctic2026 spectral upsampler (its own 0.3.0 phase).** Confirmed
+    2026-12-09 as its own phase for 0.3.0, alongside the Effects family.
+    Arctic2026 is a reflectance-basis spectral upsampler, a "nicer natural
+    colours, warmer skintones" alternative to the irradiance-based Hanatos
+    path, listed in the OFX plug-in's changelog as a beta feature and present
+    in darktable 5.7.0+ and the Python reference (beta04). Its source is
+    available: the `experimental` branch of `andreavolpato/spektrafilm`
+    carries the `arctic2026beta04` reflectance LUT
+    (`arctic2026beta04_reflectance_xy_tc.npy`, 192x192x81 float16) and a
+    manifest describing a generic consume path shared by all the spectral
+    upsampling LUTs (load spectra, relight by the reference illuminant,
+    integrate, midgray-normalise, cubic-apply); the consume code is in
+    `spectral_upsampling.py`. The LUT data is CC BY-SA 4.0 (per the repo's
+    `SPEKTRAFILM_LICENSE.txt`), compatible with this project's GPL-3.0, and
+    attribution already travels in `THIRD-PARTY-NOTICES.md`. The generation
+    toolchain is private but not needed: we consume the data, we do not
+    regenerate it. Work needed: embed the LUT through the resource provider,
+    add an `Arctic2026` value to the renderer's upsampler method, and wire
+    the reflectance consume path (which the Mallett2019 reflectance method
+    may already exercise). The existing Hanatos upsampler stays; Arctic2026
+    is an added option, not a replacement.
+
 ## Final - the release documentation pass
 
-10. **Release documentation pass.** The last phase of the GPU milestone, done
+11. **Release documentation pass.** The last phase of the GPU milestone, done
    once the cutover (phase 4 of `docs/VULKAN_GPU_PLAN.md`, under item 7) lands
    and the release is cut. Two jobs. First, update every document for the
    release - `ARCHITECTURE.md`, `BUILDING.md`, `CONVENTIONS.md`, `USER_GUIDE.md`,
