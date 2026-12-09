@@ -4,7 +4,7 @@
 # on a Windows machine.
 #
 # The bundle is the tracked tree (`git ls-files`) plus the two pinned upstream
-# trees the pack derivation reads, flattened to plain files:
+# trees the build reads, flattened to plain files:
 #
 #   hosts/ps8bf/                 the adapter: src, pi, res, third_party/imgui,
 #                                CMakeLists.txt, build.ps1, INSTALL.md, tests
@@ -15,10 +15,13 @@
 #   LICENSE THIRD-PARTY-NOTICES.md
 #   spektra-core/third_party/darktable-spektrafilm/
 #                                the pristine 0.3.3 pack sync_pack.py copies
-#   upstream/spektrafilm-ofx/Resources/data/profiles/archive/
-#                                the archived Hanatos2025 bandpass it merges in
+#   upstream/spektrafilm-ofx/Resources/data/
+#                                the OFX data the build reads: the archived
+#                                Hanatos2025 bandpass sync_pack.py merges in,
+#                                plus the profiles, filters and luts the
+#                                profile-curve generator reads (phase 4)
 #   upstream/spektrafilm-ofx/LICENSE.txt
-#                                the licence those archive files come under
+#                                the licence the OFX data comes under
 #
 # Tracked-only, deliberately: build output, the derived spektra-core/data/pack
 # and its stamp, __pycache__ and stray .ppm renders are all untracked, so
@@ -88,11 +91,14 @@ git ls-files -z -- . \
   ":(exclude)spektra-core/third_party/darktable-spektrafilm" \
   ":(exclude)upstream" > "$list"
 git -C "$pack_src" ls-files -z | sed -z "s|^|$pack_src/|" >> "$list"
-# The archive is data we convey, not data we merely read: a bundle that carries
-# its 28 JSON files ships a part of a GPL-3.0 work, so the licence those files
-# come under travels with them rather than being left behind because it sits at
-# the upstream root instead of inside the directory we need.
-git -C "$ofx" ls-files -z -- Resources/data/profiles/archive LICENSE.txt \
+# The OFX data is data we convey, not data we merely read: a bundle that carries
+# it ships a part of a GPL-3.0 work, so the licence those files come under
+# travels with them rather than being left behind because it sits at the
+# upstream root instead of inside the directory we need. The whole data dir is
+# bundled because the phase 4 build reads all of it: sync_pack.py merges the
+# archived bandpass, and generate_profile_curves.py reads the profiles, filters
+# and luts to build the renderer's profile-curve tables at build time.
+git -C "$ofx" ls-files -z -- Resources/data LICENSE.txt \
   | sed -z "s|^|$ofx/|" >> "$list"
 
 # zip reads the names one per line from stdin (-@), so the NUL-separated list
@@ -101,6 +107,11 @@ git -C "$ofx" ls-files -z -- Resources/data/profiles/archive LICENSE.txt \
 # as links), so the bundle carries a real file rather than a link Windows
 # cannot follow — the tree has none today, and this keeps it that way if one is
 # ever introduced.
+#
+# A fresh archive every time: zip adds to an existing file rather than replacing
+# it, so a stale bundle, or one still carrying files the tree has since dropped
+# (the retired D3D11 stack, say), would otherwise survive into the new one.
+rm -f "$out"
 tr '\0' '\n' < "$list" | zip -q "$out" -@
 
 # --- verify the artifact, not the intent ------------------------------------
@@ -158,16 +169,23 @@ for f in hosts/ps8bf/build.ps1 \
          THIRD-PARTY-NOTICES.md; do
   grep -qxF "$f" <<<"$files_only" || { echo "  missing from bundle: $f" >&2; missing=1; }
 done
-for tree in "$pack_src/packs" "$archive"; do
+for tree in "$pack_src/packs" "$archive" \
+            "$ofx/Resources/data/profiles" "$ofx/Resources/data/filters" \
+            "$ofx/Resources/data/luts"; do
   [ "$(count_files "$tree")" -gt 0 ] \
     || { echo "  missing from bundle: $tree (0 files)" >&2; missing=1; }
 done
+# The generator reads the top-level profile JSONs as well as the archive; a
+# bundle that carried only the archive would build the pack but not the curves.
+top_profiles="$(grep -c "^$ofx/Resources/data/profiles/[^/]*\.json$" <<<"$files_only" || true)"
+[ "$top_profiles" -gt 0 ] \
+  || { echo "  missing from bundle: top-level OFX profile JSONs (0 files)" >&2; missing=1; }
 [ "$missing" -eq 0 ] || { echo "error: bundle incomplete, refusing to publish $out" >&2; exit 1; }
 
 echo "wrote $out"
-printf '  files      %s total, of which %s pack source and %s archived bandpass\n' \
+printf '  files      %s total, of which %s pack source and %s OFX data\n' \
   "$(grep -c . <<<"$files_only")" \
-  "$(count_files "$pack_src")" "$(count_files "$archive")"
+  "$(count_files "$pack_src")" "$(count_files "$ofx/Resources/data")"
 printf '  size       %s\n' "$(du -h "$out" | cut -f1)"
 echo
 echo "copy it to Windows, extract, then:"
