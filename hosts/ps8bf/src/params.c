@@ -209,8 +209,9 @@ int sf_params_validate(const sf_params_block *b)
   if(b->input_space < 0 || b->input_space >= sp_color_space_count()) return 10;
   if(b->input_transfer < SP_TRANSFER_SRGB || b->input_transfer >= SP_TRANSFER_COUNT)
     return 15;
-  /* Output colour-space index (0-8: sRGB, Display P3, ProPhoto, Adobe RGB,
-   * DCI-P3, P3 g2.2, P3 g2.6, Rec709 g2.2, Rec709 g2.4). */
+  /* output_space is legacy and unused: the render now preserves the input
+   * colour space (see sf_gpu_params.cpp). The range check is kept so old
+   * parameter blocks and presets still validate cleanly. */
   if(b->output_space < 0 || b->output_space > 8) return 40;
   /* Film plane enlarger: scale 0.1..4.0, offsets -50..50, all finite. */
   if(!(b->enlarger_scale >= 0.1f && b->enlarger_scale <= 4.0f) ||

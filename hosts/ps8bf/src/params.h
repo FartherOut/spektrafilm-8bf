@@ -92,9 +92,9 @@ typedef struct sf_params_block
   double pixel_um;          /* image pixel size on film (blur scale) */
   int32_t input_space;      /* input gamut index (sp_color.h; 0 = sRGB) */
   int32_t input_transfer;   /* sp_input_transfer_t: how samples map to linear */
-  int32_t output_space;     /* output colour-space index (0-8: sRGB, Display P3,
-                               ProPhoto, Adobe RGB, DCI-P3, P3 g2.2, P3 g2.6,
-                               Rec709 g2.2, Rec709 g2.4); 0 = sRGB */
+  int32_t output_space;     /* legacy, unused: the render now preserves the input
+                               colour space (see sf_gpu_params.cpp). Kept so old
+                               parameter blocks and presets still load. */
   int32_t color_adaptation;                    /* 0 = off, 1 = on */
   int32_t color_adaptation_input_compression;  /* visible-locus-compressed Hanatos response */
   int32_t color_adaptation_curve_smoothing;    /* smooth density-curve interpolation */

@@ -88,27 +88,6 @@ ColorSpace sf_gpu_color_space(int gamut, int transfer)
   return ColorSpace::Srgb; /* the renderer cannot represent this pair exactly */
 }
 
-/* Map the host's output_space index (0-8) to the renderer's ColorSpace enum.
- * The nine SDR output spaces are: sRGB, Display P3, ProPhoto, Adobe RGB,
- * DCI-P3, P3 g2.2, P3 g2.6, Rec709 g2.2, Rec709 g2.4. */
-ColorSpace sf_gpu_output_color_space(int output_space)
-{
-  static const ColorSpace kOutputSpaces[] = {
-    ColorSpace::Srgb,              /* 0 */
-    ColorSpace::DisplayP3,         /* 1 */
-    ColorSpace::ProPhotoRgb,       /* 2 */
-    ColorSpace::AdobeRgb1998,      /* 3 */
-    ColorSpace::DciP3,             /* 4 */
-    ColorSpace::P3D65Gamma22,      /* 5 */
-    ColorSpace::P3D65Gamma26,      /* 6 */
-    ColorSpace::Rec709Gamma22,     /* 7 */
-    ColorSpace::Rec709Gamma24      /* 8 */
-  };
-  if(output_space < 0 || output_space >= 9)
-    return ColorSpace::Srgb;
-  return kOutputSpaces[output_space];
-}
-
 /* Map a host stock index to the renderer's index by stock name. Returns
  * *fallback* (the renderer's default) when the index is out of range or the
  * stock has no OFX counterpart (the host-only stocks). */
@@ -196,8 +175,13 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   /* --- input colour space ------------------------------------------------- */
   out->inputColorSpace = sf_gpu_color_space(b->input_space, b->input_transfer);
 
-  /* --- output colour space ------------------------------------------------ */
-  out->outputColorSpace = sf_gpu_output_color_space(b->output_space);
+  /* --- output colour space ------------------------------------------------
+   * Space-preserving: a .8bf filter works on the host's pixel layer, which
+   * keeps its own colour space, so the render is encoded back into the same
+   * space the input was decoded from. An independent output selection would
+   * mislabel the returned pixels for the layer. The host's output_space field
+   * is legacy and is no longer consulted. */
+  out->outputColorSpace = out->inputColorSpace;
   out->outputRole = OutputRole::DisplaySdr; /* .8bf is SDR-only */
 
   /* --- colour adaptation -------------------------------------------------- */
