@@ -72,6 +72,12 @@ const ProfileCurveSet *filmProfileCurves(int32_t index);
 const ProfileCurveSet *paperProfileCurves(int32_t index);
 const HanatosSpectraLutInfo &hanatosSpectraLutInfo();
 const float *inputMeterXyzMatrices();
+/* D65-referred input projection matrices (26 color spaces x 9 floats), used by
+ * the Arctic2026 reflectance method whose LUT is recovered under D65. */
+const float *d65InputToReferenceXyz();
+/* D65 scene-white chromaticity (2 floats: x, y), used by the Arctic2026
+ * midgray normalisation to sample the reflectance LUT at the scene-white TC. */
+const float *d65WhiteXy();
 const uint32_t *colorTransferKinds();
 const float *colorTransferParams();
 const char *colorSpaceLabel(int32_t index);

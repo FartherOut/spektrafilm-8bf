@@ -104,6 +104,20 @@ The author's preamble also asks, beyond the legal floor, that the name
 after the engine it implements and says so on the About screen; the plug-in is not
 presented as an official spektrafilm product.
 
+### 2a. The Arctic2026 spectral upsampling LUT — CC BY-SA 4.0
+
+The Vulkan renderer's `Arctic2026` RGB-to-raw method consumes a reflectance-family
+spectral upsampling LUT (beta04) from the `experimental` branch of
+[andreavolpato/spektrafilm](https://github.com/andreavolpato/spektrafilm)
+(`src/spektrafilm/data/luts/spectral_upsampling/arctic2026beta04_reflectance_xy_tc.npy`
+and its `.toml` manifest). The data is (c) Andrea Volpato, licensed CC BY-SA 4.0
+under the upstream project's terms ("spektrafilm profiles, LUTs, and direct
+derivatives by Andrea Volpato"), the same licence as the data pack above. It is
+vendored unmodified at `spektra-core/gpu/data/arctic2026beta04/` (with a
+provenance README) and converted to float32 at build time; the conversion is a
+format change, not a derivative work in the licence sense, and the share-alike
+condition is satisfied by the same GPL-3.0-or-later grant as the pack.
+
 ## 3. spektrafilm (Andrea Volpato) — GPL-3.0
 
 <https://github.com/andreavolpato/spektrafilm> — the original Python research

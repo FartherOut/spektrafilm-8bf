@@ -29,6 +29,11 @@ ST2065_2_DIR = DATA_DIR / "standards" / "smpte_st_2065_2"
 ST2065_2_APD_RESPONSIVITIES_CSV = "st2065-2a-2020.csv"
 ST2065_2_INFLUX_SPECTRUM_CSV = "st2065-2b-2020.csv"
 HANATOS_LUT_PATH = DATA_DIR / "luts" / "spectral_upsampling" / "irradiance_xy_tc.npy"
+# Arctic2026 beta04 reflectance LUT, vendored under spektra-core/gpu/data (the
+# OFX_ROOT of this script). CC BY-SA 4.0 (c) Andrea Volpato; see the directory's
+# README and THIRD-PARTY-NOTICES.md section 2a. Converted to float32 at build
+# time and embedded as the SpektraArctic2026Spectra.f32 GPU asset.
+ARCTIC_LUT_PATH = OFX_ROOT / "data" / "arctic2026beta04" / "arctic2026beta04_reflectance_xy_tc.npy"
 TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
@@ -736,6 +741,15 @@ def _emit_color_transforms() -> str:
             _array("color_decode_luts", decode_luts),
             _array("color_encode_luts", encode_luts),
             _array("input_meter_xyz", _input_to_meter_xyz_matrices()),
+            # D65-referred input projection for the Arctic2026 reflectance method:
+            # the LUT is recovered under D65 (manifest scene_illuminant), so the
+            # runtime TC projection must use D65, not the film reference illuminant
+            # baked into the per-film input_to_reference_xyz tables. Film-independent.
+            _array("d65_input_to_reference_xyz", _input_to_reference_xyz_matrices("D65")),
+            # D65 scene-white chromaticity (xy), used by the Arctic2026 midgray
+            # normalisation: the reflectance LUT is sampled at the scene-white TC to
+            # recover the neutral the method emits, which the response is divided by.
+            _array("d65_white_xy", [[float(v) for v in _illuminant_to_xy("D65")]]),
             "alignas(16) constexpr uint32_t color_transfer_kinds[] = {"
             + ", ".join(f"{value}u" for value in transfer_kinds)
             + "};",
@@ -1166,6 +1180,14 @@ def generate() -> str:
             "  return input_meter_xyz;",
             "}",
             "",
+            "const float *d65InputToReferenceXyz() {",
+            "  return d65_input_to_reference_xyz;",
+            "}",
+            "",
+            "const float *d65WhiteXy() {",
+            "  return d65_white_xy;",
+            "}",
+            "",
             "const uint32_t *colorTransferKinds() {",
             "  return color_transfer_kinds;",
             "}",
@@ -1278,6 +1300,25 @@ def write_hanatos_lut(output: Path) -> None:
     output.write_bytes(lut.tobytes(order="C"))
 
 
+def write_arctic_lut(output: Path) -> None:
+    """Convert the vendored Arctic2026 beta04 reflectance LUT from float16 to
+    little-endian float32. Same shape contract as the Hanatos LUT (192, 192, 81);
+    the payload is the unit-bright reflectance R(lambda) the renderer relights and
+    integrates in makeArcticRawResponse."""
+    import numpy as np
+
+    if not ARCTIC_LUT_PATH.is_file():
+        raise FileNotFoundError(
+            f"Arctic2026 LUT not found at {ARCTIC_LUT_PATH}; expected the vendored "
+            "beta04 reflectance .npy under spektra-core/gpu/data/arctic2026beta04/."
+        )
+    lut = np.load(ARCTIC_LUT_PATH).astype("<f4", copy=False)
+    if lut.shape != (192, 192, 81):
+        raise ValueError(f"Unexpected Arctic LUT shape {lut.shape}; expected (192, 192, 81).")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(lut.tobytes(order="C"))
+
+
 def write_output_gamut_compression_data(output: Path) -> None:
     data = np.asarray(_output_gamut_compression_data(), dtype="<f4")
     expected_count = len(COLOR_SPACES) * 18
@@ -1292,6 +1333,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--counts-output", type=Path)
     parser.add_argument("--hanatos-output", type=Path)
+    parser.add_argument("--arctic-output", type=Path)
     parser.add_argument("--output-gamut-compression-output", type=Path)
     args = parser.parse_args()
     print_missing_st2065_2_disclaimer()
@@ -1305,6 +1347,9 @@ def main() -> int:
     if args.hanatos_output:
         write_hanatos_lut(args.hanatos_output)
         print(f"Wrote {args.hanatos_output}")
+    if args.arctic_output:
+        write_arctic_lut(args.arctic_output)
+        print(f"Wrote {args.arctic_output}")
     if args.output_gamut_compression_output:
         write_output_gamut_compression_data(args.output_gamut_compression_output)
         print(f"Wrote {args.output_gamut_compression_output}")

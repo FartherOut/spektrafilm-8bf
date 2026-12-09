@@ -219,8 +219,9 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->enlarger_offset_x_pct)) return 42;
   if(!(b->enlarger_offset_y_pct >= -50.0f && b->enlarger_offset_y_pct <= 50.0f) ||
      !isfinite(b->enlarger_offset_y_pct)) return 43;
-  /* RGB -> raw method enum (0 Hanatos2025, 1 Mallett2019, 2 Hanatos2026). */
-  if(b->rgb_to_raw_method < 0 || b->rgb_to_raw_method > 2) return 17;
+  /* RGB -> raw method enum (0 Hanatos2025, 1 Mallett2019, 2 Hanatos2026,
+   * 3 Arctic2026). */
+  if(b->rgb_to_raw_method < 0 || b->rgb_to_raw_method > 3) return 17;
   /* -1.0 is the "use the pack's diffusion" sentinel; anything else must be > 0. */
   if(b->coupler_diffusion_um != -1.0 &&
      !(b->coupler_diffusion_um > 0.0 && isfinite(b->coupler_diffusion_um)))

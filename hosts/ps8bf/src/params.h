@@ -193,9 +193,10 @@ typedef struct sf_params_block
   int32_t film_format;
 
   /* RGB -> film raw spectral upsampling method (sf_rgb_to_raw_method_t:
-   * 0 Hanatos2025, 1 Mallett2019, 2 Hanatos2026). 2 is the reference default
-   * and the engine's historical behaviour, so an unedited block renders
-   * byte-identically. Persisted as the enum value, not the combo index. */
+   * 0 Hanatos2025, 1 Mallett2019, 2 Hanatos2026, 3 Arctic2026). 2 is the
+   * reference default and the engine's historical behaviour, so an unedited
+   * block renders byte-identically. Persisted as the enum value, not the
+   * combo index. */
   int32_t rgb_to_raw_method;
 
   /* Film plane enlarger (OFX enlargerScale / enlargerOffsetXPercent /

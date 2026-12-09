@@ -475,11 +475,11 @@ static const char *const SF_AUTO_EXPOSURE_METHOD_LABELS[] = { "Centre-weighted",
 #define SF_AUTO_EXPOSURE_METHOD_COUNT 2
 
 /* RGB -> raw, index-aligned with the .8bf enum (0 Hanatos2025, 1 Mallett2019,
- * 2 Hanatos2026); 2 is the reference default. */
+ * 2 Hanatos2026, 3 Arctic2026); 2 is the reference default. */
 static const char *const SF_RGB_TO_RAW_METHOD_LABELS[] = {
-  "Hanatos 2025", "Mallett 2019", "Hanatos 2026"
+  "Hanatos 2025", "Mallett 2019", "Hanatos 2026", "Arctic 2026 (beta)"
 };
-#define SF_RGB_TO_RAW_METHOD_COUNT 3
+#define SF_RGB_TO_RAW_METHOD_COUNT 4
 
 static const char *const SF_HALATION_PROFILE_LABELS[] = {
   "Stock (film's own)", "Off / none", "Still-film (65 um)",
@@ -1523,8 +1523,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  SF_RGB_TO_RAW_METHOD_COUNT,
                  "How the scene-linear input is converted to film raw "
                  "sensitivities: Hanatos 2026 (reference, default), Hanatos "
-                 "2025 (per-profile bandpass), or Mallett 2019 (sRGB matrix "
-                 "approximation).", &changed);
+                 "2025 (per-profile bandpass), Mallett 2019 (sRGB matrix "
+                 "approximation), or Arctic 2026 (beta, reflectance-based "
+                 "spectral upsampler).", &changed);
     sf_row_check("Colour adaptation", &b->color_adaptation,
                  "Experimental visible-locus input compression for Hanatos and "
                  "analytical perceptual output gamut compression for SDR/HDR "

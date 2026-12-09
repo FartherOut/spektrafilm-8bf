@@ -12,6 +12,7 @@
  * Resource mapping (renderer request -> embedded asset):
  *   shaders/<Name>.comp.spv          -> gpu/shaders/<Name>.comp.spv
  *   SpektraOutputGamutCompression.f32-> gpu/SpektraOutputGamutCompression.f32
+ *   SpektraArctic2026Spectra.f32     -> gpu/SpektraArctic2026Spectra.f32
  *   SpektraHanatos2025Spectra.f32    -> pack/spectra_lut.f32, SFS2 header
  *                                       stripped at read time.
  *

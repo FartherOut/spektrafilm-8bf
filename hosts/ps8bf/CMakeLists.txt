@@ -115,46 +115,31 @@ add_custom_command(
   COMMENT "gen_ofx_stock_order: renderer stock indexing order")
 add_custom_target(sf_ofx_stock_order DEPENDS "${GEN}/sf_ofx_stock_order.h")
 
-# --- generated: Vulkan renderer resource ids + RCDATA (embedded provider) ----
-# The shipping .8bf serves the Vulkan renderer's SPIR-V shader modules and the
-# output-gamut LUT from embedded RCDATA (hosts/ps8bf/src/sf_gpu_resources.cpp).
-# The artefacts are committed under spektra-core/gpu/resources (generated once
-# on the Linux dev machine with glslc + the profile-curve generator; see that
-# directory's README), so this build needs no shader compiler and no scientific
-# Python stack. gen_gpu_assets.py emits the resource-id table and the .rc; the
-# ids start at 4000, clear of the data pack's 3000-range. The spectra LUT is
-# not embedded a second time: the embedded provider maps the renderer's request
-# onto the pack's pack/spectra_lut.f32 asset (decision D4).
-file(GLOB SF_GPU_SHADER_SPV "${CORE}/gpu/resources/shaders/*.comp.spv")
-add_custom_command(
-  OUTPUT "${GEN}/gpu_asset_ids.h" "${GEN}/gpu_assets.rc"
-  COMMAND "${CMAKE_COMMAND}" -E make_directory "${GEN}"
-  COMMAND ${Python3_EXECUTABLE} "${CORE}/gpu/tools/gen_gpu_assets.py"
-          --shaders "${CORE}/gpu/resources/shaders"
-          --gamut "${CORE}/gpu/resources/SpektraOutputGamutCompression.f32"
-          "${GEN}"
-  DEPENDS "${CORE}/gpu/tools/gen_gpu_assets.py"
-          "${CORE}/gpu/resources/SpektraOutputGamutCompression.f32"
-          ${SF_GPU_SHADER_SPV}
-  COMMENT "gen_gpu_assets: embedded Vulkan renderer resources")
-add_custom_target(sf_gpu_assets DEPENDS "${GEN}/gpu_asset_ids.h" "${GEN}/gpu_assets.rc")
-
 # --- generated: Vulkan renderer profile-curve tables (phase 4) ---------------
 # The renderer calls filmProfileCurves()/paperProfileCurves() and the sibling
 # accessors SpektraProfileCurves.h declares, implemented in a generated
 # SpektraGeneratedProfileCurves.cpp. We generate it at build time from the
 # pinned OFX submodule's data, the same model the OFX build itself uses (the
-# tables are a build artefact, not vendored source). Only --output and
-# --counts-output are requested: the spectra LUT comes from the pack (D4) and
-# the output-gamut LUT is committed under gpu/resources, so neither is
-# regenerated here. The counts header must sit on the include path for
-# SpektraProfileCurves.h's __has_include to pick it up (added below).
+# tables are a build artefact, not vendored source). The Hanatos spectra LUT
+# comes from the pack (D4) and the output-gamut LUT is committed under
+# gpu/resources, so neither is regenerated here. The Arctic2026 reflectance
+# LUT has no pack equivalent (the pack is derived from the darktable
+# submodule), so the generator also emits it as a float32 spectra file from
+# the vendored beta04 data for gen_gpu_assets.py to embed below. The counts
+# header must sit on the include path for SpektraProfileCurves.h's
+# __has_include to pick it up (added below).
 set(SF_GPU_GEN "${GEN}/gpu")
 set(OFX_DATA   "${REPO}/upstream/spektrafilm-ofx/Resources/data")
 if(NOT EXISTS "${OFX_DATA}/profiles")
   message(FATAL_ERROR
     "OFX submodule data not found at ${OFX_DATA}.\n"
     "Run: git submodule update --init upstream/spektrafilm-ofx")
+endif()
+set(ARCTIC_DATA "${CORE}/gpu/data/arctic2026beta04/arctic2026beta04_reflectance_xy_tc.npy")
+if(NOT EXISTS "${ARCTIC_DATA}")
+  message(FATAL_ERROR
+    "Arctic2026 beta04 data not found at ${ARCTIC_DATA}.\n"
+    "The vendored LUT is required for the Arctic2026 spectral upsampler.")
 endif()
 file(GLOB_RECURSE SF_OFX_PROFILE_DATA CONFIGURE_DEPENDS "${OFX_DATA}/profiles/*.json")
 file(GLOB_RECURSE SF_OFX_FILTER_DATA  CONFIGURE_DEPENDS "${OFX_DATA}/filters/*")
@@ -163,19 +148,51 @@ file(GLOB_RECURSE SF_OFX_LUT_DATA     CONFIGURE_DEPENDS "${OFX_DATA}/luts/*")
 add_custom_command(
   OUTPUT "${SF_GPU_GEN}/SpektraGeneratedProfileCurves.cpp"
          "${SF_GPU_GEN}/SpektraGeneratedProfileCounts.h"
+         "${SF_GPU_GEN}/SpektraArctic2026Spectra.f32"
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${SF_GPU_GEN}"
   COMMAND "${CMAKE_COMMAND}" -E env "SPEKTRAFILM_DATA_DIR=${OFX_DATA}"
           ${Python3_EXECUTABLE} "${CORE}/gpu/tools/generate_profile_curves.py"
           --output "${SF_GPU_GEN}/SpektraGeneratedProfileCurves.cpp"
           --counts-output "${SF_GPU_GEN}/SpektraGeneratedProfileCounts.h"
+          --arctic-output "${SF_GPU_GEN}/SpektraArctic2026Spectra.f32"
   DEPENDS "${CORE}/gpu/tools/generate_profile_curves.py"
           "${CORE}/gpu/tools/ofx_stock_lists.py"
+          "${ARCTIC_DATA}"
           ${SF_OFX_PROFILE_DATA} ${SF_OFX_FILTER_DATA}
           ${SF_OFX_STANDARD_DATA} ${SF_OFX_LUT_DATA}
   COMMENT "generate_profile_curves: Vulkan renderer profile-curve tables")
 add_custom_target(sf_gpu_profile_curves DEPENDS
   "${SF_GPU_GEN}/SpektraGeneratedProfileCurves.cpp"
-  "${SF_GPU_GEN}/SpektraGeneratedProfileCounts.h")
+  "${SF_GPU_GEN}/SpektraGeneratedProfileCounts.h"
+  "${SF_GPU_GEN}/SpektraArctic2026Spectra.f32")
+
+# --- generated: Vulkan renderer resource ids + RCDATA (embedded provider) ----
+# The shipping .8bf serves the Vulkan renderer's SPIR-V shader modules, the
+# output-gamut LUT and the Arctic2026 spectra LUT from embedded RCDATA
+# (hosts/ps8bf/src/sf_gpu_resources.cpp). The shaders and gamut LUT are
+# committed under spektra-core/gpu/resources (generated once on the Linux dev
+# machine with glslc + the profile-curve generator; see that directory's
+# README), so this build needs no shader compiler. The Arctic LUT is generated
+# by the profile-curve generator above from the vendored beta04 data.
+# gen_gpu_assets.py emits the resource-id table and the .rc; the ids start at
+# 4000, clear of the data pack's 3000-range. The Hanatos spectra LUT is not
+# embedded a second time: the embedded provider maps the renderer's request
+# onto the pack's pack/spectra_lut.f32 asset (decision D4).
+file(GLOB SF_GPU_SHADER_SPV "${CORE}/gpu/resources/shaders/*.comp.spv")
+add_custom_command(
+  OUTPUT "${GEN}/gpu_asset_ids.h" "${GEN}/gpu_assets.rc"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${GEN}"
+  COMMAND ${Python3_EXECUTABLE} "${CORE}/gpu/tools/gen_gpu_assets.py"
+          --shaders "${CORE}/gpu/resources/shaders"
+          --gamut "${CORE}/gpu/resources/SpektraOutputGamutCompression.f32"
+          --arctic "${SF_GPU_GEN}/SpektraArctic2026Spectra.f32"
+          "${GEN}"
+  DEPENDS "${CORE}/gpu/tools/gen_gpu_assets.py"
+          "${CORE}/gpu/resources/SpektraOutputGamutCompression.f32"
+          "${SF_GPU_GEN}/SpektraArctic2026Spectra.f32"
+          ${SF_GPU_SHADER_SPV}
+  COMMENT "gen_gpu_assets: embedded Vulkan renderer resources")
+add_custom_target(sf_gpu_assets DEPENDS "${GEN}/gpu_asset_ids.h" "${GEN}/gpu_assets.rc")
 
 # --- sources ----------------------------------------------------------------
 # The real CRT supplies the printf/strtod family on Windows. stdio_asset.c is
