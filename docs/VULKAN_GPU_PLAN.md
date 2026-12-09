@@ -1,9 +1,11 @@
 # Vulkan GPU plan
 
-Status: **phases 1-4 complete, 2026-12-09.** Phase 4 (the cutover) is done in
-code and green on both Linux gates (mingw build + harness); the in-host
-validation in Affinity on Windows is the remaining step. This document
-records the research behind moving the plug-in onto a single Vulkan framework:
+Status: **phases 1-4 complete and validated in-host, 2026-12-09.** Phase 4
+(the cutover) is done in code, green on both Linux gates (mingw build +
+harness), and validated in Affinity on Windows: a 48 MP image renders on the
+GPU path in 9-10 seconds at 6.9 GB of VRAM, faster than the CPU path. This
+document records the research behind moving the plug-in onto a single Vulkan
+framework:
 the GPU render path for the film simulation and the GUI, replacing the current
 CPU render path and the Direct3D 11 dialog stack. It is the proposal for the
 next release milestone; nothing here is committed to a date.
@@ -45,9 +47,18 @@ validation. Phase 4 (the cutover) is now done in code: GPU render and the Vulkan
 GUI are the default, `sf_d3d11.cpp`/`sf_d3d11.h`, the `d3dcompiler` shim and the
 WARP logic are removed, and both Linux gates are green (mingw build at the
 5-warning baseline, harness byte-identical to `refrender` on the CPU path). The
-phase 4 in-host validation in Affinity on Windows is the remaining step, along
-with phase 2's golden-image validation against the OFX plug-in, which also needs
-a Windows box (`docs/DEVELOPMENT_PLAN.md` item 5). Phase 5 (fallback removal)
+phase 4 in-host validation in Affinity on Windows passed on 2026-12-09: on a
+48 MP image (8064x6048) the GPU path renders in 9-10 seconds at 6.9 GB of VRAM,
+faster than the CPU path. The first run after the cutover exposed a VRAM
+problem, 21.8 GB of VRAM and no speed-up over the CPU path, because the
+renderer's default tiling mode (LegacyFullFrame) allocates every scratch buffer
+at full image resolution and keeps them all alive at once, which at 48 MP
+exceeds the 12 GB card and spills to system RAM, making the render PCIe-bound.
+The bridge now selects the tiled path (GpuRenderTilingMode::Tiled, commit
+349d53c), which processes the image in 512x256 tiles and reuses the scratch
+buffers, cutting VRAM to 6.9 GB. What remains for this milestone is phase 2's
+golden-image validation against the OFX plug-in, which needs a Windows GPU
+capture (`docs/DEVELOPMENT_PLAN.md` item 5). Phase 5 (fallback removal)
 needs no separate step: with the cutover and decision D2 the shipping build has
 no CPU render fallback, so a missing or failed Vulkan device reports "render
 failed" rather than silently rendering on the CPU. The CPU engine stays in the

@@ -1,6 +1,6 @@
 # Development plan
 
-Status: **current, 2026-12-08.** The forward-looking list: what is worth doing,
+Status: **current, 2026-12-09.** The forward-looking list: what is worth doing,
 what is waiting on something, and what is parked with a reason. v0.2.0 is
 shipped; nothing here is committed to a date.
 
@@ -90,9 +90,14 @@ inside, and each is stated where it is enforced.
    removed, and the profile-curve tables are generated at build time from the
    pinned OFX submodule data (decision of 2026-12-09). Both Linux gates are
    green: the mingw build is at the 5-warning baseline and the harness stays
-   byte-identical to `refrender` on the CPU path. What remains for this
-   milestone is the phase 4 in-host validation in Affinity on Windows, which
-   needs a Windows box. This is also the prerequisite for item 8.
+   byte-identical to `refrender` on the CPU path. The phase 4 in-host
+   validation in Affinity on Windows passed on 2026-12-09: a 48 MP image
+   renders on the GPU path in 9-10 seconds at 6.9 GB of VRAM, faster than the
+   CPU path. The first run exposed a VRAM blow-up (21.8 GB, no speed-up over
+   CPU), fixed by selecting the renderer's tiled path by default (commit
+   349d53c). The milestone's technical work is complete and is the
+   prerequisite for item 8; the golden-image parity check (item 5) is the
+   remaining open validation.
 
 ## Later - deliberately kept alive
 
