@@ -237,10 +237,17 @@ static void sf_imgui_render_preview(sf_imgui_ctx *c, int w, int h)
 
   if(c->src && c->sw > 0 && c->sh > 0)
   {
+#ifdef SPEKTRAFILM_GPU_RENDER
+    if(c->view_fit)
+      rgb = sf_gpu_preview_render_fit(c->src, c->sw, c->sh, &b, w, h, &err);
+    else
+      rgb = sf_gpu_preview_render_image(c->src, c->sw, c->sh, &b, w, h, &err);
+#else
     if(c->view_fit)
       rgb = sf_preview_render_fit(c->src, c->sw, c->sh, &b, w, h, &err);
     else
       rgb = sf_preview_render_image(c->src, c->sw, c->sh, &b, w, h, &err);
+#endif
     if(!rgb && err) { free(err); err = NULL; }
   }
   if(!rgb)

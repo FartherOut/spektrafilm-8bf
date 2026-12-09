@@ -551,3 +551,194 @@ unsigned char *sf_preview_render_fit(const float *src, int sw, int sh,
   free(fit_out);
   return rgb;
 }
+
+/* ------------------------------------------------------------------ GPU paths --
+ * The GPU preview paths render through the Vulkan renderer instead of the CPU
+ * chain, so the preview matches the final render exactly. These are compiled
+ * only by the shipping builds (SPEKTRAFILM_GPU_RENDER); the Linux harness and
+ * the built-in reference scene stay on the CPU paths above. */
+#ifdef SPEKTRAFILM_GPU_RENDER
+
+#include <stdio.h>
+#include "sf_gpu_render.h"
+
+/* True 1:1 GPU preview: renders the out_w x out_h region of the source at
+ * native pixel scale through the Vulkan renderer. The region is centred on the
+ * pan point and clamped to the source; when the image is smaller than the pane
+ * the result is blitted centred with a neutral dark bar. */
+unsigned char *sf_gpu_preview_render_image(const float *src, int sw, int sh,
+                                           const sf_params_block *b, int out_w,
+                                           int out_h, char **err)
+{
+  int crop_w, crop_h, cx, cy, x, y;
+  float *render_buf = NULL;
+  unsigned char *rgb = NULL;
+  char *gpu_err = NULL;
+
+  if(err) *err = NULL;
+  if(!src || !b || sw <= 0 || sh <= 0 || out_w <= 0 || out_h <= 0) return NULL;
+
+  /* Crop size: the pane size, clamped to the source. */
+  crop_w = out_w < sw ? out_w : sw;
+  crop_h = out_h < sh ? out_h : sh;
+
+  /* Crop origin: centred on the pan point, clamped to the source. */
+  cx = (int)(g_pan_x * (double)(sw - crop_w) * 0.5 + (double)(sw - crop_w) * 0.5);
+  cy = (int)(g_pan_y * (double)(sh - crop_h) * 0.5 + (double)(sh - crop_h) * 0.5);
+  if(cx < 0) cx = 0;
+  if(cx + crop_w > sw) cx = sw - crop_w;
+  if(cy < 0) cy = 0;
+  if(cy + crop_h > sh) cy = sh - crop_h;
+
+  /* Allocate the render buffer and copy the crop into it. */
+  render_buf = (float *)malloc((size_t)crop_w * (size_t)crop_h * 3u * sizeof(float));
+  rgb = (unsigned char *)malloc((size_t)out_w * (size_t)out_h * 3u);
+  if(!render_buf || !rgb)
+  {
+    free(render_buf); free(rgb);
+    return NULL;
+  }
+
+  for(y = 0; y < crop_h; y++)
+    for(x = 0; x < crop_w; x++)
+    {
+      const float *s = src + ((size_t)(cy + y) * (size_t)sw + (size_t)(cx + x)) * 3u;
+      float *d = render_buf + ((size_t)y * (size_t)crop_w + (size_t)x) * 3u;
+      d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
+    }
+
+  /* Render through the GPU. */
+  if(sf_gpu_render_frame(render_buf, crop_w, crop_h, b) != 0)
+  {
+    gpu_err = (char *)sf_gpu_render_error();
+    if(err)
+    {
+      char *m = (char *)malloc(64);
+      if(m) snprintf(m, 64, "gpu preview: %s", gpu_err ? gpu_err : "render failed");
+      *err = m;
+    }
+    free(render_buf); free(rgb);
+    return NULL;
+  }
+
+  /* Blit the rendered result into the output buffer, centred with dark bars. */
+  memset(rgb, 0, (size_t)out_w * (size_t)out_h * 3u);
+  {
+    int ox = (out_w - crop_w) / 2;
+    int oy = (out_h - crop_h) / 2;
+    for(y = 0; y < crop_h; y++)
+      for(x = 0; x < crop_w; x++)
+      {
+        const float *p = render_buf + ((size_t)y * (size_t)crop_w + (size_t)x) * 3u;
+        unsigned char *d =
+            rgb + ((size_t)(oy + y) * (size_t)out_w + (size_t)(ox + x)) * 3u;
+        d[0] = preview_clip8(p[0]);
+        d[1] = preview_clip8(p[1]);
+        d[2] = preview_clip8(p[2]);
+      }
+  }
+
+  free(render_buf);
+  return rgb;
+}
+
+/* Whole-frame GPU preview: the entire frame, supersampled. The source is
+ * box-downsampled to up to 2x the display size (never below native), pushed
+ * through the Vulkan renderer, and the *rendered result* is shrunk to fit
+ * out_w x out_h. */
+unsigned char *sf_gpu_preview_render_fit(const float *src, int sw, int sh,
+                                         const sf_params_block *b, int out_w,
+                                         int out_h, char **err)
+{
+  int fw, fh, rw, rh, ox, oy, x, y;
+  double sc, rs;
+  float *small_in = NULL;
+  float *small_out = NULL;
+  float *fit_out = NULL;
+  unsigned char *rgb = NULL;
+  sf_params_block bcopy;
+  char *gpu_err = NULL;
+
+  if(err) *err = NULL;
+  if(!src || !b || sw <= 0 || sh <= 0 || out_w <= 0 || out_h <= 0) return NULL;
+
+  /* Display size: the whole frame scaled to fit the control. */
+  sc = (double)out_w / (double)sw;
+  if((double)out_h / (double)sh < sc) sc = (double)out_h / (double)sh;
+  fw = (int)(sc * (double)sw + 0.5);
+  fh = (int)(sc * (double)sh + 0.5);
+  if(fw < 1) fw = 1;
+  if(fw > out_w) fw = out_w;
+  if(fh < 1) fh = 1;
+  if(fh > out_h) fh = out_h;
+  ox = (out_w - fw) / 2;
+  oy = (out_h - fh) / 2;
+
+  /* Render size: up to 2x the display size, never beyond native resolution. */
+  rs = 2.0 * sc;
+  if(rs > 1.0) rs = 1.0;
+  rw = (int)(rs * (double)sw + 0.5);
+  rh = (int)(rs * (double)sh + 0.5);
+  if(rw < 1) rw = 1;
+  if(rw > sw) rw = sw;
+  if(rh < 1) rh = 1;
+  if(rh > sh) rh = sh;
+
+  small_in = (float *)malloc((size_t)rw * (size_t)rh * 3u * sizeof(float));
+  small_out = (float *)malloc((size_t)rw * (size_t)rh * 3u * sizeof(float));
+  fit_out = (float *)malloc((size_t)fw * (size_t)fh * 3u * sizeof(float));
+  rgb = (unsigned char *)malloc((size_t)out_w * (size_t)out_h * 3u);
+  if(!small_in || !small_out || !fit_out || !rgb)
+  {
+    free(small_in); free(small_out); free(fit_out); free(rgb);
+    return NULL;
+  }
+
+  preview_box(src, sw, sh, small_in, rw, rh);
+
+  /* Rendered at reduced resolution, so scale the micron pixel pitch by the same
+   * factor. Spatial stages then cover proportionally more pixels here and match
+   * the full-resolution render's relative look. */
+  bcopy = *b;
+  bcopy.pixel_um = b->pixel_um / (float)rs;
+
+  /* Render through the GPU. */
+  if(sf_gpu_render_frame(small_in, rw, rh, &bcopy) != 0)
+  {
+    gpu_err = (char *)sf_gpu_render_error();
+    if(err)
+    {
+      char *m = (char *)malloc(64);
+      if(m) snprintf(m, 64, "gpu preview: %s", gpu_err ? gpu_err : "render failed");
+      *err = m;
+    }
+    free(small_in); free(small_out); free(fit_out); free(rgb);
+    return NULL;
+  }
+
+  /* Copy the rendered result into small_out for the display transform. */
+  memcpy(small_out, small_in, (size_t)rw * (size_t)rh * 3u * sizeof(float));
+  free(small_in);
+
+  sf_preview_display(small_out, (size_t)rw * (size_t)rh, &bcopy);
+
+  /* Shrink the rendered result (not the source) to the display size. */
+  preview_box(small_out, rw, rh, fit_out, fw, fh);
+  free(small_out);
+
+  memset(rgb, 0, (size_t)out_w * (size_t)out_h * 3u); /* dark bars */
+  for(y = 0; y < fh; y++)
+    for(x = 0; x < fw; x++)
+    {
+      const float *p = fit_out + ((size_t)y * (size_t)fw + (size_t)x) * 3u;
+      unsigned char *d =
+          rgb + ((size_t)(oy + y) * (size_t)out_w + (size_t)(ox + x)) * 3u;
+      d[0] = preview_clip8(p[0]);
+      d[1] = preview_clip8(p[1]);
+      d[2] = preview_clip8(p[2]);
+    }
+  free(fit_out);
+  return rgb;
+}
+
+#endif /* SPEKTRAFILM_GPU_RENDER */

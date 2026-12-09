@@ -66,6 +66,19 @@ unsigned char *sf_preview_render_fit(const float *src, int sw, int sh,
                                      const sf_params_block *b, int out_w,
                                      int out_h, char **err);
 
+/* GPU preview paths (SPEKTRAFILM_GPU_RENDER only). These render through the
+ * Vulkan renderer instead of the CPU chain, so the preview matches the final
+ * render exactly. The CPU paths above remain for the Linux harness and the
+ * built-in reference scene. */
+#ifdef SPEKTRAFILM_GPU_RENDER
+unsigned char *sf_gpu_preview_render_image(const float *src, int sw, int sh,
+                                           const sf_params_block *b, int out_w,
+                                           int out_h, char **err);
+unsigned char *sf_gpu_preview_render_fit(const float *src, int sw, int sh,
+                                         const sf_params_block *b, int out_w,
+                                         int out_h, char **err);
+#endif
+
 #ifdef __cplusplus
 }
 #endif
