@@ -2008,27 +2008,6 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "%.3f",
              "Multiplier on the dye-cloud blur; 1,0 keeps the stock's own "
              "dye-cloud structure. Default 1,000.", &changed);
-    sf_row_f("Clump blur", &b->grain_blur, 0.0f, 4.0f, 1.0f, "%.3f",
-             "Clumping of the developed grain; 1,0 is the stock's own figure. "
-             "Default 1,000.", &changed);
-    sf_row_f("Particle area", &b->grain_granularity, 0.0f, 4.0f, 1.0f, "%.3f",
-             "Scales the stock's rms granularity, changing the particle "
-             "population. Default 1,000.", &changed);
-    sf_row_f("Uniformity", &b->grain_uniformity, 0.0f, 1.0f, 1.0f, "%.3f",
-             "Higher values make grain more even; lower values increase "
-             "clumping. Default 1,000.", &changed);
-    sf_row_f("Sublayer scale", &b->grain_sublayer_scale, 0.0f, 4.0f, 1.0f, "%.3f",
-             "Size multiplier for the finer emulsion sub-layers. Default "
-             "1,000.", &changed);
-    sf_row_f("Density min", &b->grain_density_min, 0.0f, 1.0f, 1.0f, "%.3f",
-             "Minimum per-channel grain density contribution. Default 1,000.", &changed);
-    sf_row_f("Dye cloud", &b->grain_dye_cloud, 0.0f, 4.0f, 1.0f, "%.3f",
-             "Physical dye-cloud blur of the production grain. Default 1,000.", &changed);
-    sf_row_f("Recovery radius", &b->grain_usm_sigma, 0.0f, 10.0f, 0.7f, "%.3f",
-             "Radius of the acutance recovery after the grain clump blur. "
-             "Default 0,700.", &changed);
-    sf_row_f("Recovery amount", &b->grain_usm_amount, 0.0f, 4.0f, 1.5f, "%.3f",
-             "Strength of the grain acutance recovery. Default 1,500.", &changed);
     sf_row_f("Final blur um", &b->grain_final_blur_um, -1.0f, 25.0f, -1.0f, "%.2f",
              "Absolute clump-blur sigma; -1 keeps the stock-scaled clump blur. "
              "Default -1.", &changed);
