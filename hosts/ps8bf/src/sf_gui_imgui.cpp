@@ -7,8 +7,8 @@
  * LoadLibrary too, so the shipping static import table stays within the
  * standard Win32 DLLs (decision D8).
  *
- * Phases B2–B4: the preview is rendered through the CPU engine (sf_preview),
- * uploaded to an RGBA8 Vulkan texture and drawn with ImGui::Image. Two view
+ * Phases B2–B4: the preview is rendered through the Vulkan renderer, uploaded
+ * to an RGBA8 Vulkan texture and drawn with ImGui::Image. Two view
  * modes mirror the old native dialog (whole-image fit vs a 1:1 centre crop that
  * can be panned). The settings pane is the full 1:1 port of the retired
  * dialog.c (phase B3). Phase B4 adds the dark/light theme, the accent OK
@@ -20,9 +20,9 @@
  * Phase 4 (docs/VULKAN_GPU_PLAN.md): the Vulkan GUI is the only backend; the
  * Direct3D 11 path and its WARP fallback were removed. If the Vulkan stack does
  * not come up the dialog reports the error and does not open (decision D2). The
- * preview stays on the CPU engine while the final render goes through the
- * Vulkan renderer, so the two can differ in colour (the preview is sRGB, the
- * final render is display-referred); this is a known limitation, not a bug.
+ * preview and the final render both go through the Vulkan renderer, so the
+ * preview matches the final render in colour; the earlier split, where the
+ * preview stayed on the CPU engine and could differ, is gone.
  */
 #include <windows.h>
 #include <cmath>
