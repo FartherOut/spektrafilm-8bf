@@ -13,6 +13,10 @@
  *                     gradient, with default RenderParams. This additionally
  *                     pulls in the generated profile curves, the Hanatos spectra
  *                     LUT and the output-gamut-compression LUT.
+ *   space            the space-preserving output path (outputColorSpace ==
+ *                     inputColorSpace, as the host bridge sets it), rendered in
+ *                     sRGB, Linear Rec709 and ArriLogC4 to cover the analytic
+ *                     sRGB, analytic identity and LUT output-encode branches.
  *
  * Resources (10 .comp.spv under shaders/ plus the two .f32 LUTs) are read from
  * the directory named by SPEKTRAFILM_RESOURCE_DIR, exactly as the renderer's
@@ -208,11 +212,132 @@ bool runFullRender(const char *resourceDir) {
   return true;
 }
 
+/* Space-preserving output: the bridge sets outputColorSpace == inputColorSpace so
+ * the render comes back encoded in whatever space the host handed us. This
+ * exercises that path specifically, which the default full render (ArriLogC4 in,
+ * Rec709Gamma24 out) does not. Three spaces are rendered, one per output-encode
+ * branch in the finalize stage: sRGB (analytic sRGB curve), Linear Rec709
+ * (analytic identity) and ArriLogC4 (LUT encode). Each must produce finite,
+ * non-degenerate output, and the sRGB and Linear results must differ, proving the
+ * colour-space selection actually drives the encode rather than being ignored. */
+bool runSpacePreservingRender(const char *resourceDir) {
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 64, height = 48;
+  std::vector<float> source;
+  makeGradient(source, width, height);
+
+  auto renderSpace = [&](spektrafilm::ColorSpace space, std::vector<float> &out,
+                         const char *label) -> bool {
+    std::vector<float> destination(source.size(), 0.0f);
+
+    spektrafilm::ImageView src{};
+    src.data = source.data();
+    src.width = width;
+    src.height = height;
+    src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    src.components = 4;
+    src.bytesPerComponent = 4;
+
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+
+    spektrafilm::RenderParams params;
+    params.inputColorSpace = space;
+    params.outputColorSpace = space; /* space-preserving: output == input */
+
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "space-preserving render (%s) failed: %s\n", label,
+                   renderer.lastError().c_str());
+      return false;
+    }
+
+    int bad = 0;
+    float minVal = 1e30f, maxVal = -1e30f;
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      for (int c = 0; c < 3; ++c) { /* RGB only; alpha is not colour-managed */
+        const float v = destination[i + c];
+        if (!std::isfinite(v)) {
+          ++bad;
+        } else {
+          minVal = std::min(minVal, v);
+          maxVal = std::max(maxVal, v);
+        }
+      }
+    }
+    if (bad != 0) {
+      std::fprintf(stderr, "space-preserving render (%s) produced %d non-finite components\n",
+                   label, bad);
+      return false;
+    }
+    if (!(maxVal - minVal > 1e-6f)) {
+      std::fprintf(stderr, "space-preserving render (%s) produced degenerate output (range %g)\n",
+                   label, static_cast<double>(maxVal - minVal));
+      return false;
+    }
+    out = std::move(destination);
+    std::printf("  %-14s OK (range [%g, %g])\n", label, static_cast<double>(minVal),
+                static_cast<double>(maxVal));
+    return true;
+  };
+
+  std::vector<float> outSrgb, outLinear, outLog;
+  if (!renderSpace(spektrafilm::ColorSpace::Srgb, outSrgb, "sRGB")) {
+    return false;
+  }
+  if (!renderSpace(spektrafilm::ColorSpace::LinearRec709, outLinear, "Linear Rec709")) {
+    return false;
+  }
+  if (!renderSpace(spektrafilm::ColorSpace::ArriLogC4, outLog, "Arri LogC4")) {
+    return false;
+  }
+
+  /* The colour-space selection must drive the encode: sRGB applies a transfer
+   * curve on the way out while Linear Rec709 is the identity, so the two results
+   * cannot be identical. A zero difference means the setting is being ignored. */
+  double diffSum = 0.0;
+  size_t n = 0;
+  for (size_t i = 0; i < outSrgb.size(); i += 4) {
+    for (int c = 0; c < 3; ++c) {
+      diffSum += std::abs(static_cast<double>(outSrgb[i + c]) -
+                          static_cast<double>(outLinear[i + c]));
+      ++n;
+    }
+  }
+  const double meanDiff = diffSum / static_cast<double>(n);
+  if (!(meanDiff > 1e-4)) {
+    std::fprintf(stderr,
+                 "space-preserving sRGB and Linear Rec709 outputs are identical (mean diff %g); "
+                 "the colour-space setting is being ignored\n",
+                 meanDiff);
+    return false;
+  }
+  std::printf("space-preserving render OK (sRGB vs Linear mean diff %g)\n", meanDiff);
+  (void)resourceDir;
+  return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
   const char *mode = (argc > 1) ? argv[1] : "copy";
   const bool full = std::strcmp(mode, "full") == 0;
+  const bool space = std::strcmp(mode, "space") == 0;
 
   /* Point the renderer at a resource directory when the caller has not. */
   const char *resourceDir = getenv("SPEKTRAFILM_RESOURCE_DIR");
@@ -237,6 +362,8 @@ int main(int argc, char **argv) {
   bool ok;
   if (full) {
     ok = runFullRender(resourceDir);
+  } else if (space) {
+    ok = runSpacePreservingRender(resourceDir);
   } else {
     /* The copy path is selected by the renderer through this env flag. */
     envSet("SPEKTRAFILM_VULKAN_COPY_PASS", "1");

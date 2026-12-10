@@ -16,7 +16,8 @@
 #   4. compile the dynamic loader (C), the renderer, the generated profile
 #      curves and the test (C++), and link;
 #   5. run the test. "copy" exercises the copy/format-convert pipeline, "full"
-#      the real renderCoreBootstrap pass sequence.
+#      the real renderCoreBootstrap pass sequence, "space" the space-preserving
+#      output path (output colour space == input colour space).
 #
 # The test skips (exit 0, "SKIP") when no Vulkan loader or physical device is
 # present, so this stays green on Vulkan-less machines; a genuine render failure
@@ -27,7 +28,7 @@
 # default is python3. See regenerate_profile_curves.sh for the remedy message.
 #
 # Usage:
-#   run_render_test.sh [copy|full]     (default: full)
+#   run_render_test.sh [copy|full|space]     (default: full)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
