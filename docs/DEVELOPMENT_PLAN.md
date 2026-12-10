@@ -24,115 +24,13 @@ inside, and each is stated where it is enforced.
 - Windows and MSVC are the shipping build; the two Linux gates validate.
 - Vendored code is never edited: `spektra-core/third_party/**`,
   `upstream/**` (`docs/CONVENTIONS.md`).
-- Byte-parity with the reference engine is the contract. Anything that changes
-  the default render is a decision to be made, not a refactor to be slipped in.
+- The GPU render path is the source of truth (decision of 2026-12-10). The CPU
+  render path is being retired (item 12), so byte-parity against the CPU
+  reference engine (`tools/refrender`) is no longer the contract. Anything that
+  changes the default render is still a decision to be made, not a refactor to
+  be slipped in.
 
-## Now - no new evidence needed
-
-1. **Process negative (mode 2).** Upstream renders a processed negative through
-   a generated neutral paper weighting, which is GPU-only; this port maps mode 2
-   onto the same develop-and-scan path as mode 1, so the two dialog entries
-   produce byte-identical output. Recorded in the `docs/PORT_PARITY_ROADMAP.md`
-   banner and stated plainly in `docs/USER_GUIDE.md`. Either give mode 2 a real
-   CPU render (which needs the weighting recovered from the compiled `.spv`)
-   or drop the entry and take the compatibility hit. Needs a decision first.
-2. **Factory preset set.** The dialog already saves, applies, exports and
-   imports named presets (`hosts/ps8bf/src/preset.c`, hand-editable JSON keyed
-   on pack stems). What it lacks is a set that ships with the plug-in: a short
-   list of named looks a photographer can start from instead of thirty controls.
-   Needs a curated list, a read-only source for it, and a few lines in the
-   Presets group. The interesting part is editorial, not technical.
-3. **In-dialog group intros (Layer 3).** The dialog's groups explain themselves
-   only by their controls. A one-or-two-line intro per group, in the same voice
-   as the tooltips, is the cheapest remaining comprehension win. The guide
-   carries these texts already, so the wording exists.
-4. **Split the advanced part of the user guide.** `docs/USER_GUIDE.md` is one
-   file for both audiences; the Grain, Scanner and Halation groups are the
-   longest and are aimed at people who want to model a specific film. Either
-   trim those three to about sixty lines or move them into a companion doc.
-   Decide which, because "long but complete" and "short" cannot both win.
-
-## Next - needs a decision, a Windows box, or both
-
-5. **OFX golden-image parity.** Compare rendered images against the OFX plug-in
-   rather than only against `tools/refrender`, which is the same engine the
-   plug-in embeds and so proves the port, not the model. Needs a Windows GPU
-   capture (`SpektraVulkanCopyHarness`, which ships in the vendored
-   `upstream/spektrafilm-ofx` submodule) and an image-diff reporter in
-   `tools/parity/`. The capture runs on the project's own Windows box, so this
-   is not blocked on hardware. Optional for release; it is the only check that
-   would catch a shared misunderstanding between the port and the engine.
-6. **Granular surface reconciliation.** The rows the parity inventory marks
-   `Partial`, plus the granular controls the `ROADMAP.md` banner of 2026-10-14
-   queued: the full halation set, grain micro-structure beyond what the CPU path
-   models, the physical lens model behind camera optical blur at scan time.
-   Each is a small piece of upstream behaviour the engine approximates. Needs a
-   pass per row to say whether the difference is in the port or in the
-   reference model itself, since only the first is something we can change.
-7. **The Vulkan GPU framework (complete).** Move the plug-in onto one
-   Vulkan framework: the film simulation on GPU compute and the dialog on the
-   vendored ImGui Vulkan backend, replacing the CPU render path and the D3D11
-   dialog stack. Research and a phased plan are in `docs/VULKAN_GPU_PLAN.md`;
-   the GPU path is seeded from the OFX plug-in's own Vulkan renderer, so its
-   parity reference is the OFX project, not the darktable CPU engine. The
-   decisions (D1 to D7) at the end of that doc were settled on 2026-12-07 and
-   2026-12-08.
-   Phase 1 (framework foundation: vendored headers, dynamic loader, device
-   framework, headless smoke test) and phase 2 (simulation port: renderer,
-   parameter bridge, embedded resources) are complete and validated headlessly
-   on this machine. Phase 3 (Vulkan GUI) is complete: the host-agnostic GUI
-   framework and the ImGui Vulkan backend integration are written and present
-   frames on this machine's ICD. The Windows surface glue, the Vulkan preview
-   texture and the dialog wiring (the Vulkan GUI behind `SPEKTRAFILM_GUI_VULKAN=1`,
-   falling back to the D3D11 dialog on any failure) are written too, and the
-   in-host validation in Affinity passed on 2026-12-08: the preview pane shows
-   the image correctly and the plug-in and GUI work as normal. Phase 4 (the
-   cutover) is now done in code: GPU render and the Vulkan GUI are the default,
-   `sf_d3d11.cpp`/`sf_d3d11.h`, the `d3dcompiler` shim and the WARP logic are
-   removed, and the profile-curve tables are generated at build time from the
-   pinned OFX submodule data (decision of 2026-12-09). Both Linux gates are
-   green: the mingw build is at the 5-warning baseline and the harness stays
-   byte-identical to `refrender` on the CPU path. The phase 4 in-host
-   validation in Affinity on Windows passed on 2026-12-09: a 48 MP image
-   renders on the GPU path in 9-10 seconds at 6.9 GB of VRAM, faster than the
-   CPU path. The first run exposed a VRAM blow-up (21.8 GB, no speed-up over
-   CPU), fixed by selecting the renderer's tiled path by default (commit
-   349d53c). The milestone's technical work is complete and is the
-   prerequisite for item 9; the golden-image parity check (item 5) is the
-   remaining open validation.
-8. **0.3.0 scope: OFX parity for still images.** The agreed scope (confirmed
-   2026-12-09) is to bring the plug-in to OFX feature parity for still images,
-   excluding motion-based features. The work breaks into four pieces, all now
-   complete:
-   - **Retire the legacy grain scales** (`grain_blur`, `grain_granularity`,
-     `grain_uniformity`, `grain_sublayer_scale`, `grain_density_min`,
-     `grain_dye_cloud`, `grain_usm_sigma`, `grain_usm_amount`) in favour of the
-     OFX grain fields the GPU already uses, to bring the plug-in closer to OFX
-     behaviour. Done: the eight darktable-derived scales are removed from the
-     GUI but remain in the params block for backward compatibility.
-   - **Output colour space:** the bridge's `kColorSpacePairs` covers 26 host
-     pairs. A nine-space SDR output control was added to the dialog, then
-     removed in favour of space-preserving output: the .8bf filter works on the
-     host's pixel layer, which keeps its own colour space, so an independent
-     output selection would mislabel the returned pixels. The render now encodes
-     the output back into the same colour space the input was decoded from; the
-     `output_space` params field is kept as legacy/unused so old presets still
-     load.
-   - **Map the remaining unmapped sliders** (the bridge notes them at
-     `sf_gpu_params.cpp:347-355`). Done: the film plane enlarger
-     (`enlargerScale`, `enlargerOffsetXPercent`, `enlargerOffsetYPercent`) is
-     now exposed in the dialog and mapped in the bridge, and the Scan negative
-     checkbox is mapped to the renderer's `ProcessMode::ScanNegative`.
-   - **Move the preview onto the GPU** to reconcile the preview/final-render
-     mismatch: the preview currently runs the CPU chain and converts the
-     space-preserving result to sRGB, while the final render is display-referred
-     on the GPU. Done: the GUI now calls GPU preview paths when
-     `SPEKTRAFILM_GPU_RENDER` is defined, so the preview matches the final
-     render exactly.
-
-   The Effects family (item 9) is the largest remaining piece of the parity work.
-
-## Later - deliberately kept alive
+## Development - what lands before the final phase
 
 9. **The Effects family (the lens framework), still-image subset.** Scope
    confirmed 2026-12-09: the still-image Effects family is now in scope for
@@ -195,7 +93,103 @@ inside, and each is stated where it is enforced.
      Petzval controls. Builds on E3; the research and the real-lens defaults are
      in `docs/EFFECTS_FAMILY_REFERENCES.md`.
 
-10. **Arctic2026 spectral upsampler (its own 0.3.0 phase).** Confirmed
+12. **Retire the CPU render path.** Decision of 2026-12-10: the GPU render path
+    is the source of truth, the CPU path is no longer a parity oracle, and it is
+    to be removed from the project once nothing depends on it. The final render
+    already runs GPU-only (every `sp_chain_create` in `filter_loop.c` sits behind
+    `#ifndef SPEKTRAFILM_GPU_RENDER`), but the CPU path is not dead yet. What
+    still uses it, and what the removal has to deal with:
+    - **The shipping build.** `hosts/ps8bf/CMakeLists.txt` still compiles and
+      links the whole engine (`SF_CORE`: `spektra_core.c`, `spektra_sim.c`, the
+      shims, `sim_port/sp_chain.c`, `sp_color.c`, `sp_params.c`). The preview has
+      a CPU fallback: `sf_gui_imgui.cpp` calls `sf_preview_render` whenever the
+      GPU preview returns NULL, and that call is not gated. `plugin_main.c` also
+      registers the engine's parallel loop runner via `sf_parallel_install`,
+      ungated. Removal means dropping `SF_CORE` from the build, removing the
+      preview fallback (or replacing it with a GPU-only error), and removing the
+      parallel-loop registration.
+    - **The byte-parity gate.** `hosts/ps8bf/test/run.sh` compiles
+      `filter_loop.c` without `SPEKTRAFILM_GPU_RENDER` and compares the mock host
+      byte-for-byte against `tools/refrender`. With the CPU path gone that
+      comparison disappears; the automated validation becomes the GPU render test
+      (`spektra-core/gpu/test/run_render_test.sh`), which checks the GPU path runs
+      and produces output but holds no byte reference. The "is it correct"
+      guarantee then rests on the golden-image parity check (item 5). This is a
+      real shift from measured byte-parity to runs-plus-golden-image checks, and
+      it is the intended consequence of making the GPU path the product.
+    - **The reference tooling.** `tools/refrender` (built by
+      `spektra-core/Makefile`), `tools/parity/parity.py` and
+      `tools/edge_overshoot.py` all run on the CPU chain and go with it.
+    Lands after the Effects family (item 9) and before the final phase, so the
+    release documentation pass describes a GPU-only tree.
+
+### Complete milestones
+
+Shipped and kept here for reference; the CHANGELOG carries the record.
+
+7. **The Vulkan GPU framework (complete).** Move the plug-in onto one
+   Vulkan framework: the film simulation on GPU compute and the dialog on the
+   vendored ImGui Vulkan backend, replacing the CPU render path and the D3D11
+   dialog stack. Research and a phased plan are in `docs/VULKAN_GPU_PLAN.md`;
+   the GPU path is seeded from the OFX plug-in's own Vulkan renderer, so its
+   parity reference is the OFX project, not the darktable CPU engine. The
+   decisions (D1 to D7) at the end of that doc were settled on 2026-12-07 and
+   2026-12-08.
+   Phase 1 (framework foundation: vendored headers, dynamic loader, device
+   framework, headless smoke test) and phase 2 (simulation port: renderer,
+   parameter bridge, embedded resources) are complete and validated headlessly
+   on this machine. Phase 3 (Vulkan GUI) is complete: the host-agnostic GUI
+   framework and the ImGui Vulkan backend integration are written and present
+   frames on this machine's ICD. The Windows surface glue, the Vulkan preview
+   texture and the dialog wiring (the Vulkan GUI behind `SPEKTRAFILM_GUI_VULKAN=1`,
+   falling back to the D3D11 dialog on any failure) are written too, and the
+   in-host validation in Affinity passed on 2026-12-08: the preview pane shows
+   the image correctly and the plug-in and GUI work as normal. Phase 4 (the
+   cutover) is now done in code: GPU render and the Vulkan GUI are the default,
+   `sf_d3d11.cpp`/`sf_d3d11.h`, the `d3dcompiler` shim and the WARP logic are
+   removed, and the profile-curve tables are generated at build time from the
+   pinned OFX submodule data (decision of 2026-12-09). Both Linux gates are
+   green: the mingw build is at the 5-warning baseline and the harness stays
+   byte-identical to `refrender` on the CPU path. The phase 4 in-host
+   validation in Affinity on Windows passed on 2026-12-09: a 48 MP image
+   renders on the GPU path in 9-10 seconds at 6.9 GB of VRAM, faster than the
+   CPU path. The first run exposed a VRAM blow-up (21.8 GB, no speed-up over
+   CPU), fixed by selecting the renderer's tiled path by default (commit
+   349d53c). The milestone's technical work is complete and is the
+   prerequisite for item 9; the golden-image parity check (item 5) is the
+   remaining open validation.
+8. **0.3.0 scope: OFX parity for still images (complete).** The agreed scope
+   (confirmed 2026-12-09) is to bring the plug-in to OFX feature parity for
+   still images, excluding motion-based features. The work breaks into four
+   pieces, all now complete:
+   - **Retire the legacy grain scales** (`grain_blur`, `grain_granularity`,
+     `grain_uniformity`, `grain_sublayer_scale`, `grain_density_min`,
+     `grain_dye_cloud`, `grain_usm_sigma`, `grain_usm_amount`) in favour of the
+     OFX grain fields the GPU already uses, to bring the plug-in closer to OFX
+     behaviour. Done: the eight darktable-derived scales are removed from the
+     GUI but remain in the params block for backward compatibility.
+   - **Output colour space:** the bridge's `kColorSpacePairs` covers 26 host
+     pairs. A nine-space SDR output control was added to the dialog, then
+     removed in favour of space-preserving output: the .8bf filter works on the
+     host's pixel layer, which keeps its own colour space, so an independent
+     output selection would mislabel the returned pixels. The render now encodes
+     the output back into the same colour space the input was decoded from; the
+     `output_space` params field is kept as legacy/unused so old presets still
+     load.
+   - **Map the remaining unmapped sliders** (the bridge notes them at
+     `sf_gpu_params.cpp:347-355`). Done: the film plane enlarger
+     (`enlargerScale`, `enlargerOffsetXPercent`, `enlargerOffsetYPercent`) is
+     now exposed in the dialog and mapped in the bridge, and the Scan negative
+     checkbox is mapped to the renderer's `ProcessMode::ScanNegative`.
+   - **Move the preview onto the GPU** to reconcile the preview/final-render
+     mismatch: the preview currently runs the CPU chain and converts the
+     space-preserving result to sRGB, while the final render is display-referred
+     on the GPU. Done: the GUI now calls GPU preview paths when
+     `SPEKTRAFILM_GPU_RENDER` is defined, so the preview matches the final
+     render exactly.
+
+   The Effects family (item 9) is the largest remaining piece of the parity work.
+10. **Arctic2026 spectral upsampler (its own 0.3.0 phase, complete).** Confirmed
     2026-12-09 as its own phase for 0.3.0, alongside the Effects family.
     Arctic2026 is a reflectance-basis spectral upsampler, a "nicer natural
     colours, warmer skintones" alternative to the irradiance-based Hanatos
@@ -230,22 +224,68 @@ inside, and each is stated where it is enforced.
     The existing Hanatos upsampler stays; Arctic2026 is an added option, not
     a replacement.
 
-## Final - the release documentation pass
+## Final phase - end-of-development polish and documentation
 
+The last phase, done once the development work above lands. Mostly documentation
+and editorial work, plus the closing validation, best done at the end. The
+version bump is decided here (item 11), not before.
+
+2. **Factory preset set.** The dialog already saves, applies, exports and
+   imports named presets (`hosts/ps8bf/src/preset.c`, hand-editable JSON keyed
+   on pack stems). What it lacks is a set that ships with the plug-in: a short
+   list of named looks a photographer can start from instead of thirty controls.
+   Needs a curated list, a read-only source for it, and a few lines in the
+   Presets group. The interesting part is editorial, not technical.
+3. **In-dialog group intros (Layer 3).** The dialog's groups explain themselves
+   only by their controls. A one-or-two-line intro per group, in the same voice
+   as the tooltips, is the cheapest remaining comprehension win. The guide
+   carries these texts already, so the wording exists.
+4. **Split the advanced part of the user guide.** `docs/USER_GUIDE.md` is one
+   file for both audiences; the Grain, Scanner and Halation groups are the
+   longest and are aimed at people who want to model a specific film. Either
+   trim those three to about sixty lines or move them into a companion doc.
+   Decide which, because "long but complete" and "short" cannot both win.
+5. **OFX golden-image parity.** Compare rendered images against the OFX plug-in
+   rather than only against `tools/refrender`, which is the same engine the
+   plug-in embeds and so proves the port, not the model. Needs a Windows GPU
+   capture (`SpektraVulkanCopyHarness`, which ships in the vendored
+   `upstream/spektrafilm-ofx` submodule) and an image-diff reporter in
+   `tools/parity/`. The capture runs on the project's own Windows box, so this
+   is not blocked on hardware. Optional for release; it is the only check that
+   would catch a shared misunderstanding between the port and the engine.
+6. **Granular surface reconciliation.** The rows the parity inventory marks
+   `Partial`, plus the granular controls the `ROADMAP.md` banner of 2026-10-14
+   queued: the full halation set, grain micro-structure beyond what the CPU path
+   models, the physical lens model behind camera optical blur at scan time.
+   Each is a small piece of upstream behaviour the engine approximates. Needs a
+   pass per row to say whether the difference is in the port or in the
+   reference model itself, since only the first is something we can change.
 11. **Release documentation pass.** The last phase of the GPU milestone, done
-   once the cutover (phase 4 of `docs/VULKAN_GPU_PLAN.md`, under item 7) lands
-   and the release is cut. Two jobs. First, update every document for the
-   release - `ARCHITECTURE.md`, `BUILDING.md`, `CONVENTIONS.md`, `USER_GUIDE.md`,
-   the hub `README.md`, `CHANGELOG.md` and the version banners - so they
-   describe the shipped GPU path rather than the CPU path and the D3D11 dialog.
-   Second, move `ROADMAP.md` from the project root into `docs/`, where it
-   belongs as the historical record it now is, and fix the references to it
-   across the tree. The version number is a decision to make here, not a
-   foregone conclusion: **0.3.0** is the honest number while the GPU path is new
-   and the golden-image parity check (item 5) is still open, and **1.0.0** is
-   the right number only once the GPU path has cut over *and* that parity check
-   has passed, because 1.0.0 would assert a parity the project has deliberately
-   not measured yet. Record the choice and its trigger here when it is made.
+    once the cutover (phase 4 of `docs/VULKAN_GPU_PLAN.md`) lands and the
+    release is cut. Two jobs. First, update every document for the release -
+    `ARCHITECTURE.md`, `BUILDING.md`, `CONVENTIONS.md`, `USER_GUIDE.md`, the hub
+    `README.md`, `CHANGELOG.md` and the version banners - so they describe the
+    shipped GPU path rather than the CPU path and the D3D11 dialog. Second, move
+    `ROADMAP.md` from the project root into `docs/`, where it belongs as the
+    historical record it now is, and fix the references to it across the tree.
+    The version number is a decision to make here, not a foregone conclusion:
+    **0.3.0** is the honest number while the GPU path is new and the
+    golden-image parity check (item 5) is still open, and **1.0.0** is the right
+    number only once the GPU path has cut over *and* that parity check has
+    passed, because 1.0.0 would assert a parity the project has deliberately not
+    measured yet. Record the choice and its trigger here when it is made.
+13. **Process-negative documentation corrections.** The GPU renderer already
+    implements process negative (mode 2) as a distinct path
+    (`makeProcessNegativePaperWeights` in `SpektraVulkanRenderer.cpp`, mapped
+    straight through in `sf_gpu_params.cpp`), so the old claim that Scan negative
+    and Process negative render identically is stale. Three places carry it and
+    need a pass: `docs/USER_GUIDE.md`, `hosts/ps8bf/README.md` and the
+    `docs/PORT_PARITY_ROADMAP.md` banner. Folds into the final documentation
+    phase.
+14. **Mode-2 render validation (optional).** The GPU path's process negative is
+    implemented but not covered by an automated render test. A small case in the
+    GPU render test confirming mode 2 differs from mode 1 would make the claim
+    measured rather than assumed. Optional; lands in the final phase.
 
 ## To establish
 
