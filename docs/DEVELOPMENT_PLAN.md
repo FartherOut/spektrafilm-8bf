@@ -108,13 +108,14 @@ inside, and each is stated where it is enforced.
      OFX grain fields the GPU already uses, to bring the plug-in closer to OFX
      behaviour. Done: the eight darktable-derived scales are removed from the
      GUI but remain in the params block for backward compatibility.
-   - **Add output colour-space control** to the host: the bridge's
-     `kColorSpacePairs` covers 26 host pairs but `outputColorSpace`,
-     `outputRole` and `renderOutput` are never set, so the final render has no
-     output colour-space control. Done: the dialog now exposes the nine SDR
-     output spaces (sRGB, Display P3, ProPhoto, Adobe RGB, DCI-P3, P3 g2.2,
-     P3 g2.6, Rec709 g2.2, Rec709 g2.4), persisted in the params block and
-     mapped in the bridge.
+   - **Output colour space:** the bridge's `kColorSpacePairs` covers 26 host
+     pairs. A nine-space SDR output control was added to the dialog, then
+     removed in favour of space-preserving output: the .8bf filter works on the
+     host's pixel layer, which keeps its own colour space, so an independent
+     output selection would mislabel the returned pixels. The render now encodes
+     the output back into the same colour space the input was decoded from; the
+     `output_space` params field is kept as legacy/unused so old presets still
+     load.
    - **Map the remaining unmapped sliders** (the bridge notes them at
      `sf_gpu_params.cpp:347-355`). Done: the film plane enlarger
      (`enlargerScale`, `enlargerOffsetXPercent`, `enlargerOffsetYPercent`) is
