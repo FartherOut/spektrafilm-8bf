@@ -11,6 +11,30 @@ blocks, notices and full texts that must travel with the plug-in — is collecte
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). This file is about where things
 come from; that one is about what we owe for them.
 
+## Provenance discipline
+
+Every external source this project vendors, derives from, or consults is
+recorded here, and every licence obligation it carries is recorded in
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). Sources fall into three
+categories:
+
+- **Vendored or derived**: code or data copied into the tree (pinned submodules,
+  vendored-by-file, derived data packs). These ship in the binary, so their
+  notices travel with it.
+- **Reference-only**: trees consulted when porting or reimplementing, never
+  compiled or shipped. Some are fetched by `tools/fetch-sources.sh` (pinned);
+  the Effects-family references below are consulted on demand and not vendored.
+  Their redistribution conditions are not triggered, but the model or formula is
+  acknowledged.
+- **Published science**: standard optics or mathematics with no single
+  authoritative codebase, such as Seidel and Zernike aberration theory.
+  Reimplemented from first principles; the science is public domain.
+
+Detailed research for a phase lives in its `docs/` document (for the Effects
+family, `docs/EFFECTS_FAMILY_REFERENCES.md`); this file indexes the sources and
+links in. When a phase that uses external sources is complete, its ledger
+entries are updated in the same commit, before the next phase starts.
+
 ## Submodules (build inputs, pinned)
 
 | Path | Upstream | Pinned at | Used for |
@@ -77,6 +101,35 @@ so they are not pinned in git.
 | `upstream/spektrafilm` | <https://github.com/andreavolpato/spektrafilm> | The original Python reference implementation (v0.3.4): `runtime/stages/*`, `model/*`, LUT creator. See `docs/EFFECTS_FAMILY_FINDINGS.md`. |
 | `upstream/spektrafilm-rs` | <https://github.com/turbasvin/spektrafilm-rs> | A Rust port. `crates/spektrafilm-core/src/mallett.rs` is the source of truth for `tools/gen_mallett_basis.py`, which bakes the Mallett 2019 RGB→raw basis table into the engine as `spektra-core/third_party/darktable/spektra_mallett_basis.h`. The script is a maintenance-time generator, not a build step, so this tree does not need to be a submodule; `fetch-sources.sh` pins it to `v0.1.2` — the tag the committed header came from — so `gen_mallett_basis.py --check` keeps reporting something meaningful. |
 | `upstream/vkdt` | <https://github.com/hanatos/vkdt> | Origin of the Hanatos sensitivity model (`src/pipe/modules/filmsim/`). |
+
+## Effects-family references (consulted, not vendored)
+
+The Effects family (`docs/DEVELOPMENT_PLAN.md` item 9) reimplements lens and
+film effects from published optics and open-source references. None of these
+sources is vendored, compiled or shipped; each is a reference we study and
+reimplement against, so no redistribution condition is triggered. The full
+mapping, licence gate and per-formula provenance are in
+[`docs/EFFECTS_FAMILY_REFERENCES.md`](docs/EFFECTS_FAMILY_REFERENCES.md); this
+section indexes the sources and the phase that uses each.
+
+| Source | Licence | Used for |
+|---|---|---|
+| openfx-misc (`Distortion/`, `DiscBlades/`, `ConvolveCImg`, `ZDefocusCImg`), NatronGitHub | GPL-2.0-or-later | E2 distortion models (Nuke radial, 3DE fisheye/decentering, anamorphic); E3 aperture blades, FFT convolution, depth defocus. |
+| lensfun (`lfDistortionModel`, `lfTCAModel`, `ApplyColorModification`) | LGPL-2.1 | E2 projection formulae (equisolid, equidistant, stereographic, orthographic, rectilinear); E1 physical vignetting (cos^4 natural falloff); E4 lateral CA. |
+| darktable (`src/iop/vignette.c`, `cacorrect.c`, `cacorrectrgb.c`, `borders.c`, `crop.c`) | GPL-3.0 | E1 vignette superellipse falloff and gate mask maths; E4 CA shift model. |
+| purzos-ofx (fisheye, CA plugin) | MIT | E2 barrel/pincushion remap sanity check; E4 radial RGB fringing. |
+| opendefocus (`bokeh-creator`, `circle-of-confusion`) | EUPL-1.2 | E3 lens-accurate GPU defocus and circle-of-confusion. |
+| LensStyle (arXiv 2609.04939, ECCV 2026) | CC BY 4.0 | E1/E3/E6 cat-eye aperture clip; E3 aperture forward model and defocus/diffraction PSFs. |
+| Photivra/engine (`pupil-vignetting.ts`) | Apache-2.0 | E1/E3 cat's-eye and pupil-vignetting concept reference only. |
+| stosifian/Aberrations | none (approach only) | E5 Zernike-expansion approach to first-order aberrations. |
+| Published Seidel/Zernike/Petzval optics | public-domain science | E5 coma, astigmatism, spherical aberration; E6 Petzval sum and field curvature. |
+
+The darktable rows refer to the upstream darktable tree
+(<https://github.com/darktable-org/darktable>) read at research time; this is
+distinct from the vendored darktable **spektra stage** at
+`spektra-core/third_party/darktable/` described below. Mitsuba 3 and hyperframes
+were evaluated and skipped or dropped; see the licence gate in
+`docs/EFFECTS_FAMILY_REFERENCES.md`.
 
 ## Vendored by file (not a submodule)
 

@@ -39,6 +39,8 @@ Not in the binary, but in the repository: the pinned submodule
 (GPL-3.0), read at pack-derivation time for its archived bandpass [§4](#4-spektrafilm-ofx--gpl-30),
 and the git-ignored reference clones fetched by `tools/fetch-sources.sh` [§3](#3-spektrafilm-andrea-volpato--gpl-30),
 [§5](#5-spektrafilm-rs--gpl-30-reference-only), [§8](#8-vkdt--johannes-hanika--bsd-2-clause-reference-only).
+The Effects-family references [§11](#11-effects-family-references-consulted-not-shipped)
+are consulted at research time and are in neither the repository nor the binary.
 
 ## 1. darktable: the `spektra` stage — GPL-3.0-or-later
 
@@ -335,9 +337,32 @@ Stated because they are easy to assume from the surrounding ecosystem:
   Direct3D 11 is used only to draw the dialog, and it is loaded at runtime rather
   than linked.
 
+## 11. Effects-family references (consulted, not shipped)
+
+The Effects family (`docs/DEVELOPMENT_PLAN.md` item 9) reimplements lens and
+film effects from published optics and open-source references. These sources are
+consulted at research time and are not vendored, compiled or shipped, so their
+redistribution conditions are not triggered. They are indexed in
+[`SOURCES.md`](SOURCES.md) and mapped, with the licence gate and per-formula
+provenance, in [`docs/EFFECTS_FAMILY_REFERENCES.md`](docs/EFFECTS_FAMILY_REFERENCES.md).
+
+All are GPL-3.0-or-later compatible: darktable (GPL-3.0), openfx-misc
+(GPL-2.0-or-later), lensfun (LGPL-2.1; we reimplement the algorithms, we do not
+link), purzos-ofx (MIT), opendefocus (EUPL-1.2, one-way compatible), LensStyle
+(CC BY 4.0) and Photivra/engine (Apache-2.0, concept reference only).
+stosifian/Aberrations carries no licence, so no code is copied from it; the
+Zernike and Seidel optics it illustrates is published science. The published
+optics itself (Seidel, Zernike, Petzval) is public domain and is reimplemented
+from first principles. Mitsuba 3 (BSD-3-Clause) and hyperframes (Apache-2.0)
+were evaluated and skipped or dropped; see the licence gate in the references
+document.
+
 ## Keeping this file honest
 
 When a dependency is added, vendored, updated or dropped, change this file in the
 same commit, and re-check the two About surfaces in
 `hosts/ps8bf/src/sf_gui_imgui.cpp` and `hosts/ps8bf/src/plugin_main.c`: the pack
-attribution in particular is a licence condition, not a courtesy.
+attribution in particular is a licence condition, not a courtesy. The same
+applies to the provenance ledger in [`SOURCES.md`](SOURCES.md): when a phase
+that uses external sources is complete, its entries in both files are updated in
+the same commit, before the next phase starts.
