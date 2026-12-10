@@ -151,6 +151,48 @@ inside, and each is stated where it is enforced.
    there for the UI wiring. The Vulkan framework (item 7) is complete and is the
    prerequisite; the Effects shaders need to be written from scratch.
 
+   The open-source reference research is recorded in
+   `docs/EFFECTS_FAMILY_REFERENCES.md` (2026-12-10): the mapping of each OFX
+   Effects group to GPL-compatible references (openfx-misc, lensfun, darktable,
+   opendefocus, purzos-ofx, the LensStyle forward model), the licence gate, and
+   the Petzval swirl research. Decisions taken 2026-12-10: Mitsuba 3 is skipped
+   (architectural mismatch, it ray-traces 3D scenes, not flat 2D images);
+   Photivra/engine is a concept reference only (Apache-2.0, TypeScript,
+   unproven); hyperframes is dropped (an AI video editor, not an optics library).
+   The work is phased E1 to E6, each independently shippable and testable against
+   the render harness, all landing in `spektra-core/gpu/`:
+
+   - **E1 Foundations, Film Gate and Vignette.** How effects attach to the
+     renderer (pass ordering after the film simulation, parameter-block plumbing,
+     preset support, the Quick Access mirror toggles). Film Gate (13 params,
+     rounded-rectangle mask, black outside, ratio, rounded corners, softness,
+     padding, and the affect-Distortion/Vignette/Bokeh/Coma clipping). Vignette
+     (~30 params, darktable superellipse + lensfun focal-length natural falloff +
+     mechanical cat's-eye).
+   - **E2 Lens Distortion.** Radial barrel/pincushion/moustache, anamorphic twist
+     and scale (including mumps), decentering, and the five fisheye projections
+     (equisolid, equidistant, stereographic, orthographic, circular), from the
+     openfx-misc DistortionModel and the lensfun projection formulae. Establishes
+     the coordinate-remap machinery Chromatic Aberration reuses.
+   - **E3 Bokeh.** Centre/edge defocus (opendefocus circle-of-confusion plus
+     convolution), aperture blades (openfx-misc DiscBlades: count, curvature,
+     rotation), cat's-eye, rim bias, highlight response, and the LensStyle
+     aperture forward model (circular/polygonal/donut/cat-eye, defocus and
+     diffraction PSFs). The largest phase; establishes the defocus machinery that
+     axial CA and Petzval reuse.
+   - **E4 Chromatic Aberration.** Lateral CA (lensfun TCA model plus darktable
+     shift maths, radial and tangential R/B shifts) and axial CA (per-channel
+     defocus, colour blur, purple fringe) reusing the E3 defocus machinery.
+   - **E5 Coma and the Seidel/Zernike engine.** A Zernike/Seidel aberration
+     framework built in our own engine, driving the OFX coma group (edge coma,
+     field onset/falloff, orientation, tangential spread, RGB scale, shared
+     pupil); the same framework gives astigmatism, spherical aberration and field
+     curvature nearly for free. The hardest, first-principles phase.
+   - **E6 (stretch) Petzval swirl.** Field curvature plus annular/cat's-eye
+     aperture plus rotational swirl (θ = k·r²), mapped to the OFX bokeh swirl and
+     Petzval controls. Builds on E3; the research and the real-lens defaults are
+     in `docs/EFFECTS_FAMILY_REFERENCES.md`.
+
 10. **Arctic2026 spectral upsampler (its own 0.3.0 phase).** Confirmed
     2026-12-09 as its own phase for 0.3.0, alongside the Effects family.
     Arctic2026 is a reflectance-basis spectral upsampler, a "nicer natural

@@ -1,0 +1,278 @@
+# Effects family — open-source references and optical research
+
+Status: **research complete, 2026-12-10**. This doc records the open-source
+references we will reimplement against, the licence gate, the decisions taken,
+and the Petzval swirl research. It is the evidence base for the Effects family
+phase plan in `docs/DEVELOPMENT_PLAN.md` (item 9). The mirror target, the OFX
+0.3.12 parameter schema, is in `docs/EFFECTS_FAMILY_FINDINGS.md`; this doc does
+not repeat it.
+
+The Effects family source is not available anywhere public (see
+`docs/EFFECTS_FAMILY_FINDINGS.md`). Everything below is an independent
+reimplementation guide: we study the algorithms and the published optics, then
+write our own GPU compute in `spektra-core/gpu/`. We do not link or vendor any
+of the code below except where a licence explicitly allows it and a re-verification
+has been done first.
+
+## Reference mapping
+
+The still-image subset of the OFX Effects family, mapped to the best
+GPL-compatible open-source reference for each group.
+
+### Lens Distortion (~30 params)
+
+| Reference | Licence | What it gives |
+|---|---|---|
+| openfx-misc `Distortion/` (`DistortionModel.cpp/.h`, `Distortion.cpp`) | GPL-2.0-or-later | A model library: Nuke radial + anamorphic, Pixel Farm barrel, and 3DEqualizer models including equisolid-angle fisheye, decentering, anamorphic twist/scale. Maps almost one-to-one onto the OFX presets. |
+| lensfun (`lfDistortionModel` + manual) | LGPL-2.1 | The canonical projection formulae: equisolid `r = 2f·sin(θ/2)`, equidistant `r = fθ`, stereographic `r = 2f·tan(θ/2)`, orthographic `r = f·sin(θ)`, rectilinear `r = f·tan(θ)`. The five fisheye presets are exactly these. lensfun simulates distortions as well as correcting them. |
+| purzos-ofx `fisheye/fisheye.cpp` | MIT | A minimal barrel/pincushion coordinate remap (sample coordinate pushed by a factor growing with the square of normalised radius, bilinear sample). A sanity-check reference for the simplest case. |
+
+Mapping notes: "Vintage Moustache" is a higher-order radial model (barrel and
+pincushion combined, covered by the openfx-misc/Nuke radial model). "Decentered
+Vintage" maps to the 3DEqualizer decentering model. "Anamorphic Mumps" is the
+anamorphic twist/scale model.
+
+### Vignette (~30 params)
+
+| Reference | Licence | What it gives |
+|---|---|---|
+| darktable `src/iop/vignette.c` | GPL-3.0 | The full model, fetched and read. Superellipse distance `cplen = (|x|^exp1 + |y|^exp1)^exp2` with `exp1 = 2/shape`, `exp2 = shape/2` (shape 0 = rectangle, 1 = circle, 2 = diamond); cosine falloff `0.5 - cos(π·w)/2`; brightness and saturation coupling; optional dithering. Covers shape roundness, edge darkening and colour shading directly. |
+| lensfun physical vignetting (`ApplyColorModification`) | LGPL-2.1 | The "natural falloff" model driven by focal length (the cos^4 law). This is what the OFX tooltip "Lens focal length used by the physical natural-falloff model" points at. |
+| LensStyle cat-eye aperture (see below) | CC BY 4.0 | The elliptical clip formula for mechanical (pupil) vignetting, shared with the bokeh cat's-eye control. |
+| Photivra/engine `pupil-vignetting.ts` | Apache-2.0 (concept only) | Cat's-eye bokeh from mechanical vignetting. Concept reference, not a dependency (see Decisions). |
+
+### Bokeh (~45 params)
+
+| Reference | Licence | What it gives |
+|---|---|---|
+| opendefocus (`bokeh-creator`, `circle-of-confusion`, core) | EUPL-1.2 | "Lens-accurate defocus for images and VFX, rendered on the GPU." Rust + WGSL, FFT convolution, a circle-of-confusion crate for depth-driven blur, and an OFX plugin. The most advanced open bokeh system, and GPU-native like our renderer. Algorithm reference; re-verify before vendoring any code. |
+| openfx-misc `DiscBlades/DiscBlades.cpp` | GPL-2.0-or-later | Generates the aperture shape: disc or polygon with curved blades, with blade count, curvature and rotation. Maps to blades / curvature / rotation. |
+| openfx-misc `ConvolveCImg` / `ZDefocusCImg` | GPL-2.0-or-later | FFT convolution with an aperture kernel "for bokeh effects", and depth-dependent defocus with a custom bokeh kernel. |
+| LensStyle unified optical forward model (see below) | CC BY 4.0 | Analytical aperture functions (circular, polygonal, donut, cat-eye), the defocus PSF, the diffraction PSF (starburst), and the spatially-varying defocus render. A clean, citable reference for the bokeh kernel machinery. |
+| Photivra/engine, hyperframes | Apache-2.0 (concept only / dropped) | Cat's-eye clipping. Concept references only (see Decisions). |
+
+Rim bias and highlight response are radial intensity weighting on the bokeh
+kernel; the DiscBlades and opendefocus kernel generators are the place to add
+that. The LensStyle diffraction PSF gives the starburst effect, which pairs with
+the OFX highlight-response control.
+
+### Coma (~35 params)
+
+| Reference | Licence | What it gives |
+|---|---|---|
+| stosifian/Aberrations | none (approach only) | An interactive GUI visualising first-order aberrations via a Zernike expansion (defocus, astigmatism, coma, spherical). The coma terms (Z2^-2, Z2^2) are exactly the "transverse coma" the OFX tooltip describes. MATLAB, last touched 2020. No licence, so no code copying; the approach is the value. |
+| Published Seidel/Zernike optics | public-domain science | Transverse coma is a third-order Seidel aberration; the comet-shaped PSF and its inverse-square scaling are standard. |
+
+This is the weakest area for direct code. The Zernike/Seidel optics is published
+science, so reimplementing the approach is clean, but there is no drop-in
+open-source coma shader. Expect a first-principles build here.
+
+### Chromatic Aberration (~40 params)
+
+| Reference | Licence | What it gives |
+|---|---|---|
+| lensfun `lfTCAModel` | LGPL-2.1 | The canonical lateral (transverse) CA model with radial and tangential components. Maps to "lateral radial/tangential R/B shifts". |
+| darktable `src/iop/cacorrect.c` + `cacorrectrgb.c` | GPL-3.0 | The CA shift model (per-channel radial shift, the `CAshift[dir][c]` machinery). Same math as the OFX lateral shift, sign-flipped (they correct, we simulate). `cacorrectrgb` is the display-referred RGB CA correction. |
+| purzos-ofx CA plugin | MIT | Radial RGB fringing as a self-contained coordinate remap. A reference for the fringing look. |
+
+Axial (longitudinal) CA, i.e. "axial colour blur" and "RGB defocus", is different
+focal planes per channel. No direct reference; it is the lateral shift combined
+with the per-channel defocus machinery from the bokeh section.
+
+### Film Gate (13 params)
+
+This is a rounded-rectangle mask, not optics. No external reference needed;
+darktable `borders.c` / `crop.c` are adequate references for the mask and
+soft-edge maths. "Affect Distortion/Vignette/Bokeh/Coma" simply means the gate
+clips those effects to the gate region.
+
+## Licence gate
+
+| Reference | Licence | GPL-3.0 compatible? |
+|---|---|---|
+| darktable | GPL-3.0 | Yes |
+| openfx-misc | GPL-2.0-or-later | Yes |
+| lensfun | LGPL-2.1 | Yes (we reimplement algorithms, not link) |
+| purzos-ofx | MIT | Yes |
+| opendefocus | EUPL-1.2 | Yes, one-way (the EUPL appendix lists GPL-3.0 as compatible). Fine as an algorithm reference; re-verify before vendoring any code. |
+| LensStyle paper (arXiv 2609.04939) | CC BY 4.0 | Yes. The forward model is standard optics; the neural network is not of interest. |
+| Photivra/engine | Apache-2.0 | Yes, but concept reference only (see Decisions). |
+| stosifian/Aberrations | none | No code copying. The Zernike/Seidel optics is published science, so reimplementing the approach is clean. |
+| Mitsuba 3 | BSD-3-Clause | Compatible, but skipped (see Decisions). |
+| hyperframes | Apache-2.0 | Compatible, but dropped (see Decisions). |
+
+## Decisions (2026-12-10)
+
+- **Mitsuba 3: skip.** BSD-3-Clause, so the licence is fine, but the mismatch is
+  architectural. Mitsuba is a 3D research renderer (path tracing plus inverse
+  rendering); its camera and lens models exist to ray-trace 3D scenes. Our plug-in
+  processes existing flat 2D images. Its aperture and DOF machinery is not
+  extractable for 2D post-processing, and opendefocus already covers the
+  "lens-accurate 2D defocus" niche far better while being GPU-native like our
+  renderer.
+- **Photivra/engine: concept reference only.** Apache-2.0, compatible. A
+  TypeScript engine for "camera optics, exposure, focus, motion, sensor sampling,
+  diffraction, and digital imaging science." Very new (September 2026) and
+  unproven, and TypeScript does not fit our C++/Vulkan renderer. Useful for the
+  cat's-eye / pupil-vignetting maths in the vignette and bokeh phases, never a
+  dependency.
+- **hyperframes: dropped.** Apache-2.0, compatible, but it is an AI video editor
+  (HTML to MP4), not an optics library. The rack-focus bokeh found in it is a
+  motion-graphics effect embedded inside the editor, and it is video/motion
+  oriented, which is out of our still-image scope.
+- **Petzval: researched, kept as a stretch phase.** See the Petzval section
+  below. It maps onto the OFX bokeh group's swirl and Petzval controls and is
+  implementable on top of the bokeh machinery.
+
+## Petzval swirl research
+
+The Petzval swirl is the signature of the vintage Petzval portrait lens (Joseph
+Petzval, 1840), now sold as modern replicas by Lomography. It is not a defect to
+be corrected but a deliberate aesthetic: a sharp centre with out-of-focus points
+turning into rotated cat's-eye / comma shapes that swirl around the frame. It
+maps onto the OFX bokeh group's "swirl" and "Petzval controls".
+
+### The optics
+
+Field curvature is the one aberration nothing removes. For a stack of thin lenses
+in air, the curvature of the image surface is minus the **Petzval sum**:
+
+```
+1/R_P = -Σ_j 1/(n_j · f_j)
+```
+
+where `R_P` is the Petzval radius of curvature, `n_j` the refractive index and
+`f_j` the focal length of each element. For a single thin lens this reduces to
+`P = φ/n` (power divided by refractive index). The sum depends only on the element
+powers and the glasses: not on the surface shapes, not on the separations, not on
+where the stop sits, and not on the f-number. That independence is why a designer
+cannot trade it against anything but itself.
+
+The cost on the picture. A defocus of `Δ` spreads a point into a disc of diameter
+`Δ/N`, where `N` is the f-number. The field-curvature sag grows as the square of
+the distance from the centre:
+
+```
+Δ = h² / (2 · R_P)
+```
+
+where `h` is the field height. Worked example for a 50 mm lens (`R_P = 76 mm`):
+the corner of a 35 mm frame (`h = 21.6 mm`) sits 3.13 mm in front of the plane the
+centre is focused on, and the corner blur is 1119 µm at f/2.8, 392 µm at f/8,
+196 µm at f/16. Stopping down helps only in proportion to the f-number, because
+the sag does not move, only the cone angle does.
+
+Off axis there are three image surfaces, not one: the Petzval surface, the
+sagittal surface and the tangential surface. The tangential surface departs three
+times as far as the sagittal one. Astigmatism trades between them, so a lens can
+be made to look sharp at the corners for detail running one way (radial or
+circumferential) and not the other. For thick elements the sum runs over surfaces
+rather than lenses, `Σ (n' - n)/(n · n' · R)`, but nothing structural changes.
+
+The original Petzval portrait lens (1840) was a four-element design working at
+f/3.6, with a cemented front pair and a separated rear pair carrying a strong
+negative flint. It traded the curved field against the other aberrations rather
+than zeroing it, so the corners of a portrait "fall away sharply into a
+characteristic swirl." That was accepted, and eventually valued: a portrait lens
+whose corners dissolve draws the eye to the face. The aberration became a style
+once it stopped being a limitation.
+
+### The swirl mechanism
+
+The swirl is three ingredients layered on the bokeh machinery, not a separate
+effect:
+
+1. **Field curvature.** Defocus grows as `r²` (the Petzval sag), so out-of-focus
+   points at radius `r` are blurred by an amount proportional to `r²`. This is the
+   "sharp centre, dissolving corners" look.
+2. **Cat's-eye clipping.** Mechanical (pupil) vignetting clips each off-axis blur
+   circle into an ellipse offset radially. LensStyle models this as an elliptically
+   clipped aperture (equation 9 below), with `δ_x` the off-axis shift and `b/a < 1`
+   the lateral compression.
+3. **Rotational swirl.** The bokeh ellipse orientation rotates with field position,
+   so the out-of-focus highlights appear to swirl around the centre. Empirically
+   the Lomography Petzval rotates bokeh shapes by about 3.2° per millimetre of
+   lateral displacement at the field edge. A quadratic-in-`r` model,
+   `θ(r) = k·r²`, is the physically-grounded default, since the underlying defocus
+   sag is quadratic in `r`. The exact profile is lens-specific; `k` and a strength
+   control cover the range.
+
+### The LensStyle forward model
+
+LensStyle (arXiv 2609.04939, ECCV 2026, CC BY 4.0) is a flow-based generative
+framework for controllable lens-effect rendering. The neural network is not of
+interest to us (we want analytical GPU compute, not a learned model), but its
+**unified optical forward model** (section 3.3) is a clean, citable reference for
+the bokeh phase. The aperture transmission is `A(x,y) ∈ {0,1}`:
+
+- **Defocus PSF:** `B(x,y) = A(x,y) / Σ A(x',y')`, the normalised projected
+  aperture (energy-conserving).
+- **Diffraction PSF (starburst):** `D(u,v) = |F{A(x,y)}|²`, Fraunhofer diffraction;
+  the spike count and orientation are set by the blade number `N_b` and rotation
+  `θ_0`.
+- **Circular aperture:** `A_circ = 1` when `x² + y² ≤ r_0²`.
+- **Polygonal aperture:** `A_poly = 1` when for all `k`,
+  `x·cos θ_k + y·sin θ_k ≤ r_0·cos(π/N_b)`, where `θ_k = 2πk/N_b + θ_0`.
+- **Donut aperture:** `A_donut = 1` when `r_1² ≤ x² + y² ≤ r_2²`, with
+  `r_1 = μ·r_2`, `μ ∈ [0,1)` (mirror-lens or strong spherical-aberration cases).
+- **Cat-eye aperture:** `A_cat = 1` when `(x - δ_x)²/a² + y²/b² ≤ 1`, with `δ_x`
+  the off-axis shift and `b/a < 1` the lateral compression.
+- **Spatially varying defocus:** `K(p) = α·|Z(p) - Z_f|`, where `Z_f` is the focal
+  depth and `α` the blur strength.
+- **Render:** `I_L(p) = Σ_q I_A(q)·B_{K(p)}(p-q) + λ_d·H(I_A)(p)·D(p)`, a
+  spatially-varying convolution plus diffraction triggered on highlights `H(I_A)`.
+
+This gives us the aperture/bokeh kernel machinery, the cat's-eye clip (shared with
+the vignette mechanical-vignetting control), and the starburst effect (a bonus,
+since the OFX bokeh group has a highlight-response control).
+
+### Real-lens specs (Lomography Petzval 55 mm f/1.7 MKII)
+
+Useful as sensible defaults for the controls:
+
+- Focal length 55 mm, maximum aperture f/1.7.
+- Dual aperture system: an eight-blade diaphragm (f/1.7 to f/22, closing to
+  circular when stopped down) or a Waterhouse plate aperture (shaped holes for
+  sun, snowflake and similar bokeh).
+- Focus-coupled Bokeh Control, seven levels (BC1 least swirl to BC7 most swirl).
+- Intentional strong field curvature: the rear group adds about +0.85 dioptre of
+  field curvature (measured via Shack-Hartmann); the MKII measures about -142 µm
+  of field curvature at f/1.7, with 0.32° RMS wavefront error at f/1.7 falling to
+  0.18° at f/2.8.
+- The eight blades and the strong curved field are the two knobs that produce the
+  swirl; our blades control and field-curvature/swirl controls map onto them. The
+  Waterhouse plate is a shaped-aperture variant; the donut and polygonal aperture
+  functions cover that family.
+
+### Implementation notes
+
+- The swirl belongs in the Bokeh phase (E3) as a set of controls, with the deeper
+  Petzval characterisation as a stretch (E6). It is field curvature + cat's-eye +
+  rotation layered on the bokeh machinery, not a new pipeline.
+- The field-curvature defocus (`r²`) reuses the circle-of-confusion / defocus
+  machinery from opendefocus and the LensStyle forward model.
+- The cat's-eye clip is the LensStyle elliptical aperture, shared with the vignette
+  mechanical-vignetting control.
+- The rotational swirl is a per-pixel rotation of the bokeh kernel orientation as a
+  function of radius; the quadratic-in-`r` model is the default, with a strength
+  control.
+- The Waterhouse plate (shaped bokeh) is a shaped-aperture variant; the donut and
+  polygonal aperture functions cover the family.
+
+## Recommended implementation order
+
+Easiest and most self-contained first, hardest last. This is the E1 to E6 phase
+plan recorded in `docs/DEVELOPMENT_PLAN.md` (item 9).
+
+1. **Film Gate** (mask, no optics).
+2. **Vignette** (darktable superellipse + lensfun natural falloff + cat's-eye).
+3. **Lens Distortion** (lensfun projections + openfx-misc radial/anamorphic/decentering models).
+4. **Chromatic Aberration** (lensfun lateral TCA + per-channel defocus for axial).
+5. **Bokeh** (DiscBlades aperture + convolution defocus + cat's-eye + LensStyle forward model; Petzval swirl as controls).
+6. **Coma** (Zernike/Seidel, first principles, the hardest).
+
+Stretch: **Petzval swirl** deep-dive (E6), building on E3.
+
+All of this is GPU compute work and belongs in `spektra-core/gpu/`, matching the
+OFX shader structure (`SpektraLens*`, `SpektraBokeh*`, `SpektraComaField*`,
+`SpektraDistortionPyramid`).
