@@ -15,6 +15,14 @@ lives. When an item ships, delete it here and let `CHANGELOG.md` carry it. When
 an item is refused, move it to *Out* with the reason, so the answer is on the
 record the next time someone asks.
 
+**Positioning (decision of 2026-12-10).** This is a stand-alone project, not an
+OFX-parity port. Its core framework comes from the spektrafilm project and its
+darktable implementation; the other projects it draws on (the OFX plug-in,
+darktable, lensfun, vkdt and the rest) are codebases, references and inspiration
+for building and improving our own. Matching the OFX plug-in is no longer the
+goal or the measure of correctness. Where we compare against it, as in the
+optional golden-image reference check (item 5), it is a reference, not a target.
+
 ## Standing constraints
 
 These are not up for revision inside a task; they are the frame the work moves
@@ -114,9 +122,11 @@ inside, and each is stated where it is enforced.
       comparison disappears; the automated validation becomes the GPU render test
       (`spektra-core/gpu/test/run_render_test.sh`), which checks the GPU path runs
       and produces output but holds no byte reference. The "is it correct"
-      guarantee then rests on the golden-image parity check (item 5). This is a
-      real shift from measured byte-parity to runs-plus-golden-image checks, and
-      it is the intended consequence of making the GPU path the product.
+      guarantee then rests on the GPU render test and our own golden-image
+      review; the optional OFX reference check (item 5) is an extra sanity
+      check, not a gate. This is a real shift from measured byte-parity to
+      runs-plus-golden-image checks, and it is the intended consequence of
+      making the GPU path the product.
     - **The reference tooling.** `tools/refrender` (built by
       `spektra-core/Makefile`), `tools/parity/parity.py` and
       `tools/edge_overshoot.py` all run on the CPU chain and go with it.
@@ -156,8 +166,8 @@ Shipped and kept here for reference; the CHANGELOG carries the record.
    CPU path. The first run exposed a VRAM blow-up (21.8 GB, no speed-up over
    CPU), fixed by selecting the renderer's tiled path by default (commit
    349d53c). The milestone's technical work is complete and is the
-   prerequisite for item 9; the golden-image parity check (item 5) is the
-   remaining open validation.
+   prerequisite for item 9; the remaining validation is our own GPU render
+   test and golden-image review.
 8. **0.3.0 scope: OFX parity for still images (complete).** The agreed scope
    (confirmed 2026-12-09) is to bring the plug-in to OFX feature parity for
    still images, excluding motion-based features. The work breaks into four
@@ -245,14 +255,15 @@ version bump is decided here (item 11), not before.
    longest and are aimed at people who want to model a specific film. Either
    trim those three to about sixty lines or move them into a companion doc.
    Decide which, because "long but complete" and "short" cannot both win.
-5. **OFX golden-image parity.** Compare rendered images against the OFX plug-in
-   rather than only against `tools/refrender`, which is the same engine the
-   plug-in embeds and so proves the port, not the model. Needs a Windows GPU
-   capture (`SpektraVulkanCopyHarness`, which ships in the vendored
-   `upstream/spektrafilm-ofx` submodule) and an image-diff reporter in
-   `tools/parity/`. The capture runs on the project's own Windows box, so this
-   is not blocked on hardware. Optional for release; it is the only check that
-   would catch a shared misunderstanding between the port and the engine.
+5. **OFX golden-image reference check (optional).** An optional comparison of
+   our renders against captures from the OFX plug-in. This is a reference check,
+   not a parity gate: matching the OFX plug-in is no longer the goal (see the
+   positioning note above). It is most useful for the Effects family (item 9),
+   as a way to sanity-check our lens effects against the real thing they are
+   inspired by. Needs a Windows GPU capture (`SpektraVulkanCopyHarness`, which
+   ships in the vendored `upstream/spektrafilm-ofx` submodule) and an image-diff
+   reporter in `tools/parity/`. The capture runs on the project's own Windows
+   box, so this is not blocked on hardware.
 6. **Granular surface reconciliation.** The rows the parity inventory marks
    `Partial`, plus the granular controls the `ROADMAP.md` banner of 2026-10-14
    queued: the full halation set, grain micro-structure beyond what the CPU path
@@ -269,11 +280,9 @@ version bump is decided here (item 11), not before.
     `ROADMAP.md` from the project root into `docs/`, where it belongs as the
     historical record it now is, and fix the references to it across the tree.
     The version number is a decision to make here, not a foregone conclusion:
-    **0.3.0** is the honest number while the GPU path is new and the
-    golden-image parity check (item 5) is still open, and **1.0.0** is the right
-    number only once the GPU path has cut over *and* that parity check has
-    passed, because 1.0.0 would assert a parity the project has deliberately not
-    measured yet. Record the choice and its trigger here when it is made.
+    **0.3.0** is the honest number while the GPU path is new, and **1.0.0** is
+    the right number only once the GPU path has proven itself in real use.
+    Record the choice and its trigger here when it is made.
 13. **Process-negative documentation corrections.** The GPU renderer already
     implements process negative (mode 2) as a distinct path
     (`makeProcessNegativePaperWeights` in `SpektraVulkanRenderer.cpp`, mapped
@@ -286,6 +295,12 @@ version bump is decided here (item 11), not before.
     implemented but not covered by an automated render test. A small case in the
     GPU render test confirming mode 2 differs from mode 1 would make the claim
     measured rather than assumed. Optional; lands in the final phase.
+15. **Update the hub README for the project's identity.** The root `README.md`
+    is the public face of the repo and will need a pass once the development
+    plan lands. Update it to reflect what the project is now (a stand-alone
+    project, see the positioning note above, not an OFX-parity port) and where
+    it draws inspiration and sources from, so the intro and the "Original
+    projects used and referenced" section match the project's current state.
 
 ## To establish
 
@@ -298,8 +313,8 @@ Gaps in what we know, phrased as the work that closes them.
   picture. The measurement is done and reproducible
   (`docs/DIR_COUPLER_EDGE_FINDINGS.md`); what is missing is a comparison
   against something other than our own engine, since `tools/refrender` embeds
-  the same code and cannot judge it. Item 5 closes this as a side effect, which
-  is the main reason to do it.
+  the same code and cannot judge it. The optional OFX reference check (item 5)
+  would provide such a comparison as a side effect.
 
 ## Out
 
