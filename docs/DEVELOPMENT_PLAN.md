@@ -74,7 +74,11 @@ inside, and each is stated where it is enforced.
      renderer (pass ordering after the film simulation, parameter-block plumbing,
      preset support, the Quick Access mirror toggles). Film Gate (13 params,
      rounded-rectangle mask, black outside, ratio, rounded corners, softness,
-     padding, and the affect-Distortion/Vignette/Bokeh/Coma clipping). Vignette
+     padding, and the affect-Distortion/Vignette/Bokeh/Coma clipping). The ratio
+     list is the ten-entry de-duplicated set decided 2026-12-10 (Original, 135,
+     126, 4x5, Academy, 1.85:1, 2.39:1, 2.20:1, IMAX, Cinerama) plus a
+     landscape/portrait orientation toggle, recorded in
+     `docs/EFFECTS_FAMILY_REFERENCES.md`. Vignette
      (~30 params, darktable superellipse + lensfun focal-length natural falloff +
      mechanical cat's-eye).
    - **E2 Lens Distortion.** Radial barrel/pincushion/moustache, anamorphic twist

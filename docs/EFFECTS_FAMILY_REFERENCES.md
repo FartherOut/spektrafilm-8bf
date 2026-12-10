@@ -86,6 +86,39 @@ darktable `borders.c` / `crop.c` are adequate references for the mask and
 soft-edge maths. "Affect Distortion/Vignette/Bokeh/Coma" simply means the gate
 clips those effects to the gate region.
 
+#### Aspect-ratio set (decided 2026-12-10)
+
+The OFX plug-in's own ratio options were never published and the compiled
+bundles are gone, so this set is ours to design. It covers the common stills
+formats, the common cinema formats and the Cinerama niche, de-duplicated so
+that formats sharing a ratio appear once under the most common name. Super 35
+and VistaVision were dropped: Super 35 has no single ratio (native about 4:3,
+released anywhere from 1.85 to 2.39) and VistaVision's native 1.5:1 duplicates
+135. "Smilebox" is not a film format but a digital bow applied to Cinerama
+releases to fake the curved screen, so it has no place here.
+
+A single orientation toggle (landscape / portrait) flips whichever ratio is
+selected; square formats are unaffected by it.
+
+| Entry | Ratio | Frame | Shares the ratio with |
+|---|---|---|---|
+| Original | none | the input frame, untouched | |
+| 135 | 3:2 | 24 x 36 mm | 6x9 (56 x 84 mm) |
+| 126 | 1:1 | 28 x 28 mm | 6x6 (56 x 56 mm) |
+| 4x5 | 5:4 | 102 x 127 mm | 6x7 (56 x 70 mm), 8x10 (203 x 254 mm) |
+| Academy | 1.37:1 | 21.95 x 16 mm (35 mm 4-perf) | |
+| 1.85:1 | 1.85:1 | American wide, spherical | |
+| 2.39:1 | 2.39:1 | modern anamorphic | classic CinemaScope was 2.35:1 |
+| 2.20:1 | 2.20:1 | 70 mm 5-perf ("epic") | |
+| IMAX | 1.43:1 | 70 mm 15-perf | |
+| Cinerama | 2.59:1 | three-strip 35 mm | Cinemiracle (1958) |
+
+Ten entries including Original. The orientation toggle is a separate control,
+not part of the ratio list. Formats deliberately left out of this common set
+(available later if wanted): half-frame 135 (4:3), 110 (about 4:3), 6x4.5
+(about 1.35:1), 5x7 (7:5), 11x14 (about 14:11), Super 16 (1.66:1), Univisium
+(2:1), Ultra Panavision 70 (2.76:1), 6x12 (about 2.1:1) and 6x17 (3:1).
+
 ## Licence gate
 
 | Reference | Licence | GPL-3.0 compatible? |
