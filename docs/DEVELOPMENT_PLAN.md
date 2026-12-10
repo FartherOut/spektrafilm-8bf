@@ -1,6 +1,6 @@
 # Development plan
 
-Status: **current, 2026-12-09.** The forward-looking list: what is worth doing,
+Status: **current, 2026-12-10.** The forward-looking list: what is worth doing,
 what is waiting on something, and what is parked with a reason. v0.2.0 is
 shipped; nothing here is committed to a date.
 
@@ -57,9 +57,11 @@ inside, and each is stated where it is enforced.
 5. **OFX golden-image parity.** Compare rendered images against the OFX plug-in
    rather than only against `tools/refrender`, which is the same engine the
    plug-in embeds and so proves the port, not the model. Needs a Windows GPU
-   capture (`SpektraVulkanCopyHarness`) and an image-diff reporter in
-   `tools/parity/`. Optional for release; it is the only check that would catch
-   a shared misunderstanding between the port and the engine.
+   capture (`SpektraVulkanCopyHarness`, which ships in the vendored
+   `upstream/spektrafilm-ofx` submodule) and an image-diff reporter in
+   `tools/parity/`. The capture runs on the project's own Windows box, so this
+   is not blocked on hardware. Optional for release; it is the only check that
+   would catch a shared misunderstanding between the port and the engine.
 6. **Granular surface reconciliation.** The rows the parity inventory marks
    `Partial`, plus the granular controls the `ROADMAP.md` banner of 2026-10-14
    queued: the full halation set, grain micro-structure beyond what the CPU path
@@ -67,7 +69,7 @@ inside, and each is stated where it is enforced.
    Each is a small piece of upstream behaviour the engine approximates. Needs a
    pass per row to say whether the difference is in the port or in the
    reference model itself, since only the first is something we can change.
-7. **The Vulkan GPU framework (next milestone).** Move the plug-in onto one
+7. **The Vulkan GPU framework (complete).** Move the plug-in onto one
    Vulkan framework: the film simulation on GPU compute and the dialog on the
    vendored ImGui Vulkan backend, replacing the CPU render path and the D3D11
    dialog stack. Research and a phased plan are in `docs/VULKAN_GPU_PLAN.md`;
@@ -245,10 +247,6 @@ inside, and each is stated where it is enforced.
    has passed, because 1.0.0 would assert a parity the project has deliberately
    not measured yet. Record the choice and its trigger here when it is made.
 
-## Blocked on inputs we do not have
-
-- **Windows GPU capture**, as item 5.
-
 ## To establish
 
 Gaps in what we know, phrased as the work that closes them.
@@ -269,8 +267,6 @@ Gaps in what we know, phrased as the work that closes them.
   image filter; `grainAnimate` has nothing to animate across.
 - **HDR scene output.** Outside the SDR, space-preserving contract. The 32-bit
   float path that exists is a sample-mapping convenience, not a target.
-- **Embedding a GPU pipeline in the `.8bf`.** Decided against in `ROADMAP.md`
-  §4 and unchanged since.
 - **The synthetic grain shader.** About a thousand lines of GPU Monte-Carlo with
   no CPU reference, so a faithful port is not practical
   (`docs/GRAIN_SYSTEM_ROADMAP.md` §Phase 3).
