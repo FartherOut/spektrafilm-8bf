@@ -186,6 +186,31 @@ void sf_params_init(sf_params_block *b)
   b->color_adaptation_curve_smoothing = 1;
   b->color_adaptation_output_lightness_compression = 1;
   b->color_adaptation_output_chroma_compression = 1;
+  /* Effects family (E1): both off by default, so an unedited block renders
+   * exactly as before. The gate's "black outside" and the four affect flags
+   * default on (matching the renderer's RenderParams defaults); the vignette
+   * carries a moderate default shape for when it is switched on. */
+  b->film_gate_on = 0;
+  b->film_gate_ratio = 0;
+  b->film_gate_orientation = 0;
+  b->film_gate_corner_radius = 0.0f;
+  b->film_gate_softness = 0.0f;
+  b->film_gate_padding = 0.0f;
+  b->film_gate_black_outside = 1;
+  b->film_gate_affect_distortion = 1;
+  b->film_gate_affect_vignette = 1;
+  b->film_gate_affect_bokeh = 1;
+  b->film_gate_affect_coma = 1;
+  b->vignette_on = 0;
+  b->vignette_amount = 0.5f;
+  b->vignette_roundness = 1.0f;
+  b->vignette_midpoint = 0.5f;
+  b->vignette_softness = 0.5f;
+  b->vignette_fstop = 0.0f;
+  b->vignette_focal_length = 0.0f;
+  b->vignette_mechanical = 0.0f;
+  b->vignette_cat_eye = 0.0f;
+  b->vignette_edge_darkening = 0.0f;
 }
 
 int sf_params_validate(const sf_params_block *b)
@@ -386,6 +411,41 @@ int sf_params_validate(const sf_params_block *b)
      b->color_adaptation_output_lightness_compression > 1) return 50;
   if(b->color_adaptation_output_chroma_compression < 0 ||
      b->color_adaptation_output_chroma_compression > 1) return 51;
+  /* Effects family (E1): flags 0/1, ratio/orientation in range, every value
+   * finite and within its slider range. A block from an older build is
+   * re-inited (see the version check above), so this only rejects corrupted
+   * data or a preset written by a newer build. */
+  if(b->film_gate_on < 0 || b->film_gate_on > 1) return 52;
+  if(b->film_gate_ratio < 0 || b->film_gate_ratio > 9) return 53;
+  if(b->film_gate_orientation < 0 || b->film_gate_orientation > 1) return 54;
+  if(b->film_gate_black_outside < 0 || b->film_gate_black_outside > 1) return 55;
+  if(b->film_gate_affect_distortion < 0 || b->film_gate_affect_distortion > 1) return 56;
+  if(b->film_gate_affect_vignette < 0 || b->film_gate_affect_vignette > 1) return 57;
+  if(b->film_gate_affect_bokeh < 0 || b->film_gate_affect_bokeh > 1) return 58;
+  if(b->film_gate_affect_coma < 0 || b->film_gate_affect_coma > 1) return 59;
+  if(!(b->film_gate_corner_radius >= 0.0f && b->film_gate_corner_radius <= 1.0f) ||
+     !isfinite(b->film_gate_corner_radius)) return 60;
+  if(!(b->film_gate_softness >= 0.0f && b->film_gate_softness <= 1.0f) ||
+     !isfinite(b->film_gate_softness)) return 61;
+  if(!(b->film_gate_padding >= 0.0f && b->film_gate_padding <= 0.95f) ||
+     !isfinite(b->film_gate_padding)) return 62;
+  if(b->vignette_on < 0 || b->vignette_on > 1) return 63;
+  if(!(b->vignette_amount >= 0.0f && b->vignette_amount <= 1.0f) ||
+     !isfinite(b->vignette_amount)) return 64;
+  if(!(b->vignette_roundness >= 0.0f && b->vignette_roundness <= 1.0f) ||
+     !isfinite(b->vignette_roundness)) return 65;
+  if(!(b->vignette_midpoint >= 0.0f && b->vignette_midpoint <= 1.0f) ||
+     !isfinite(b->vignette_midpoint)) return 66;
+  if(!(b->vignette_softness >= 0.0f && b->vignette_softness <= 1.0f) ||
+     !isfinite(b->vignette_softness)) return 67;
+  if(!(b->vignette_fstop >= 0.0f) || !isfinite(b->vignette_fstop)) return 68;
+  if(!(b->vignette_focal_length >= 0.0f) || !isfinite(b->vignette_focal_length)) return 69;
+  if(!(b->vignette_mechanical >= 0.0f && b->vignette_mechanical <= 1.0f) ||
+     !isfinite(b->vignette_mechanical)) return 70;
+  if(!(b->vignette_cat_eye >= 0.0f && b->vignette_cat_eye <= 1.0f) ||
+     !isfinite(b->vignette_cat_eye)) return 71;
+  if(!(b->vignette_edge_darkening >= 0.0f && b->vignette_edge_darkening <= 1.0f) ||
+     !isfinite(b->vignette_edge_darkening)) return 72;
   return 0;
 }
 

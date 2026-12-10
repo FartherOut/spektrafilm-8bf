@@ -17,6 +17,11 @@
  *                     inputColorSpace, as the host bridge sets it), rendered in
  *                     sRGB, Linear Rec709 and ArriLogC4 to cover the analytic
  *                     sRGB, analytic identity and LUT output-encode branches.
+ *   effects          the Effects family pass (E1: Film Gate + Vignette) over a
+ *                     uniform input: the gate must black out the area outside a
+ *                     1:1 gate and leave the centre untouched, and a full-strength
+ *                     circular vignette must darken the corners and leave the
+ *                     centre put.
  *
  * Resources (10 .comp.spv under shaders/ plus the two .f32 LUTs) are read from
  * the directory named by SPEKTRAFILM_RESOURCE_DIR, exactly as the renderer's
@@ -87,6 +92,19 @@ void makeGradient(std::vector<float> &out, int width, int height) {
       px[2] = 0.25f;
       px[3] = 1.0f;
     }
+  }
+}
+
+/* A uniform mid-grey RGBA float32 image. The effects test uses this so the
+ * baseline render is (near-)uniform and any edge darkening or blacking-out
+ * outside the gate is unambiguously the effects pass rather than the input. */
+void makeUniform(std::vector<float> &out, int width, int height, float value) {
+  out.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0.0f);
+  for (size_t i = 0; i < out.size(); i += 4) {
+    out[i] = value;
+    out[i + 1] = value;
+    out[i + 2] = value;
+    out[i + 3] = 1.0f;
   }
 }
 
@@ -332,12 +350,184 @@ bool runSpacePreservingRender(const char *resourceDir) {
   return true;
 }
 
+/* Effects family (E1): Film Gate + Vignette. Renders a uniform input three
+ * times (baseline, gate, vignette) and checks the qualitative behaviour of
+ * each effect. A uniform input keeps the baseline flat, so the gate's
+ * blacked-out surround and the vignette's darkened corners stand out cleanly.
+ *
+ *   gate     1:1 (126) gate with black-outside and a hard edge. The frame is
+ *            64x48, so the gate is a 48x48 square centred in the frame: the
+ *            left and right columns fall outside it and must come back black,
+ *            while the centre column must be untouched (equal to baseline).
+ *   vignette full-strength circular vignette (amount 1, midpoint 0, softness
+ *            1). The corners sit at the end of the falloff and must darken
+ *            relative to both the baseline and the frame centre, which sits at
+ *            the start of the falloff and must stay put. */
+bool runEffectsRender(const char *resourceDir) {
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 64, height = 48;
+  std::vector<float> source;
+  makeUniform(source, width, height, 0.5f);
+
+  auto renderWith = [&](const spektrafilm::RenderParams &params, std::vector<float> &out,
+                        const char *label) -> bool {
+    std::vector<float> destination(source.size(), 0.0f);
+
+    spektrafilm::ImageView src{};
+    src.data = source.data();
+    src.width = width;
+    src.height = height;
+    src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    src.components = 4;
+    src.bytesPerComponent = 4;
+
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "effects render (%s) failed: %s\n", label, renderer.lastError().c_str());
+      return false;
+    }
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      for (int c = 0; c < 4; ++c) {
+        if (!std::isfinite(destination[i + c])) {
+          std::fprintf(stderr, "effects render (%s) produced a non-finite component\n", label);
+          return false;
+        }
+      }
+    }
+    out = std::move(destination);
+    return true;
+  };
+
+  /* Mean brightness (RGB) of an axis-aligned block, used for the region checks. */
+  auto blockMean = [&](const std::vector<float> &img, int x0, int y0, int bw, int bh) -> double {
+    double sum = 0.0;
+    int n = 0;
+    for (int y = y0; y < y0 + bh && y < height; ++y) {
+      for (int x = x0; x < x0 + bw && x < width; ++x) {
+        const float *px = &img[(static_cast<size_t>(y) * width + x) * 4];
+        sum += static_cast<double>(px[0] + px[1] + px[2]) / 3.0;
+        ++n;
+      }
+    }
+    return n > 0 ? sum / static_cast<double>(n) : 0.0;
+  };
+  auto columnMax = [&](const std::vector<float> &img, int x) -> double {
+    double m = 0.0;
+    for (int y = 0; y < height; ++y) {
+      const float *px = &img[(static_cast<size_t>(y) * width + x) * 4];
+      m = std::max(m, static_cast<double>(std::max(px[0], std::max(px[1], px[2]))));
+    }
+    return m;
+  };
+
+  std::vector<float> baseline, gated, vignetted;
+  if (!renderWith(spektrafilm::RenderParams{}, baseline, "baseline")) {
+    return false;
+  }
+  {
+    spektrafilm::RenderParams p;
+    p.filmGateEnabled = true;
+    p.filmGateRatio = 2; /* 126, 1:1 (index 2 in the ratio table) */
+    p.filmGateBlackOutside = true;
+    p.filmGateSoftness = 0.0f; /* hard edge */
+    if (!renderWith(p, gated, "film gate")) {
+      return false;
+    }
+  }
+  {
+    spektrafilm::RenderParams p;
+    p.vignetteEnabled = true;
+    p.vignetteAmount = 1.0f;
+    p.vignetteRoundness = 1.0f; /* circular */
+    p.vignetteMidpoint = 0.0f;
+    p.vignetteSoftness = 1.0f;
+    if (!renderWith(p, vignetted, "vignette")) {
+      return false;
+    }
+  }
+
+  const double baselineCentre = blockMean(baseline, width / 2 - 4, height / 2 - 4, 8, 8);
+  std::printf("  baseline centre mean %g\n", baselineCentre);
+  if (!(baselineCentre > 1e-3)) {
+    std::fprintf(stderr, "effects baseline is degenerate (centre mean %g); the test input did not "
+                         "survive the render\n", baselineCentre);
+    return false;
+  }
+
+  /* --- Film gate: the surround is blacked out, the centre is untouched. --- */
+  const double gateLeft = columnMax(gated, 0);
+  const double gateRight = columnMax(gated, width - 1);
+  if (!(gateLeft < 0.02 && gateRight < 0.02)) {
+    std::fprintf(stderr, "film gate did not black out the surround (left max %g, right max %g)\n",
+                 gateLeft, gateRight);
+    return false;
+  }
+  double centreDiff = 0.0;
+  for (int y = 0; y < height; ++y) {
+    const float *a = &gated[(static_cast<size_t>(y) * width + width / 2) * 4];
+    const float *b = &baseline[(static_cast<size_t>(y) * width + width / 2) * 4];
+    for (int c = 0; c < 3; ++c) {
+      centreDiff = std::max(centreDiff, static_cast<double>(std::abs(a[c] - b[c])));
+    }
+  }
+  if (!(centreDiff < 0.02)) {
+    std::fprintf(stderr, "film gate altered the centre column (max diff %g)\n", centreDiff);
+    return false;
+  }
+  std::printf("  film gate OK (surround black, centre unchanged, diff %g)\n", centreDiff);
+
+  /* --- Vignette: corners darken, centre stays put. --- */
+  const double vigCorner = blockMean(vignetted, 0, 0, 8, 8);
+  const double vigCentre = blockMean(vignetted, width / 2 - 4, height / 2 - 4, 8, 8);
+  const double baseCorner = blockMean(baseline, 0, 0, 8, 8);
+  if (!(vigCorner < vigCentre)) {
+    std::fprintf(stderr, "vignette did not darken the corners (corner %g, centre %g)\n", vigCorner,
+                 vigCentre);
+    return false;
+  }
+  if (!(vigCorner < baseCorner - 1e-3)) {
+    std::fprintf(stderr, "vignette corners are not darker than the baseline corners (vignette %g, "
+                         "baseline %g)\n", vigCorner, baseCorner);
+    return false;
+  }
+  if (!(std::abs(vigCentre - baselineCentre) < 0.05)) {
+    std::fprintf(stderr, "vignette altered the frame centre (vignette %g, baseline %g)\n", vigCentre,
+                 baselineCentre);
+    return false;
+  }
+  std::printf("  vignette OK (corner %g < centre %g, baseline corner %g)\n", vigCorner, vigCentre,
+              baseCorner);
+
+  std::printf("effects render OK\n");
+  (void)resourceDir;
+  return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
   const char *mode = (argc > 1) ? argv[1] : "copy";
   const bool full = std::strcmp(mode, "full") == 0;
   const bool space = std::strcmp(mode, "space") == 0;
+  const bool effects = std::strcmp(mode, "effects") == 0;
 
   /* Point the renderer at a resource directory when the caller has not. */
   const char *resourceDir = getenv("SPEKTRAFILM_RESOURCE_DIR");
@@ -364,6 +554,8 @@ int main(int argc, char **argv) {
     ok = runFullRender(resourceDir);
   } else if (space) {
     ok = runSpacePreservingRender(resourceDir);
+  } else if (effects) {
+    ok = runEffectsRender(resourceDir);
   } else {
     /* The copy path is selected by the renderer through this env flag. */
     envSet("SPEKTRAFILM_VULKAN_COPY_PASS", "1");

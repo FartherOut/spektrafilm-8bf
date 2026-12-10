@@ -301,6 +301,33 @@ struct RenderParams {
   float scannerUnsharpRadiusUm = 5.0f;
   float scannerUnsharpAmount = 0.7f;
 
+  /* --- Effects family (E1: Film Gate + Vignette) --------------------------
+   * Post-processing effects applied after the film simulation and before the
+   * destination format convert. Both default to off, so an unedited parameter
+   * set renders exactly as before. See docs/DEVELOPMENT_PLAN.md item 9. */
+  bool filmGateEnabled = false;
+  int32_t filmGateRatio = 0;          /* index into the ratio table (0..9) */
+  int32_t filmGateOrientation = 0;    /* 0 landscape, 1 portrait */
+  float filmGateCornerRadius = 0.0f;  /* 0..1, fraction of the short side */
+  float filmGateSoftness = 0.0f;      /* 0..1, edge feather */
+  float filmGatePadding = 0.0f;       /* fraction of the gate, shrinks it */
+  bool filmGateBlackOutside = true;
+  bool filmGateAffectDistortion = true;
+  bool filmGateAffectVignette = true;
+  bool filmGateAffectBokeh = true;
+  bool filmGateAffectComa = true;
+
+  bool vignetteEnabled = false;
+  float vignetteAmount = 0.5f;        /* overall darkening strength */
+  float vignetteRoundness = 1.0f;     /* superellipse roundness (1 = round) */
+  float vignetteMidpoint = 0.5f;      /* 0..1, where the falloff begins */
+  float vignetteSoftness = 0.5f;      /* 0..1, falloff feather */
+  float vignetteFstop = 0.0f;         /* aperture f-number, natural falloff */
+  float vignetteFocalLength = 0.0f;   /* mm, natural falloff */
+  float vignetteMechanical = 0.0f;    /* mechanical vignetting amount */
+  float vignetteCatEye = 0.0f;        /* cat's-eye amount */
+  float vignetteEdgeDarkening = 0.0f; /* extra corner darkening */
+
   GpuRenderTilingMode gpuRenderTiling = GpuRenderTilingMode::LegacyFullFrame;
 };
 

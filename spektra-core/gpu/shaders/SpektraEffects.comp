@@ -1,0 +1,262 @@
+#version 450
+/* SpektraEffects.comp -- the Effects family pass (E1: Film Gate + Vignette).
+ *
+ * Runs after the film simulation and before the destination format convert,
+ * reading and writing the destination buffer in place. It modifies RGB only
+ * and preserves alpha. The destination is display-encoded at this point, which
+ * matches darktable's display-referred vignette model.
+ *
+ * Film Gate: a rounded-rectangle mask in full-frame coordinates. The area
+ * outside the gate is blacked out (when the black-outside flag is set); the
+ * gate's affect-Vignette flag clips the vignette to the gate region. The other
+ * affect flags (Distortion, Bokeh, Coma) are forward-declared for E2-E6 and
+ * have no effect here yet.
+ *
+ * Vignette: a radial darkening combining the darktable superellipse falloff,
+ * the lensfun cos^4 natural falloff driven by focal length, mechanical
+ * vignetting, the cat's-eye diagonal term and an extra corner darkening.
+ *
+ * Indexing follows the vendored ScannerPost convention: the active rect is the
+ * sub-rectangle of the tile buffer that needs processing, and full-frame pixel
+ * coordinates are recovered as gid + (tileOriginX, tileOriginY).
+ */
+
+layout(local_size_x = 32, local_size_y = 8, local_size_z = 1) in;
+
+const float PI = 3.14159265358979323846;
+
+/* Film gate aspect ratios (width:height), indexed by the ratio parameter.
+ * Index 0 is "Original" (the input frame, untouched, so the gate is a no-op).
+ * The rest are the ten-entry de-duplicated set decided 2026-12-10; see
+ * docs/EFFECTS_FAMILY_REFERENCES.md. */
+const float kGateRatios[10] = float[10](
+  0.0f,   /* 0 Original: no gate */
+  1.5f,   /* 1 135 (3:2) */
+  1.0f,   /* 2 126 (1:1) */
+  1.25f,  /* 3 4x5 (5:4) */
+  1.37f,  /* 4 Academy (1.37:1) */
+  1.85f,  /* 5 1.85:1 */
+  2.39f,  /* 6 2.39:1 */
+  2.20f,  /* 7 2.20:1 */
+  1.43f,  /* 8 IMAX (1.43:1) */
+  2.59f   /* 9 Cinerama (2.59:1) */
+);
+
+/* Effects parameter indices. A single float buffer carries every value; the
+ * boolean flags are stored as 0.0 / 1.0 and the ratio / orientation indices as
+ * floats. Keeping the buffer homogeneous avoids std430 alignment surprises. */
+const uint kFilmGateEnabled = 0u;
+const uint kFilmGateRatio = 1u;
+const uint kFilmGateOrientation = 2u;
+const uint kFilmGateCornerRadius = 3u;
+const uint kFilmGateSoftness = 4u;
+const uint kFilmGatePadding = 5u;
+const uint kFilmGateBlackOutside = 6u;
+const uint kFilmGateAffectDistortion = 7u;
+const uint kFilmGateAffectVignette = 8u;
+const uint kFilmGateAffectBokeh = 9u;
+const uint kFilmGateAffectComa = 10u;
+const uint kVignetteEnabled = 11u;
+const uint kVignetteAmount = 12u;
+const uint kVignetteRoundness = 13u;
+const uint kVignetteMidpoint = 14u;
+const uint kVignetteSoftness = 15u;
+const uint kVignetteFstop = 16u;
+const uint kVignetteFocalLength = 17u;
+const uint kVignetteMechanical = 18u;
+const uint kVignetteCatEye = 19u;
+const uint kVignetteEdgeDarkening = 20u;
+
+layout(std430, binding = 0) buffer DestinationPixels {
+  vec4 destinationPixels[];
+};
+
+layout(std430, binding = 1) readonly buffer EffectsParams {
+  float effectsParams[];
+};
+
+layout(push_constant) uniform CoreParams {
+  uint width;
+  uint height;
+  float filmExposureEv;
+  float filmGamma;
+  uint exposureCount;
+  int inputColorSpace;
+  int rgbToRawMethod;
+  uint colorSpaceCount;
+  uint transferLutSize;
+  float colorDecodeMin;
+  float colorDecodeMax;
+  uint hanatosWidth;
+  uint hanatosHeight;
+  uint _pad0;
+  uint _pad1;
+  uint _pad2;
+  int filmPushPullMode;
+  float filmPushPullStops;
+  uint fullWidth;
+  uint fullHeight;
+  uint tileOriginX;
+  uint tileOriginY;
+  uint activeOriginX;
+  uint activeOriginY;
+  uint activeWidth;
+  uint activeHeight;
+} params;
+
+float f(uint index) {
+  return effectsParams[index];
+}
+
+bool flag(uint index) {
+  return effectsParams[index] > 0.5;
+}
+
+void main() {
+  const uvec2 activeGid = gl_GlobalInvocationID.xy;
+  const uint activeWidth = params.activeWidth == 0u ? params.width : params.activeWidth;
+  const uint activeHeight = params.activeHeight == 0u ? params.height : params.activeHeight;
+  if (activeGid.x >= activeWidth || activeGid.y >= activeHeight) {
+    return;
+  }
+
+  const uvec2 gid = activeGid + uvec2(params.activeOriginX, params.activeOriginY);
+  if (gid.x >= params.width || gid.y >= params.height) {
+    return;
+  }
+  const uint index = gid.y * params.width + gid.x;
+
+  /* Full-frame pixel coordinates: the gate and the vignette are frame-wide, so
+   * they must be evaluated in full-frame space, not tile space. */
+  const uvec2 fullPixel = gid + uvec2(params.tileOriginX, params.tileOriginY);
+  const vec2 fullSize = vec2(params.fullWidth, params.fullHeight);
+
+  vec4 pixel = destinationPixels[index];
+  vec3 color = pixel.rgb;
+
+  /* --- Film gate ---------------------------------------------------------- */
+  float gateCoverage = 1.0;
+  const bool gateEnabled = flag(kFilmGateEnabled);
+  const int gateRatioIndex = int(f(kFilmGateRatio) + 0.5);
+  if (gateEnabled && gateRatioIndex > 0 && gateRatioIndex < 10) {
+    float ratio = kGateRatios[gateRatioIndex];
+    if (flag(kFilmGateOrientation)) {
+      ratio = 1.0 / ratio; /* portrait: swap width and height */
+    }
+    /* Fit the gate inside the frame while preserving its aspect ratio. */
+    const float frameAspect = fullSize.x / fullSize.y;
+    float gateW;
+    float gateH;
+    if (ratio >= frameAspect) {
+      gateW = fullSize.x;
+      gateH = fullSize.x / ratio;
+    } else {
+      gateH = fullSize.y;
+      gateW = fullSize.y * ratio;
+    }
+    /* Padding shrinks the gate around its centre (validated to 0..0.95). */
+    const float padding = clamp(f(kFilmGatePadding), 0.0, 0.95);
+    gateW *= (1.0 - padding);
+    gateH *= (1.0 - padding);
+    /* Rounded-rectangle signed distance in full-frame pixel space. The corner
+     * radius is a fraction of the gate's short side (max = half of it, a
+     * stadium shape). */
+    const float cornerRadius = clamp(f(kFilmGateCornerRadius), 0.0, 1.0) *
+      min(gateW, gateH) * 0.5;
+    const vec2 p = vec2(fullPixel) + 0.5 - fullSize * 0.5;
+    const vec2 b = vec2(gateW, gateH) * 0.5;
+    const vec2 d = abs(p) - b + vec2(cornerRadius);
+    const float sdf = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - cornerRadius;
+    /* Softness feathers the edge over a width proportional to the short side.
+     * A zero softness gives a hard edge; smoothstep with coincident edges is
+     * undefined in GLSL, so that case falls back to a step. */
+    const float feather = max(f(kFilmGateSoftness), 0.0) * min(gateW, gateH) * 0.25;
+    if (feather <= 1e-5) {
+      gateCoverage = sdf <= 0.0 ? 1.0 : 0.0;
+    } else {
+      gateCoverage = clamp(1.0 - smoothstep(-feather, feather, sdf), 0.0, 1.0);
+    }
+  }
+
+  /* --- Vignette ----------------------------------------------------------- */
+  float vignetteWeight = 0.0;
+  if (flag(kVignetteEnabled)) {
+    /* Normalised position from the frame centre, in [-1, 1]. */
+    const vec2 n = (vec2(fullPixel) + 0.5) / fullSize * 2.0 - 1.0;
+
+    /* Superellipse distance (darktable model). Roundness 0 = rectangle,
+     * 1 = circle. exp1 = 2/shape and exp2 = shape/2, so exp1*exp2 = 1 and
+     * cplen is the L^exp1 norm. exp1 is clamped so shape 0 stays a (near)
+     * rectangle without overflowing the power. */
+    const float shape = clamp(f(kVignetteRoundness), 0.0, 1.0);
+    const float exp1 = 2.0 / clamp(shape, 0.1, 1.0);
+    const float exp2 = 1.0 / exp1;
+    const float cplen = pow(pow(abs(n.x), exp1) + pow(abs(n.y), exp1), exp2);
+
+    /* Raised-cosine falloff between the midpoint and midpoint+softness. */
+    const float midpoint = clamp(f(kVignetteMidpoint), 0.0, 1.0);
+    const float softness = max(f(kVignetteSoftness), 1e-3);
+    const float w = clamp((cplen - midpoint) / softness, 0.0, 1.0);
+    vignetteWeight = 0.5 - cos(PI * w) * 0.5;
+
+    /* Natural (cos^4) falloff driven by the focal length. The frame is mapped
+     * to 35 mm full frame (36 x 24 mm, half-diagonal 21.65 mm), so a pixel at
+     * (nx, ny) sits (nx*18, ny*12) mm from the optical axis. */
+    const float focalLength = f(kVignetteFocalLength);
+    if (focalLength > 0.0) {
+      const float dxMm = n.x * 18.0;
+      const float dyMm = n.y * 12.0;
+      const float rMm = sqrt(dxMm * dxMm + dyMm * dyMm);
+      const float theta = atan(rMm / max(focalLength, 1e-3));
+      const float naturalWeight = clamp(1.0 - pow(cos(theta), 4.0), 0.0, 1.0);
+      vignetteWeight = max(vignetteWeight, naturalWeight);
+    }
+
+    /* Mechanical vignetting: a steeper radial falloff (the lens barrel or a
+     * filter clipping the cone of light towards the edges). */
+    const float mechanical = clamp(f(kVignetteMechanical), 0.0, 1.0);
+    if (mechanical > 0.0) {
+      const float mechW = clamp((cplen - 0.3) / 0.6, 0.0, 1.0);
+      const float mechanicalWeight = mechanical * (0.5 - cos(PI * mechW) * 0.5);
+      vignetteWeight = max(vignetteWeight, mechanicalWeight);
+    }
+
+    /* Cat's-eye: angle-dependent darkening, strongest along the diagonals
+     * (the mechanical clip is an ellipse offset radially, per LensStyle). */
+    const float catEye = clamp(f(kVignetteCatEye), 0.0, 1.0);
+    if (catEye > 0.0) {
+      const float phi = atan(n.y, n.x);
+      const float diagonalness = abs(sin(2.0 * phi));
+      const float catEyeWeight = catEye * diagonalness * clamp(cplen, 0.0, 1.5);
+      vignetteWeight = max(vignetteWeight, clamp(catEyeWeight, 0.0, 1.0));
+    }
+
+    /* Extra corner darkening, quadratic in the normalised distance. */
+    const float edgeDarkening = clamp(f(kVignetteEdgeDarkening), 0.0, 1.0);
+    if (edgeDarkening > 0.0) {
+      const float edgeWeight = edgeDarkening *
+        pow(clamp(cplen / 1.41421356, 0.0, 1.0), 2.0);
+      vignetteWeight = max(vignetteWeight, clamp(edgeWeight, 0.0, 1.0));
+    }
+
+    vignetteWeight = clamp(vignetteWeight, 0.0, 1.0);
+
+    /* The gate's affect-Vignette flag clips the vignette to the gate region. */
+    if (gateEnabled && flag(kFilmGateAffectVignette)) {
+      vignetteWeight *= gateCoverage;
+    }
+
+    /* Apply the darkening. The destination is display-encoded here, matching
+     * darktable's display-referred vignette. */
+    const float amount = clamp(f(kVignetteAmount), 0.0, 1.0);
+    color *= (1.0 - amount * vignetteWeight);
+  }
+
+  /* --- Film gate mask ----------------------------------------------------- */
+  if (gateEnabled && flag(kFilmGateBlackOutside)) {
+    color = mix(vec3(0.0), color, gateCoverage);
+  }
+
+  pixel.rgb = color; /* alpha is preserved */
+  destinationPixels[index] = pixel;
+}

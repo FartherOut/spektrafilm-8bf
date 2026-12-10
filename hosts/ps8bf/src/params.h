@@ -29,7 +29,7 @@ extern "C" {
 
 /* Four-char tag: 'SFP1'. */
 #define SF_PARAMS_BLOCK_MAGIC 0x31504653u
-#define SF_PARAMS_BLOCK_VERSION 23
+#define SF_PARAMS_BLOCK_VERSION 24
 
 /* Highest halation ceiling the surface accepts, um. The GUI's "Sigma max um"
  * slider stops here and sf_params_validate() rejects anything above it, so the
@@ -214,6 +214,35 @@ typedef struct sf_params_block
    * padding, so the block size is unchanged and a block written by an older
    * build (zeroed padding) reads as "no correction". */
   double auto_exposure_ev;
+
+  /* Effects family (E1: Film Gate + Vignette). Both default off, so an
+   * unedited block renders exactly as before. The gate is a rounded-rectangle
+   * mask (ratio, orientation, corner radius, softness, padding, black outside)
+   * whose "affect" flags clip the lens effects to the gate region; the
+   * vignette is a radial falloff (superellipse roundness, midpoint, softness,
+   * plus the lensfun natural-falloff and mechanical cat's-eye controls). */
+  int32_t film_gate_on;
+  int32_t film_gate_ratio;          /* index into the ratio table (0..9) */
+  int32_t film_gate_orientation;    /* 0 landscape, 1 portrait */
+  float film_gate_corner_radius;    /* 0..1, fraction of the short side */
+  float film_gate_softness;         /* 0..1, edge feather */
+  float film_gate_padding;          /* fraction of the gate, shrinks it */
+  int32_t film_gate_black_outside;
+  int32_t film_gate_affect_distortion;
+  int32_t film_gate_affect_vignette;
+  int32_t film_gate_affect_bokeh;
+  int32_t film_gate_affect_coma;
+
+  int32_t vignette_on;
+  float vignette_amount;        /* overall darkening strength */
+  float vignette_roundness;     /* superellipse roundness (1 = round) */
+  float vignette_midpoint;      /* 0..1, where the falloff begins */
+  float vignette_softness;      /* 0..1, falloff feather */
+  float vignette_fstop;         /* aperture f-number, natural falloff */
+  float vignette_focal_length;  /* mm, natural falloff */
+  float vignette_mechanical;    /* mechanical vignetting amount */
+  float vignette_cat_eye;       /* cat's-eye amount */
+  float vignette_edge_darkening; /* extra corner darkening */
 
   /* pad to a fixed, stable size */
   uint8_t reserved[8];

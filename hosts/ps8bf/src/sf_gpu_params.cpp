@@ -347,6 +347,33 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->glareRoughness = b->scan_glare_roughness;
   out->glareBlur = b->scan_glare_blur;
 
+  /* --- effects family (E1: film gate + vignette) ---------------------------
+   * Both default off, so an unedited block renders exactly as before. The
+   * gate's ratio/orientation indices and the vignette's physical controls are
+   * passed straight through; sf_params_validate() has already bounded them. */
+  out->filmGateEnabled = b->film_gate_on != 0;
+  out->filmGateRatio = b->film_gate_ratio;
+  out->filmGateOrientation = b->film_gate_orientation;
+  out->filmGateCornerRadius = b->film_gate_corner_radius;
+  out->filmGateSoftness = b->film_gate_softness;
+  out->filmGatePadding = b->film_gate_padding;
+  out->filmGateBlackOutside = b->film_gate_black_outside != 0;
+  out->filmGateAffectDistortion = b->film_gate_affect_distortion != 0;
+  out->filmGateAffectVignette = b->film_gate_affect_vignette != 0;
+  out->filmGateAffectBokeh = b->film_gate_affect_bokeh != 0;
+  out->filmGateAffectComa = b->film_gate_affect_coma != 0;
+
+  out->vignetteEnabled = b->vignette_on != 0;
+  out->vignetteAmount = b->vignette_amount;
+  out->vignetteRoundness = b->vignette_roundness;
+  out->vignetteMidpoint = b->vignette_midpoint;
+  out->vignetteSoftness = b->vignette_softness;
+  out->vignetteFstop = b->vignette_fstop;
+  out->vignetteFocalLength = b->vignette_focal_length;
+  out->vignetteMechanical = b->vignette_mechanical;
+  out->vignetteCatEye = b->vignette_cat_eye;
+  out->vignetteEdgeDarkening = b->vignette_edge_darkening;
+
   /* Fields the host does not expose keep their RenderParams{} defaults:
    * renderOutput, the hdr_* family, grainAnimate, the grainSynthesis_* family.
    * The host's legacy sim-build grain scales (grain_blur, grain_granularity,

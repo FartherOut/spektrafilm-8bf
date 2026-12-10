@@ -9,15 +9,16 @@
 #
 #   1. regenerate the profile-curve tables and the two float32 LUTs from the
 #      pinned OFX submodule's data (tools/regenerate_profile_curves.sh);
-#   2. compile the ten GLSL 450 compute shaders from the submodule to SPIR-V
-#      with glslc;
+#   2. compile the GLSL 450 compute shaders to SPIR-V with glslc: the ten from
+#      the submodule plus our own effects shader;
 #   3. assemble the resource directory the renderer's findResourcePath expects
 #      (shaders/*.comp.spv plus the two .f32 LUTs at the root);
 #   4. compile the dynamic loader (C), the renderer, the generated profile
 #      curves and the test (C++), and link;
 #   5. run the test. "copy" exercises the copy/format-convert pipeline, "full"
 #      the real renderCoreBootstrap pass sequence, "space" the space-preserving
-#      output path (output colour space == input colour space).
+#      output path (output colour space == input colour space), "effects" the
+#      Effects family pass (Film Gate + Vignette).
 #
 # The test skips (exit 0, "SKIP") when no Vulkan loader or physical device is
 # present, so this stays green on Vulkan-less machines; a genuine render failure
@@ -28,7 +29,7 @@
 # default is python3. See regenerate_profile_curves.sh for the remedy message.
 #
 # Usage:
-#   run_render_test.sh [copy|full|space]     (default: full)
+#   run_render_test.sh [copy|full|space|effects]   (default: full)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -50,8 +51,13 @@ mkdir -p "$obj" "$build/shaders"
 # 1. profile curves + LUTs (deterministic; see regenerate_profile_curves.sh).
 "$gpu/tools/regenerate_profile_curves.sh" "$build" >/dev/null
 
-# 2. compile the ten compute shaders to SPIR-V.
+# 2. compile the compute shaders to SPIR-V: the ten vendored OFX shaders plus
+#    our own effects shader (spektra-core/gpu/shaders/).
 for src in "$ofx"/shaders/vulkan/*.comp; do
+  name="$(basename "$src" .comp)"
+  glslc -fshader-stage=compute "$src" -o "$build/shaders/$name.comp.spv"
+done
+for src in "$gpu"/shaders/*.comp; do
   name="$(basename "$src" .comp)"
   glslc -fshader-stage=compute "$src" -o "$build/shaders/$name.comp.spv"
 done

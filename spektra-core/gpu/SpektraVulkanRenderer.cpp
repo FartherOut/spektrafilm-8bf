@@ -1589,6 +1589,7 @@ static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kCoreFrameFloatCount = 105u;
 constexpr uint32_t kCoreFrameIntCount = 29u;
+constexpr uint32_t kCoreEffectsParamCount = 21u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
 constexpr uint32_t kCorePrintDiffusionSetCount = 2u;
@@ -1597,7 +1598,7 @@ constexpr uint32_t kCoreScannerPostSetCount = 9u;
 constexpr uint32_t kCoreGrainSetCount = 5u;
 constexpr uint32_t kCoreDescriptorSetCount =
   3u + kCoreHalationSetCount + kCoreDiffusionSetCount + kCorePrintDiffusionSetCount + kCoreDirSetCount +
-  kCoreScannerPostSetCount + kCoreGrainSetCount;
+  kCoreScannerPostSetCount + kCoreGrainSetCount + 1u; /* the trailing 1u is the effects pass set */
 constexpr uint32_t kMaxVulkanDiffusionComponents = 32u;
 constexpr uint32_t kDirFloatCount = 18u;
 enum : uint32_t {
@@ -1749,6 +1750,7 @@ struct VulkanSharedBackend {
   VkShaderModule dirShaderModule = VK_NULL_HANDLE;
   VkShaderModule scannerPostShaderModule = VK_NULL_HANDLE;
   VkShaderModule grainShaderModule = VK_NULL_HANDLE;
+  VkShaderModule effectsShaderModule = VK_NULL_HANDLE;
   VkDescriptorSetLayout coreDescriptorSetLayout = VK_NULL_HANDLE;
   VkPipelineLayout corePipelineLayout = VK_NULL_HANDLE;
   VkPipeline filmExposurePipeline = VK_NULL_HANDLE;
@@ -1759,6 +1761,7 @@ struct VulkanSharedBackend {
   VkPipeline dirPipeline = VK_NULL_HANDLE;
   VkPipeline scannerPostPipeline = VK_NULL_HANDLE;
   VkPipeline grainPipeline = VK_NULL_HANDLE;
+  VkPipeline effectsPipeline = VK_NULL_HANDLE;
   uint64_t transientBudgetBytes = 0;
 
   explicit VulkanSharedBackend(uint32_t backendGeneration) : generation(backendGeneration) {
@@ -2059,7 +2062,8 @@ private:
         !loadShaderModule("shaders/SpektraDiffusion.comp.spv", diffusionShaderModule) ||
         !loadShaderModule("shaders/SpektraDir.comp.spv", dirShaderModule) ||
         !loadShaderModule("shaders/SpektraScannerPost.comp.spv", scannerPostShaderModule) ||
-        !loadShaderModule("shaders/SpektraGrain.comp.spv", grainShaderModule)) {
+        !loadShaderModule("shaders/SpektraGrain.comp.spv", grainShaderModule) ||
+        !loadShaderModule("shaders/SpektraEffects.comp.spv", effectsShaderModule)) {
       return false;
     }
 
@@ -2105,7 +2109,8 @@ private:
            createComputePipeline(diffusionShaderModule, corePipelineLayout, diffusionPipeline) &&
            createComputePipeline(dirShaderModule, corePipelineLayout, dirPipeline) &&
            createComputePipeline(scannerPostShaderModule, corePipelineLayout, scannerPostPipeline) &&
-           createComputePipeline(grainShaderModule, corePipelineLayout, grainPipeline);
+           createComputePipeline(grainShaderModule, corePipelineLayout, grainPipeline) &&
+           createComputePipeline(effectsShaderModule, corePipelineLayout, effectsPipeline);
   }
 
   uint64_t computeTransientBudgetBytes() const {
@@ -2135,6 +2140,10 @@ private:
     if (device != VK_NULL_HANDLE) {
       if (!poisoned.load()) {
         vkDeviceWaitIdle(device);
+      }
+      if (effectsPipeline != VK_NULL_HANDLE) {
+        vkDestroyPipeline(device, effectsPipeline, nullptr);
+        effectsPipeline = VK_NULL_HANDLE;
       }
       if (grainPipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, grainPipeline, nullptr);
@@ -2207,6 +2216,10 @@ private:
       if (scannerPostShaderModule != VK_NULL_HANDLE) {
         vkDestroyShaderModule(device, scannerPostShaderModule, nullptr);
         scannerPostShaderModule = VK_NULL_HANDLE;
+      }
+      if (effectsShaderModule != VK_NULL_HANDLE) {
+        vkDestroyShaderModule(device, effectsShaderModule, nullptr);
+        effectsShaderModule = VK_NULL_HANDLE;
       }
       if (copyPipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, copyPipeline, nullptr);
@@ -2977,6 +2990,7 @@ struct VulkanRenderer::Impl {
     ScratchBuffer grainLayerB;
     ScratchBuffer frameFloats;
     ScratchBuffer frameInts;
+    ScratchBuffer effectsParams;
     ScratchBuffer filteredEnlargerResponse;
     VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
     VkDescriptorSet exposureDescriptorSet = VK_NULL_HANDLE;
@@ -2988,6 +3002,7 @@ struct VulkanRenderer::Impl {
     std::array<VkDescriptorSet, kCoreDirSetCount> dirDescriptorSets{};
     std::array<VkDescriptorSet, kCoreScannerPostSetCount> scannerPostDescriptorSets{};
     std::array<VkDescriptorSet, kCoreGrainSetCount> grainDescriptorSets{};
+    VkDescriptorSet effectsDescriptorSet = VK_NULL_HANDLE;
     VkDescriptorPool formatDescriptorPool = VK_NULL_HANDLE;
     VkDescriptorSet destinationFormatDescriptorSet = VK_NULL_HANDLE;
     VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
@@ -3110,6 +3125,7 @@ struct VulkanRenderer::Impl {
   VkShaderModule dirShaderModule = VK_NULL_HANDLE;
   VkShaderModule scannerPostShaderModule = VK_NULL_HANDLE;
   VkShaderModule grainShaderModule = VK_NULL_HANDLE;
+  VkShaderModule effectsShaderModule = VK_NULL_HANDLE;
   VkDescriptorSetLayout coreDescriptorSetLayout = VK_NULL_HANDLE;
   VkPipelineLayout corePipelineLayout = VK_NULL_HANDLE;
   VkPipeline filmExposurePipeline = VK_NULL_HANDLE;
@@ -3120,6 +3136,7 @@ struct VulkanRenderer::Impl {
   VkPipeline dirPipeline = VK_NULL_HANDLE;
   VkPipeline scannerPostPipeline = VK_NULL_HANDLE;
   VkPipeline grainPipeline = VK_NULL_HANDLE;
+  VkPipeline effectsPipeline = VK_NULL_HANDLE;
   CoreFrameResources coreFrame;
   StaticFilmResources staticFilm;
   std::vector<float> hanatosSpectraData;
@@ -3396,6 +3413,7 @@ uint64_t VulkanRenderer::Impl::transientAllocationBytes() const {
   add(coreFrame.grainLayerB);
   add(coreFrame.frameFloats);
   add(coreFrame.frameInts);
+  add(coreFrame.effectsParams);
   return bytes;
 }
 
@@ -3497,6 +3515,7 @@ void VulkanRenderer::Impl::clearBackendAliases() {
   dirShaderModule = VK_NULL_HANDLE;
   scannerPostShaderModule = VK_NULL_HANDLE;
   grainShaderModule = VK_NULL_HANDLE;
+  effectsShaderModule = VK_NULL_HANDLE;
   coreDescriptorSetLayout = VK_NULL_HANDLE;
   corePipelineLayout = VK_NULL_HANDLE;
   filmExposurePipeline = VK_NULL_HANDLE;
@@ -3507,6 +3526,7 @@ void VulkanRenderer::Impl::clearBackendAliases() {
   dirPipeline = VK_NULL_HANDLE;
   scannerPostPipeline = VK_NULL_HANDLE;
   grainPipeline = VK_NULL_HANDLE;
+  effectsPipeline = VK_NULL_HANDLE;
   queueIndex = 0u;
 }
 
@@ -3537,6 +3557,7 @@ bool VulkanRenderer::Impl::attachBackend() {
   dirShaderModule = backend->dirShaderModule;
   scannerPostShaderModule = backend->scannerPostShaderModule;
   grainShaderModule = backend->grainShaderModule;
+  effectsShaderModule = backend->effectsShaderModule;
   coreDescriptorSetLayout = backend->coreDescriptorSetLayout;
   corePipelineLayout = backend->corePipelineLayout;
   filmExposurePipeline = backend->filmExposurePipeline;
@@ -3547,6 +3568,7 @@ bool VulkanRenderer::Impl::attachBackend() {
   dirPipeline = backend->dirPipeline;
   scannerPostPipeline = backend->scannerPostPipeline;
   grainPipeline = backend->grainPipeline;
+  effectsPipeline = backend->effectsPipeline;
   return createCommandPool();
 }
 
@@ -3606,7 +3628,8 @@ bool VulkanRenderer::Impl::createCorePipelines() {
       diffusionPipeline == VK_NULL_HANDLE ||
       dirPipeline == VK_NULL_HANDLE ||
       scannerPostPipeline == VK_NULL_HANDLE ||
-      grainPipeline == VK_NULL_HANDLE) {
+      grainPipeline == VK_NULL_HANDLE ||
+      effectsPipeline == VK_NULL_HANDLE) {
     lastError = "Shared Vulkan core pipelines are not available.";
     return false;
   }
@@ -4674,6 +4697,8 @@ bool VulkanRenderer::Impl::ensureCoreFrameResources() {
     for (uint32_t setIndex = 0; setIndex < kCoreGrainSetCount; ++setIndex) {
       coreFrame.grainDescriptorSets[setIndex] = descriptorSets[descriptorSetOffset + setIndex];
     }
+    descriptorSetOffset += kCoreGrainSetCount;
+    coreFrame.effectsDescriptorSet = descriptorSets[descriptorSetOffset];
   }
 
   if (coreFrame.formatDescriptorPool == VK_NULL_HANDLE) {
@@ -4771,6 +4796,7 @@ void VulkanRenderer::Impl::destroyCoreFrameResources() {
     coreFrame.dirDescriptorSets.fill(VK_NULL_HANDLE);
     coreFrame.scannerPostDescriptorSets.fill(VK_NULL_HANDLE);
     coreFrame.grainDescriptorSets.fill(VK_NULL_HANDLE);
+    coreFrame.effectsDescriptorSet = VK_NULL_HANDLE;
   }
   if (coreFrame.formatDescriptorPool != VK_NULL_HANDLE) {
     vkDestroyDescriptorPool(device, coreFrame.formatDescriptorPool, nullptr);
@@ -4796,6 +4822,7 @@ void VulkanRenderer::Impl::destroyCoreFrameResources() {
   destroyScratchBuffer(coreFrame.cameraDiffusionInfo);
   destroyScratchBuffer(coreFrame.frameInts);
   destroyScratchBuffer(coreFrame.frameFloats);
+  destroyScratchBuffer(coreFrame.effectsParams);
   destroyScratchBuffer(coreFrame.filteredEnlargerResponse);
   destroyScratchBuffer(coreFrame.printDiffusionRaw);
   destroyScratchBuffer(coreFrame.printRaw);
@@ -5331,6 +5358,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     (printGlareBlurPath || scannerBlurPath || scannerUnsharpPath) ? kVulkanSpatialEffectRadiusPx : 0u;
   const bool activeRectShrinkEnabled = activeTileContext.enabled;
   const bool frameParamsEnabled = printScanPassEnabled || halationPassEnabled || scannerPostPath || grainPath;
+  const bool effectsEnabled = params.filmGateEnabled || params.vignetteEnabled;
   const bool preExposureRawPath = cameraDiffusionPath || halationPassEnabled;
   const bool filmDensityIntermediateEnabled = printScanPassEnabled || dirPath || grainPath;
 
@@ -5482,6 +5510,10 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   if (frameParamsEnabled &&
       (!ensureSharedScratchBuffer(coreFrame.frameFloats, kCoreFrameFloatCount * sizeof(float), "core frame float params") ||
        !ensureSharedScratchBuffer(coreFrame.frameInts, kCoreFrameIntCount * sizeof(uint32_t), "core frame int params"))) {
+    return false;
+  }
+  if (effectsEnabled &&
+      !ensureSharedScratchBuffer(coreFrame.effectsParams, kCoreEffectsParamCount * sizeof(float), "core effects params")) {
     return false;
   }
   if (printScanPassEnabled &&
@@ -5729,6 +5761,43 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     std::memcpy(coreFrame.frameInts.mapped, frameInts.data(), frameInts.size() * sizeof(uint32_t));
     if (!flushMappedScratchBuffer(coreFrame.frameFloats, frameFloats.size() * sizeof(float), "core frame float params") ||
         !flushMappedScratchBuffer(coreFrame.frameInts, frameInts.size() * sizeof(uint32_t), "core frame int params")) {
+      return false;
+    }
+  }
+
+  if (effectsEnabled) {
+    /* The effects parameter buffer mirrors the indices declared in
+     * SpektraEffects.comp. Booleans are stored as 0.0 / 1.0 and the ratio and
+     * orientation indices as floats so the buffer stays homogeneous. */
+    std::array<float, kCoreEffectsParamCount> effectsParams{};
+    effectsParams[0] = params.filmGateEnabled ? 1.0f : 0.0f;
+    effectsParams[1] = static_cast<float>(params.filmGateRatio);
+    effectsParams[2] = static_cast<float>(params.filmGateOrientation);
+    effectsParams[3] = params.filmGateCornerRadius;
+    effectsParams[4] = params.filmGateSoftness;
+    effectsParams[5] = params.filmGatePadding;
+    effectsParams[6] = params.filmGateBlackOutside ? 1.0f : 0.0f;
+    effectsParams[7] = params.filmGateAffectDistortion ? 1.0f : 0.0f;
+    effectsParams[8] = params.filmGateAffectVignette ? 1.0f : 0.0f;
+    effectsParams[9] = params.filmGateAffectBokeh ? 1.0f : 0.0f;
+    effectsParams[10] = params.filmGateAffectComa ? 1.0f : 0.0f;
+    effectsParams[11] = params.vignetteEnabled ? 1.0f : 0.0f;
+    effectsParams[12] = params.vignetteAmount;
+    effectsParams[13] = params.vignetteRoundness;
+    effectsParams[14] = params.vignetteMidpoint;
+    effectsParams[15] = params.vignetteSoftness;
+    effectsParams[16] = params.vignetteFstop;
+    effectsParams[17] = params.vignetteFocalLength;
+    effectsParams[18] = params.vignetteMechanical;
+    effectsParams[19] = params.vignetteCatEye;
+    effectsParams[20] = params.vignetteEdgeDarkening;
+
+    if (!coreFrame.effectsParams.mapped) {
+      lastError = "Vulkan effects parameter buffer is not mapped.";
+      return false;
+    }
+    std::memcpy(coreFrame.effectsParams.mapped, effectsParams.data(), effectsParams.size() * sizeof(float));
+    if (!flushMappedScratchBuffer(coreFrame.effectsParams, effectsParams.size() * sizeof(float), "core effects params")) {
       return false;
     }
   }
@@ -6074,6 +6143,10 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   frameIntsBufferInfo.buffer = coreFrame.frameInts.buffer;
   frameIntsBufferInfo.offset = 0;
   frameIntsBufferInfo.range = coreFrame.frameInts.capacity;
+  VkDescriptorBufferInfo effectsParamsBufferInfo{};
+  effectsParamsBufferInfo.buffer = coreFrame.effectsParams.buffer;
+  effectsParamsBufferInfo.offset = 0;
+  effectsParamsBufferInfo.range = coreFrame.effectsParams.capacity;
 
   std::array<VkWriteDescriptorSet, 460> writes{};
   uint32_t writeCount = 0;
@@ -6394,6 +6467,12 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     writeHalationSet(coreFrame.halationDescriptorSets[7], bounceSourceBufferInfo, halationRawABufferInfo, halationRawABufferInfo, halationRawABufferInfo);
     writeHalationSet(coreFrame.halationDescriptorSets[8], halationRawABufferInfo, halationRawCBufferInfo, halationRawABufferInfo, halationRawCBufferInfo);
     writeHalationSet(coreFrame.halationDescriptorSets[9], bounceSourceBufferInfo, halationRawCBufferInfo, halationRawABufferInfo, halationLogRawBufferInfo);
+  }
+  if (effectsEnabled) {
+    /* The effects pass reads and writes the destination buffer in place and
+     * reads its parameters from the dedicated effects buffer. */
+    writeStorageBuffer(coreFrame.effectsDescriptorSet, 0, destinationBufferInfo);
+    writeStorageBuffer(coreFrame.effectsDescriptorSet, 1, effectsParamsBufferInfo);
   }
   vkUpdateDescriptorSets(device, writeCount, writes.data(), 0, nullptr);
   auto updateFormatDescriptorSet = [&](
@@ -6925,6 +7004,23 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     }
     dispatchScannerPost(coreFrame.scannerPostDescriptorSets[8], kScannerPostOpFinalize);
     consumeSpatialRadius(scannerPostRadius);
+  }
+
+  if (effectsEnabled) {
+    /* The effects pass is point-wise and runs over the current active rect
+     * (the tile centre in tiled mode, the full frame otherwise), so the tile
+     * overlap margins are left untouched and are discarded on copy-back. The
+     * leading barrier makes the preceding pass's destination writes visible to
+     * it; the FormatConvert input barrier (or the readback barrier) then makes
+     * the effects writes visible to the next reader. */
+    insertComputeBarrier();
+    pushConstants._pad0 = 0u;
+    pushConstants._pad1 = 0u;
+    pushConstants._pad2 = 0u;
+    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, effectsPipeline);
+    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.effectsDescriptorSet, 0, nullptr);
+    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
   }
 
   VkPipelineStageFlags hostBarrierSourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;

@@ -192,7 +192,29 @@ static const sf_pfield sf_pfields[] =
   PF(print_highlight_shape, PT_F64),
 
   PF(film_format, PT_I32),
-  PF(rgb_to_raw_method, PT_I32)
+  PF(rgb_to_raw_method, PT_I32),
+
+  PF(film_gate_on, PT_I32),
+  PF(film_gate_ratio, PT_I32),
+  PF(film_gate_orientation, PT_I32),
+  PF(film_gate_corner_radius, PT_F32),
+  PF(film_gate_softness, PT_F32),
+  PF(film_gate_padding, PT_F32),
+  PF(film_gate_black_outside, PT_I32),
+  PF(film_gate_affect_distortion, PT_I32),
+  PF(film_gate_affect_vignette, PT_I32),
+  PF(film_gate_affect_bokeh, PT_I32),
+  PF(film_gate_affect_coma, PT_I32),
+  PF(vignette_on, PT_I32),
+  PF(vignette_amount, PT_F32),
+  PF(vignette_roundness, PT_F32),
+  PF(vignette_midpoint, PT_F32),
+  PF(vignette_softness, PT_F32),
+  PF(vignette_fstop, PT_F32),
+  PF(vignette_focal_length, PT_F32),
+  PF(vignette_mechanical, PT_F32),
+  PF(vignette_cat_eye, PT_F32),
+  PF(vignette_edge_darkening, PT_F32)
 };
 
 #define SF_PF_COUNT (sizeof sf_pfields / sizeof sf_pfields[0])

@@ -11,6 +11,7 @@ shader compiler and no scientific Python stack.
 | File | Renderer request | Source |
 |------|------------------|--------|
 | `shaders/<Name>.comp.spv` (ten) | `shaders/<Name>.comp.spv` | compiled from `upstream/spektrafilm-ofx/shaders/vulkan/<Name>.comp` |
+| `shaders/SpektraEffects.comp.spv` | `shaders/SpektraEffects.comp.spv` | compiled from `spektra-core/gpu/shaders/SpektraEffects.comp` (our own) |
 | `SpektraOutputGamutCompression.f32` | `SpektraOutputGamutCompression.f32` | `spektra-core/gpu/tools/generate_profile_curves.py` |
 
 The spectra LUT (`SpektraHanatos2025Spectra.f32`) is deliberately **not** here:
