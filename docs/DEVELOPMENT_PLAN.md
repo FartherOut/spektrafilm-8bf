@@ -430,6 +430,16 @@ version bump is decided here (item 11), not before.
     it draws inspiration and sources from, so the intro and the "Original
     projects used and referenced" section match the project's current state.
 
+    Also add a short "References" / "Scientific background" section near the
+    bottom, after "Original projects used and referenced". List the specific
+    research papers where they exist (LensStyle, arXiv 2609.04939, for now);
+    state plainly that the rest of the lens effects are standard lens design
+    optics (Seidel/Zernike/Petzval, the falloff laws) with no single source
+    paper, optionally citing one or two standard references; and point to
+    `SOURCES.md` as the authoritative per-effect ledger. The README stays a
+    curated highlight and `SOURCES.md` the complete record, so the two cannot
+    drift.
+
 ## To establish
 
 Gaps in what we know, phrased as the work that closes them.
