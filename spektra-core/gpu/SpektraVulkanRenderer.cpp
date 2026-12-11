@@ -1466,6 +1466,12 @@ constexpr uint32_t kVulkanSpatialEffectRadiusPx = 256u;
  * displacement beyond the radius degrades to edge clamping rather than
  * reading out of bounds. */
 constexpr uint32_t kVulkanDistortionWarpRadiusPx = 256u;
+/* The bokeh gather samples the destination up to the peak defocus radius away
+ * from each output pixel, so the tiled planner must reserve that overlap around
+ * the tile centre. The user's bokeh radius is clamped to this ceiling in
+ * sf_params_validate(), so the overlap and the shader's gather radius cannot
+ * drift apart. */
+constexpr uint32_t kVulkanBokehRadiusPx = 128u;
 constexpr uint32_t kDefaultVulkanTileWidth = 512u;
 constexpr uint32_t kDefaultVulkanTileHeight = 256u;
 
@@ -1530,6 +1536,13 @@ uint32_t estimateVulkanTileOverlap(const RenderParams &params) {
      * up to the warp radius away from each output pixel, so the tiled planner
      * must reserve that overlap around the tile centre. */
     overlap += kVulkanDistortionWarpRadiusPx;
+  }
+  if (params.bokehEnabled) {
+    /* The bokeh gather is a spatial pass: it samples the destination up to the
+     * peak defocus radius away from each output pixel, so the tiled planner
+     * must reserve that overlap around the tile centre. The user's radius is
+     * clamped to kVulkanBokehRadiusPx, so this ceiling bounds the gather. */
+    overlap += kVulkanBokehRadiusPx;
   }
   return overlap;
 }
@@ -1601,7 +1614,7 @@ static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kCoreFrameFloatCount = 105u;
 constexpr uint32_t kCoreFrameIntCount = 29u;
-constexpr uint32_t kCoreEffectsParamCount = 34u;
+constexpr uint32_t kCoreEffectsParamCount = 45u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
 constexpr uint32_t kCorePrintDiffusionSetCount = 2u;
@@ -1610,7 +1623,7 @@ constexpr uint32_t kCoreScannerPostSetCount = 9u;
 constexpr uint32_t kCoreGrainSetCount = 5u;
 constexpr uint32_t kCoreDescriptorSetCount =
   3u + kCoreHalationSetCount + kCoreDiffusionSetCount + kCorePrintDiffusionSetCount + kCoreDirSetCount +
-  kCoreScannerPostSetCount + kCoreGrainSetCount + 2u; /* the trailing 2u are the effects and distortion pass sets */
+  kCoreScannerPostSetCount + kCoreGrainSetCount + 3u; /* the trailing 3u are the effects, distortion and bokeh pass sets */
 constexpr uint32_t kMaxVulkanDiffusionComponents = 32u;
 constexpr uint32_t kDirFloatCount = 18u;
 enum : uint32_t {
@@ -1764,6 +1777,7 @@ struct VulkanSharedBackend {
   VkShaderModule grainShaderModule = VK_NULL_HANDLE;
   VkShaderModule effectsShaderModule = VK_NULL_HANDLE;
   VkShaderModule distortionShaderModule = VK_NULL_HANDLE;
+  VkShaderModule bokehShaderModule = VK_NULL_HANDLE;
   VkDescriptorSetLayout coreDescriptorSetLayout = VK_NULL_HANDLE;
   VkPipelineLayout corePipelineLayout = VK_NULL_HANDLE;
   VkPipeline filmExposurePipeline = VK_NULL_HANDLE;
@@ -1776,6 +1790,7 @@ struct VulkanSharedBackend {
   VkPipeline grainPipeline = VK_NULL_HANDLE;
   VkPipeline effectsPipeline = VK_NULL_HANDLE;
   VkPipeline distortionPipeline = VK_NULL_HANDLE;
+  VkPipeline bokehPipeline = VK_NULL_HANDLE;
   uint64_t transientBudgetBytes = 0;
 
   explicit VulkanSharedBackend(uint32_t backendGeneration) : generation(backendGeneration) {
@@ -2078,7 +2093,8 @@ private:
         !loadShaderModule("shaders/SpektraScannerPost.comp.spv", scannerPostShaderModule) ||
         !loadShaderModule("shaders/SpektraGrain.comp.spv", grainShaderModule) ||
         !loadShaderModule("shaders/SpektraEffects.comp.spv", effectsShaderModule) ||
-        !loadShaderModule("shaders/SpektraDistortion.comp.spv", distortionShaderModule)) {
+        !loadShaderModule("shaders/SpektraDistortion.comp.spv", distortionShaderModule) ||
+        !loadShaderModule("shaders/SpektraBokeh.comp.spv", bokehShaderModule)) {
       return false;
     }
 
@@ -2126,7 +2142,8 @@ private:
            createComputePipeline(scannerPostShaderModule, corePipelineLayout, scannerPostPipeline) &&
            createComputePipeline(grainShaderModule, corePipelineLayout, grainPipeline) &&
            createComputePipeline(effectsShaderModule, corePipelineLayout, effectsPipeline) &&
-           createComputePipeline(distortionShaderModule, corePipelineLayout, distortionPipeline);
+           createComputePipeline(distortionShaderModule, corePipelineLayout, distortionPipeline) &&
+           createComputePipeline(bokehShaderModule, corePipelineLayout, bokehPipeline);
   }
 
   uint64_t computeTransientBudgetBytes() const {
@@ -2160,6 +2177,10 @@ private:
       if (distortionPipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, distortionPipeline, nullptr);
         distortionPipeline = VK_NULL_HANDLE;
+      }
+      if (bokehPipeline != VK_NULL_HANDLE) {
+        vkDestroyPipeline(device, bokehPipeline, nullptr);
+        bokehPipeline = VK_NULL_HANDLE;
       }
       if (effectsPipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, effectsPipeline, nullptr);
@@ -2244,6 +2265,10 @@ private:
       if (distortionShaderModule != VK_NULL_HANDLE) {
         vkDestroyShaderModule(device, distortionShaderModule, nullptr);
         distortionShaderModule = VK_NULL_HANDLE;
+      }
+      if (bokehShaderModule != VK_NULL_HANDLE) {
+        vkDestroyShaderModule(device, bokehShaderModule, nullptr);
+        bokehShaderModule = VK_NULL_HANDLE;
       }
       if (copyPipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, copyPipeline, nullptr);
@@ -3016,6 +3041,7 @@ struct VulkanRenderer::Impl {
     ScratchBuffer frameInts;
     ScratchBuffer effectsParams;
     ScratchBuffer distortionScratch;
+    ScratchBuffer bokehScratch;
     ScratchBuffer filteredEnlargerResponse;
     VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
     VkDescriptorSet exposureDescriptorSet = VK_NULL_HANDLE;
@@ -3029,6 +3055,7 @@ struct VulkanRenderer::Impl {
     std::array<VkDescriptorSet, kCoreGrainSetCount> grainDescriptorSets{};
     VkDescriptorSet effectsDescriptorSet = VK_NULL_HANDLE;
     VkDescriptorSet distortionDescriptorSet = VK_NULL_HANDLE;
+    VkDescriptorSet bokehDescriptorSet = VK_NULL_HANDLE;
     VkDescriptorPool formatDescriptorPool = VK_NULL_HANDLE;
     VkDescriptorSet destinationFormatDescriptorSet = VK_NULL_HANDLE;
     VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
@@ -3153,6 +3180,7 @@ struct VulkanRenderer::Impl {
   VkShaderModule grainShaderModule = VK_NULL_HANDLE;
   VkShaderModule effectsShaderModule = VK_NULL_HANDLE;
   VkShaderModule distortionShaderModule = VK_NULL_HANDLE;
+  VkShaderModule bokehShaderModule = VK_NULL_HANDLE;
   VkDescriptorSetLayout coreDescriptorSetLayout = VK_NULL_HANDLE;
   VkPipelineLayout corePipelineLayout = VK_NULL_HANDLE;
   VkPipeline filmExposurePipeline = VK_NULL_HANDLE;
@@ -3165,6 +3193,7 @@ struct VulkanRenderer::Impl {
   VkPipeline grainPipeline = VK_NULL_HANDLE;
   VkPipeline effectsPipeline = VK_NULL_HANDLE;
   VkPipeline distortionPipeline = VK_NULL_HANDLE;
+  VkPipeline bokehPipeline = VK_NULL_HANDLE;
   CoreFrameResources coreFrame;
   StaticFilmResources staticFilm;
   std::vector<float> hanatosSpectraData;
@@ -3546,6 +3575,7 @@ void VulkanRenderer::Impl::clearBackendAliases() {
   grainShaderModule = VK_NULL_HANDLE;
   effectsShaderModule = VK_NULL_HANDLE;
   distortionShaderModule = VK_NULL_HANDLE;
+  bokehShaderModule = VK_NULL_HANDLE;
   coreDescriptorSetLayout = VK_NULL_HANDLE;
   corePipelineLayout = VK_NULL_HANDLE;
   filmExposurePipeline = VK_NULL_HANDLE;
@@ -3558,6 +3588,7 @@ void VulkanRenderer::Impl::clearBackendAliases() {
   grainPipeline = VK_NULL_HANDLE;
   effectsPipeline = VK_NULL_HANDLE;
   distortionPipeline = VK_NULL_HANDLE;
+  bokehPipeline = VK_NULL_HANDLE;
   queueIndex = 0u;
 }
 
@@ -3590,6 +3621,7 @@ bool VulkanRenderer::Impl::attachBackend() {
   grainShaderModule = backend->grainShaderModule;
   effectsShaderModule = backend->effectsShaderModule;
   distortionShaderModule = backend->distortionShaderModule;
+  bokehShaderModule = backend->bokehShaderModule;
   coreDescriptorSetLayout = backend->coreDescriptorSetLayout;
   corePipelineLayout = backend->corePipelineLayout;
   filmExposurePipeline = backend->filmExposurePipeline;
@@ -3602,6 +3634,7 @@ bool VulkanRenderer::Impl::attachBackend() {
   grainPipeline = backend->grainPipeline;
   effectsPipeline = backend->effectsPipeline;
   distortionPipeline = backend->distortionPipeline;
+  bokehPipeline = backend->bokehPipeline;
   return createCommandPool();
 }
 
@@ -3663,7 +3696,8 @@ bool VulkanRenderer::Impl::createCorePipelines() {
       scannerPostPipeline == VK_NULL_HANDLE ||
       grainPipeline == VK_NULL_HANDLE ||
       effectsPipeline == VK_NULL_HANDLE ||
-      distortionPipeline == VK_NULL_HANDLE) {
+      distortionPipeline == VK_NULL_HANDLE ||
+      bokehPipeline == VK_NULL_HANDLE) {
     lastError = "Shared Vulkan core pipelines are not available.";
     return false;
   }
@@ -4734,6 +4768,7 @@ bool VulkanRenderer::Impl::ensureCoreFrameResources() {
     descriptorSetOffset += kCoreGrainSetCount;
     coreFrame.effectsDescriptorSet = descriptorSets[descriptorSetOffset];
     coreFrame.distortionDescriptorSet = descriptorSets[descriptorSetOffset + 1u];
+    coreFrame.bokehDescriptorSet = descriptorSets[descriptorSetOffset + 2u];
   }
 
   if (coreFrame.formatDescriptorPool == VK_NULL_HANDLE) {
@@ -4833,6 +4868,7 @@ void VulkanRenderer::Impl::destroyCoreFrameResources() {
     coreFrame.grainDescriptorSets.fill(VK_NULL_HANDLE);
     coreFrame.effectsDescriptorSet = VK_NULL_HANDLE;
     coreFrame.distortionDescriptorSet = VK_NULL_HANDLE;
+    coreFrame.bokehDescriptorSet = VK_NULL_HANDLE;
   }
   if (coreFrame.formatDescriptorPool != VK_NULL_HANDLE) {
     vkDestroyDescriptorPool(device, coreFrame.formatDescriptorPool, nullptr);
@@ -4860,6 +4896,7 @@ void VulkanRenderer::Impl::destroyCoreFrameResources() {
   destroyScratchBuffer(coreFrame.frameFloats);
   destroyScratchBuffer(coreFrame.effectsParams);
   destroyScratchBuffer(coreFrame.distortionScratch);
+  destroyScratchBuffer(coreFrame.bokehScratch);
   destroyScratchBuffer(coreFrame.filteredEnlargerResponse);
   destroyScratchBuffer(coreFrame.printDiffusionRaw);
   destroyScratchBuffer(coreFrame.printRaw);
@@ -5397,6 +5434,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   const bool frameParamsEnabled = printScanPassEnabled || halationPassEnabled || scannerPostPath || grainPath;
   const bool effectsEnabled = params.filmGateEnabled || params.vignetteEnabled;
   const bool distortionEnabled = params.distortionEnabled;
+  const bool bokehEnabled = params.bokehEnabled;
   const bool preExposureRawPath = cameraDiffusionPath || halationPassEnabled;
   const bool filmDensityIntermediateEnabled = printScanPassEnabled || dirPath || grainPath;
 
@@ -5550,12 +5588,16 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
        !ensureSharedScratchBuffer(coreFrame.frameInts, kCoreFrameIntCount * sizeof(uint32_t), "core frame int params"))) {
     return false;
   }
-  if ((effectsEnabled || distortionEnabled) &&
+  if ((effectsEnabled || distortionEnabled || bokehEnabled) &&
       !ensureSharedScratchBuffer(coreFrame.effectsParams, kCoreEffectsParamCount * sizeof(float), "core effects params")) {
     return false;
   }
   if (distortionEnabled &&
       !ensurePrivateScratchBuffer(coreFrame.distortionScratch, pixelStorageByteCount, "core distortion scratch")) {
+    return false;
+  }
+  if (bokehEnabled &&
+      !ensurePrivateScratchBuffer(coreFrame.bokehScratch, pixelStorageByteCount, "core bokeh scratch")) {
     return false;
   }
   if (printScanPassEnabled &&
@@ -5807,11 +5849,12 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     }
   }
 
-  if (effectsEnabled || distortionEnabled) {
+  if (effectsEnabled || distortionEnabled || bokehEnabled) {
     /* The effects parameter buffer mirrors the indices declared in
-     * SpektraEffects.comp (0..20) and SpektraDistortion.comp (21..33).
-     * Booleans are stored as 0.0 / 1.0 and the ratio, orientation and type
-     * indices as floats so the buffer stays homogeneous. */
+     * SpektraEffects.comp (0..20), SpektraDistortion.comp (21..33) and
+     * SpektraBokeh.comp (34..44). Booleans are stored as 0.0 / 1.0 and the
+     * ratio, orientation and type indices as floats so the buffer stays
+     * homogeneous. */
     std::array<float, kCoreEffectsParamCount> effectsParams{};
     effectsParams[0] = params.filmGateEnabled ? 1.0f : 0.0f;
     effectsParams[1] = static_cast<float>(params.filmGateRatio);
@@ -5847,6 +5890,17 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     effectsParams[31] = params.distortionAx;
     effectsParams[32] = params.distortionAy;
     effectsParams[33] = params.distortionFocalLength;
+    effectsParams[34] = params.bokehEnabled ? 1.0f : 0.0f;
+    effectsParams[35] = params.bokehRadius;
+    effectsParams[36] = params.bokehFieldPower;
+    effectsParams[37] = static_cast<float>(params.bokehBlades);
+    effectsParams[38] = params.bokehCurvature;
+    effectsParams[39] = params.bokehRotation;
+    effectsParams[40] = params.bokehCatEye;
+    effectsParams[41] = params.bokehRimBias;
+    effectsParams[42] = params.bokehHighlightResponse;
+    effectsParams[43] = params.bokehObstruction;
+    effectsParams[44] = params.bokehSoftness;
 
     if (!coreFrame.effectsParams.mapped) {
       lastError = "Vulkan effects parameter buffer is not mapped.";
@@ -6207,6 +6261,10 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   distortionScratchBufferInfo.buffer = coreFrame.distortionScratch.buffer;
   distortionScratchBufferInfo.offset = 0;
   distortionScratchBufferInfo.range = coreFrame.distortionScratch.capacity;
+  VkDescriptorBufferInfo bokehScratchBufferInfo{};
+  bokehScratchBufferInfo.buffer = coreFrame.bokehScratch.buffer;
+  bokehScratchBufferInfo.offset = 0;
+  bokehScratchBufferInfo.range = coreFrame.bokehScratch.capacity;
 
   std::array<VkWriteDescriptorSet, 460> writes{};
   uint32_t writeCount = 0;
@@ -6542,6 +6600,15 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     writeStorageBuffer(coreFrame.distortionDescriptorSet, 0, destinationBufferInfo);
     writeStorageBuffer(coreFrame.distortionDescriptorSet, 1, effectsParamsBufferInfo);
     writeStorageBuffer(coreFrame.distortionDescriptorSet, 2, distortionScratchBufferInfo);
+  }
+  if (bokehEnabled) {
+    /* The bokeh pass gathers each output pixel from the destination into the
+     * tile-local scratch buffer, and a copy-back dispatch returns it; both
+     * dispatches bind the same three buffers, so one descriptor set serves
+     * both. The effects parameter buffer carries the bokeh indices 34..44. */
+    writeStorageBuffer(coreFrame.bokehDescriptorSet, 0, destinationBufferInfo);
+    writeStorageBuffer(coreFrame.bokehDescriptorSet, 1, effectsParamsBufferInfo);
+    writeStorageBuffer(coreFrame.bokehDescriptorSet, 2, bokehScratchBufferInfo);
   }
   vkUpdateDescriptorSets(device, writeCount, writes.data(), 0, nullptr);
   auto updateFormatDescriptorSet = [&](
@@ -7091,6 +7158,30 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     pushConstants._pad2 = 0u;
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, distortionPipeline);
     vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.distortionDescriptorSet, 0, nullptr);
+    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+    insertComputeBarrier();
+    pushConstants._pad0 = 1u; /* copy-back */
+    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+  }
+
+  if (bokehEnabled) {
+    /* The bokeh defocus runs after the E2 distortion warp and before the E1
+     * pass: the lens defocus precedes the gate and the vignette. It is not
+     * point-wise, so the gather dispatch reads the destination into the
+     * tile-local scratch buffer, and a copy-back dispatch returns the scratch
+     * buffer to the destination, leaving E1 and FormatConvert untouched. Both
+     * dispatches bind the same descriptor set; push-constant _pad0 selects the
+     * mode. The leading barrier makes the preceding pass's destination writes
+     * visible to the gather; the barrier between the two dispatches makes the
+     * gather's scratch writes visible to the copy-back. */
+    insertComputeBarrier();
+    pushConstants._pad0 = 0u; /* gather */
+    pushConstants._pad1 = 0u;
+    pushConstants._pad2 = 0u;
+    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, bokehPipeline);
+    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.bokehDescriptorSet, 0, nullptr);
     vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
     vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
     insertComputeBarrier();

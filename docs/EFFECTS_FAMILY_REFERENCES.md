@@ -77,6 +77,37 @@ kernel; the DiscBlades and opendefocus kernel generators are the place to add
 that. The LensStyle diffraction PSF gives the starburst effect, which pairs with
 the OFX highlight-response control.
 
+**E3 implementation (complete).** The pass lives in
+`spektra-core/gpu/shaders/SpektraBokeh.comp` and runs after the E2 distortion
+warp and before the E1 gate/vignette, since the lens defocus precedes the gate.
+It is not point-wise, so it reads `destination` into a tile-local `bokehScratch`
+that a copy-back dispatch returns to `destination`, the same scratch pattern as
+E2. There is no depth map, so the circle of confusion is a field-curvature
+profile driven by radial distance from the frame centre:
+`R(p) = radius * r_norm^fieldPower`, with `r_norm` the distance from the centre
+normalised to the half-diagonal, giving the sharp-centre / dissolving-corners
+look. The opendefocus `circle-of-confusion` thin-lens formula
+`CoC = ((focal_distance - distance) * f^2) / (f_stop * distance *
+(focal_distance - f))` is the depth-driven reference; with no depth map the
+radial profile stands in for it, exactly as the opendefocus "direct map" mode
+does without camera data. Each output pixel gathers a fixed number of
+Vogel-spiral samples over the disc of radius `R` (the spiral's
+`r = R*sqrt((i+0.5)/N)` keeps the cost independent of the radius) and weights
+each by the aperture shape, a rim bias and a highlight response, then normalises
+by the weight sum: the LensStyle energy-conserving `B = A / sum A`. The aperture
+is the openfx-misc DiscBlades signed-distance model: `d = radius - r` for a disc,
+blended with the polygon edge-line distance
+`dline = radius*cos(pi/blades) - r*cos(phi - pi/blades)` (phi the angle within
+the blade sector after subtracting the rotation) via
+`d = (1-curvature)*dline + curvature*d` when `blades >= 3 && curvature < 1`,
+with a soft edge. A LensStyle donut obstruction (`r1 = mu*r2`) removes the
+kernel centre, and a cat's-eye elliptical clip (offset radially, compressed
+laterally, scaling with the pixel's off-axis distance) shapes off-axis bokeh,
+sharing the LensStyle elliptical-aperture formula with the E1 vignette's
+mechanical clip. The LensStyle diffraction starburst (`|F{A}|^2`, an FFT of the
+aperture) is deferred; the highlight response is an independent luminance-weighted
+kernel weight rather than a diffraction trigger.
+
 ### Coma (~35 params)
 
 | Reference | Licence | What it gives |

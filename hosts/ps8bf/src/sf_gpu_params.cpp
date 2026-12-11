@@ -392,6 +392,22 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->distortionAy = b->distortion_ay;
   out->distortionFocalLength = b->distortion_focal_length;
 
+  /* --- effects family (E3: bokeh) ------------------------------------------
+   * Defaults off, so an unedited block renders exactly as before. The defocus
+   * runs after the E2 warp and before the E1 pass; the model fields are passed
+   * straight through, sf_params_validate() has already bounded them. */
+  out->bokehEnabled = b->bokeh_on != 0;
+  out->bokehRadius = b->bokeh_radius;
+  out->bokehFieldPower = b->bokeh_field_power;
+  out->bokehBlades = b->bokeh_blades;
+  out->bokehCurvature = b->bokeh_curvature;
+  out->bokehRotation = b->bokeh_rotation;
+  out->bokehCatEye = b->bokeh_cat_eye;
+  out->bokehRimBias = b->bokeh_rim_bias;
+  out->bokehHighlightResponse = b->bokeh_highlight_response;
+  out->bokehObstruction = b->bokeh_obstruction;
+  out->bokehSoftness = b->bokeh_softness;
+
   /* Fields the host does not expose keep their RenderParams{} defaults:
    * renderOutput, the hdr_* family, grainAnimate, the grainSynthesis_* family.
    * The host's legacy sim-build grain scales (grain_blur, grain_granularity,

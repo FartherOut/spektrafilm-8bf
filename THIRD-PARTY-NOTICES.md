@@ -357,9 +357,13 @@ from first principles. Mitsuba 3 (BSD-3-Clause) and hyperframes (Apache-2.0)
 were evaluated and skipped or dropped; see the licence gate in the references
 document.
 
-E1 (Film Gate + Vignette) and E2 (Lens Distortion) are implemented; the exact
-formulae E2 uses, and the resolution of the "circular fisheye" preset name, are
-recorded in the Lens Distortion section of the references document.
+E1 (Film Gate + Vignette), E2 (Lens Distortion) and E3 (Bokeh) are implemented;
+the exact formulae E2 uses, the resolution of the "circular fisheye" preset name,
+and the E3 aperture model (openfx-misc DiscBlades signed-distance aperture,
+LensStyle donut obstruction and energy-conserving kernel normalisation, with the
+radial field-curvature CoC profile standing in for the depth-driven
+opendefocus formula) are recorded in the Lens Distortion and Bokeh sections of
+the references document.
 
 ## Keeping this file honest
 

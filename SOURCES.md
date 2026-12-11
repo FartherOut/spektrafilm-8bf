@@ -114,12 +114,12 @@ section indexes the sources and the phase that uses each.
 
 | Source | Licence | Used for |
 |---|---|---|
-| openfx-misc (`Distortion/`, `DiscBlades/`, `ConvolveCImg`, `ZDefocusCImg`), NatronGitHub | GPL-2.0-or-later | E2 distortion models (Nuke radial, 3DE fisheye/decentering, anamorphic), implemented in `SpektraDistortion.comp`; E3 aperture blades, FFT convolution, depth defocus. |
+| openfx-misc (`Distortion/`, `DiscBlades/`, `ConvolveCImg`, `ZDefocusCImg`), NatronGitHub | GPL-2.0-or-later | E2 distortion models (Nuke radial, 3DE fisheye/decentering, anamorphic), implemented in `SpektraDistortion.comp`; E3 aperture blades (DiscBlades signed-distance model), implemented in `SpektraBokeh.comp`; FFT convolution, depth defocus. |
 | lensfun (`lfDistortionModel`, `lfTCAModel`, `ApplyColorModification`) | LGPL-2.1 | E2 projection formulae (equisolid, equidistant, stereographic, orthographic, rectilinear), implemented in `SpektraDistortion.comp`; E1 physical vignetting (cos^4 natural falloff); E4 lateral CA. |
 | darktable (`src/iop/vignette.c`, `cacorrect.c`, `cacorrectrgb.c`, `borders.c`, `crop.c`) | GPL-3.0 | E1 vignette superellipse falloff and gate mask maths; E4 CA shift model. |
 | purzos-ofx (fisheye, CA plugin) | MIT | E2 barrel/pincushion remap sanity check; E4 radial RGB fringing. |
-| opendefocus (`bokeh-creator`, `circle-of-confusion`) | EUPL-1.2 | E3 lens-accurate GPU defocus and circle-of-confusion. |
-| LensStyle (arXiv 2609.04939, ECCV 2026) | CC BY 4.0 | E1/E3/E6 cat-eye aperture clip; E3 aperture forward model and defocus/diffraction PSFs. |
+| opendefocus (`bokeh-creator`, `circle-of-confusion`) | EUPL-1.2 | E3 lens-accurate GPU defocus and circle-of-confusion; the E3 radial field-curvature CoC profile stands in for the depth-driven formula, as the opendefocus "direct map" mode does without camera data. |
+| LensStyle (arXiv 2609.04939, ECCV 2026) | CC BY 4.0 | E1/E3/E6 cat-eye aperture clip; E3 aperture forward model (donut obstruction, energy-conserving `B = A / sum A` normalisation), implemented in `SpektraBokeh.comp`; defocus/diffraction PSFs. |
 | Photivra/engine (`pupil-vignetting.ts`) | Apache-2.0 | E1/E3 cat's-eye and pupil-vignetting concept reference only. |
 | stosifian/Aberrations | none (approach only) | E5 Zernike-expansion approach to first-order aberrations. |
 | Published Seidel/Zernike/Petzval optics | public-domain science | E5 coma, astigmatism, spherical aberration; E6 Petzval sum and field curvature. |

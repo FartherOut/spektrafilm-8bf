@@ -671,6 +671,157 @@ bool runDistortionRender(const char *resourceDir) {
   return true;
 }
 
+bool runBokehRender(const char *resourceDir) {
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 64, height = 48;
+  /* A dark field with a bright central square: a sharp feature that a defocus
+   * blur visibly spreads, so the blur tests have unambiguous signal. A linear
+   * gradient would be a poor probe here because a symmetric convolution leaves
+   * a linear ramp almost unchanged. */
+  std::vector<float> source;
+  source.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0.0f);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float *px = &source[(static_cast<size_t>(y) * width + x) * 4];
+      const bool inSquare = x >= width / 2 - 4 && x < width / 2 + 4 &&
+                            y >= height / 2 - 4 && y < height / 2 + 4;
+      const float v = inSquare ? 1.0f : 0.1f;
+      px[0] = v;
+      px[1] = v;
+      px[2] = v;
+      px[3] = 1.0f;
+    }
+  }
+
+  auto renderWith = [&](const spektrafilm::RenderParams &params, std::vector<float> &out,
+                        const char *label) -> bool {
+    std::vector<float> destination(source.size(), 0.0f);
+
+    spektrafilm::ImageView src{};
+    src.data = source.data();
+    src.width = width;
+    src.height = height;
+    src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    src.components = 4;
+    src.bytesPerComponent = 4;
+
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "bokeh render (%s) failed: %s\n", label, renderer.lastError().c_str());
+      return false;
+    }
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      for (int c = 0; c < 4; ++c) {
+        if (!std::isfinite(destination[i + c])) {
+          std::fprintf(stderr, "bokeh render (%s) produced a non-finite component\n", label);
+          return false;
+        }
+      }
+    }
+    out = std::move(destination);
+    return true;
+  };
+
+  /* Mean absolute difference (RGB) between two renders. */
+  auto meanAbsDiff = [&](const std::vector<float> &a, const std::vector<float> &b) -> double {
+    double sum = 0.0;
+    int n = 0;
+    for (size_t i = 0; i < a.size(); i += 4) {
+      for (int c = 0; c < 3; ++c) {
+        sum += std::abs(static_cast<double>(a[i + c]) - static_cast<double>(b[i + c]));
+        ++n;
+      }
+    }
+    return n > 0 ? sum / static_cast<double>(n) : 0.0;
+  };
+
+  std::vector<float> baseline, identity, blurred, polygonal;
+  if (!renderWith(spektrafilm::RenderParams{}, baseline, "baseline")) {
+    return false;
+  }
+  {
+    /* Zero radius: the gather radius is sub-pixel everywhere, so the pass must
+     * copy the input through unchanged. */
+    spektrafilm::RenderParams p;
+    p.bokehEnabled = true;
+    p.bokehRadius = 0.0f;
+    if (!renderWith(p, identity, "zero radius")) {
+      return false;
+    }
+  }
+  {
+    /* Uniform defocus (field power 0) with a circular aperture: the bright
+     * square must spread. */
+    spektrafilm::RenderParams p;
+    p.bokehEnabled = true;
+    p.bokehRadius = 24.0f;
+    p.bokehFieldPower = 0.0f;
+    if (!renderWith(p, blurred, "uniform blur")) {
+      return false;
+    }
+  }
+  {
+    /* A six-blade polygonal aperture: exercises the DiscBlades signed-distance
+     * path and must also blur. */
+    spektrafilm::RenderParams p;
+    p.bokehEnabled = true;
+    p.bokehRadius = 24.0f;
+    p.bokehFieldPower = 0.0f;
+    p.bokehBlades = 6;
+    if (!renderWith(p, polygonal, "polygonal blur")) {
+      return false;
+    }
+  }
+
+  /* --- Zero radius: the output must match the baseline. --- */
+  const double identityDiff = meanAbsDiff(identity, baseline);
+  if (!(identityDiff < 1e-5)) {
+    std::fprintf(stderr, "zero-radius bokeh is not the identity (mean abs diff %g)\n",
+                 identityDiff);
+    return false;
+  }
+  std::printf("  zero radius OK (mean abs diff %g)\n", identityDiff);
+
+  /* --- Uniform blur: the bright square must spread. --- */
+  const double blurDiff = meanAbsDiff(blurred, baseline);
+  if (!(blurDiff > 0.01)) {
+    std::fprintf(stderr, "uniform bokeh did not blur the image (mean abs diff %g)\n", blurDiff);
+    return false;
+  }
+  std::printf("  uniform blur OK (mean abs diff %g)\n", blurDiff);
+
+  /* --- Polygonal blur: the DiscBlades path must also blur. --- */
+  const double polygonalDiff = meanAbsDiff(polygonal, baseline);
+  if (!(polygonalDiff > 0.01)) {
+    std::fprintf(stderr, "polygonal bokeh did not blur the image (mean abs diff %g)\n",
+                 polygonalDiff);
+    return false;
+  }
+  std::printf("  polygonal blur OK (mean abs diff %g)\n", polygonalDiff);
+
+  std::printf("bokeh render OK\n");
+  (void)resourceDir;
+  return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -679,6 +830,7 @@ int main(int argc, char **argv) {
   const bool space = std::strcmp(mode, "space") == 0;
   const bool effects = std::strcmp(mode, "effects") == 0;
   const bool distortion = std::strcmp(mode, "distortion") == 0;
+  const bool bokeh = std::strcmp(mode, "bokeh") == 0;
 
   /* Point the renderer at a resource directory when the caller has not. */
   const char *resourceDir = getenv("SPEKTRAFILM_RESOURCE_DIR");
@@ -709,6 +861,8 @@ int main(int argc, char **argv) {
     ok = runEffectsRender(resourceDir);
   } else if (distortion) {
     ok = runDistortionRender(resourceDir);
+  } else if (bokeh) {
+    ok = runBokehRender(resourceDir);
   } else {
     /* The copy path is selected by the renderer through this env flag. */
     envSet("SPEKTRAFILM_VULKAN_COPY_PASS", "1");

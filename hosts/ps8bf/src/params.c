@@ -227,6 +227,22 @@ void sf_params_init(sf_params_block *b)
   b->distortion_ax = 0.0f;
   b->distortion_ay = 0.0f;
   b->distortion_focal_length = 0.0f;
+  /* Effects family (E3): off by default, so an unedited block renders exactly
+   * as before. The neutral defaults match the renderer's RenderParams: a modest
+   * peak radius, a quadratic field-curvature profile (sharp centre, dissolving
+   * corners), a circular aperture with no cat's-eye, rim bias, highlight
+   * response or obstruction, and a soft aperture edge. */
+  b->bokeh_on = 0;
+  b->bokeh_radius = 24.0f;
+  b->bokeh_field_power = 2.0f;
+  b->bokeh_blades = 0;
+  b->bokeh_curvature = 0.0f;
+  b->bokeh_rotation = 0.0f;
+  b->bokeh_cat_eye = 0.0f;
+  b->bokeh_rim_bias = 0.0f;
+  b->bokeh_highlight_response = 0.0f;
+  b->bokeh_obstruction = 0.0f;
+  b->bokeh_softness = 0.1f;
 }
 
 int sf_params_validate(const sf_params_block *b)
@@ -489,6 +505,31 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->distortion_ay)) return 84;
   if(!(b->distortion_focal_length >= 0.0f && b->distortion_focal_length <= 1000.0f) ||
      !isfinite(b->distortion_focal_length)) return 85;
+  /* Effects family (E3): flags 0/1, every value finite and within its slider
+   * range. The radius ceiling matches the renderer's kVulkanBokehRadiusPx tile
+   * overlap, so the gather radius and the reserved overlap cannot drift apart;
+   * the field power matches the shader's clamp (0..4); the blade count is 0
+   * (circular) or a polygon of up to 20 blades. */
+  if(b->bokeh_on < 0 || b->bokeh_on > 1) return 86;
+  if(!(b->bokeh_radius >= 0.0f && b->bokeh_radius <= 128.0f) ||
+     !isfinite(b->bokeh_radius)) return 87;
+  if(!(b->bokeh_field_power >= 0.0f && b->bokeh_field_power <= 4.0f) ||
+     !isfinite(b->bokeh_field_power)) return 88;
+  if(b->bokeh_blades < 0 || b->bokeh_blades > 20) return 89;
+  if(!(b->bokeh_curvature >= 0.0f && b->bokeh_curvature <= 1.0f) ||
+     !isfinite(b->bokeh_curvature)) return 90;
+  if(!(b->bokeh_rotation >= -360.0f && b->bokeh_rotation <= 360.0f) ||
+     !isfinite(b->bokeh_rotation)) return 91;
+  if(!(b->bokeh_cat_eye >= 0.0f && b->bokeh_cat_eye <= 1.0f) ||
+     !isfinite(b->bokeh_cat_eye)) return 92;
+  if(!(b->bokeh_rim_bias >= 0.0f && b->bokeh_rim_bias <= 1.0f) ||
+     !isfinite(b->bokeh_rim_bias)) return 93;
+  if(!(b->bokeh_highlight_response >= 0.0f && b->bokeh_highlight_response <= 1.0f) ||
+     !isfinite(b->bokeh_highlight_response)) return 94;
+  if(!(b->bokeh_obstruction >= 0.0f && b->bokeh_obstruction <= 1.0f) ||
+     !isfinite(b->bokeh_obstruction)) return 95;
+  if(!(b->bokeh_softness >= 0.0f && b->bokeh_softness <= 1.0f) ||
+     !isfinite(b->bokeh_softness)) return 96;
   return 0;
 }
 

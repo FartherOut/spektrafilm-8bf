@@ -1,0 +1,254 @@
+#version 450
+/* SpektraBokeh.comp -- the Effects family pass (E3: Bokeh).
+ *
+ * Runs after the E2 (Lens Distortion) warp and before the E1 (Film Gate +
+ * Vignette) pass: the lens defocus precedes the gate. It is not point-wise, so
+ * it reads the destination buffer and writes a tile-local scratch buffer that
+ * a copy-back dispatch returns to the destination, leaving E1 and
+ * FormatConvert untouched. Two dispatches share this shader, selected by
+ * push-constant _pad0:
+ *
+ *   _pad0 == 0  gather:    convolve each output pixel with a variable-radius
+ *                          bokeh kernel and write the tile-local scratch.
+ *   _pad0 == 1  copy-back: copy the scratch buffer back to the destination.
+ *
+ * There is no depth map, so the circle of confusion is a field-curvature
+ * profile driven by radial distance from the frame centre:
+ *
+ *   R(p) = radius * r_norm^fieldPower
+ *
+ * with r_norm the distance from the frame centre normalised to the
+ * half-diagonal, giving the sharp-centre / dissolving-corners look. This stands
+ * in for the depth-driven opendefocus circle-of-confusion, exactly as its
+ * "direct map" mode does without camera data.
+ *
+ * Each output pixel gathers a fixed number of Vogel-spiral samples over the
+ * disc of radius R (the spiral's r = R*sqrt((i+0.5)/N) keeps the cost
+ * independent of the radius) and weights each by the aperture shape, a rim
+ * bias and a highlight response, then normalises by the weight sum: the
+ * LensStyle energy-conserving B = A / sum A. The aperture is the openfx-misc
+ * DiscBlades signed-distance model (a disc, or a polygon with `blades` curved
+ * blades blended by `curvature` and rotated by `rotation`), with a LensStyle
+ * donut obstruction and a cat's-eye elliptical clip that scales with the
+ * pixel's off-axis distance. See docs/EFFECTS_FAMILY_REFERENCES.md and the
+ * provenance ledger.
+ *
+ * Indexing follows the vendored ScannerPost convention: the active rect is the
+ * sub-rectangle of the tile buffer that needs processing, and full-frame pixel
+ * coordinates are recovered as gid + (tileOriginX, tileOriginY). Sample
+ * coordinates are clamped to the tile buffer; the gather radius is covered by
+ * the tile overlap (estimateVulkanTileOverlap).
+ */
+
+layout(local_size_x = 32, local_size_y = 8, local_size_z = 1) in;
+
+const float PI = 3.14159265358979323846;
+const float GOLDEN_ANGLE = 2.39996322972865332; /* pi * (3 - sqrt(5)) */
+const uint K_BOKEH_SAMPLES = 128u;
+
+/* Bokeh parameter indices, extending the E1 (0..20) and E2 (21..33) buffers.
+ * Booleans are stored as 0.0 / 1.0 so the buffer stays homogeneous. */
+const uint kBokehEnabled = 34u;
+const uint kBokehRadius = 35u;             /* peak defocus radius, pixels */
+const uint kBokehFieldPower = 36u;         /* radial profile exponent */
+const uint kBokehBlades = 37u;             /* 0 = circular, >= 3 = polygon */
+const uint kBokehCurvature = 38u;          /* blade curvature 0..1 */
+const uint kBokehRotation = 39u;           /* degrees */
+const uint kBokehCatEye = 40u;             /* cat's-eye amount 0..1 */
+const uint kBokehRimBias = 41u;            /* rim bias 0..1 */
+const uint kBokehHighlightResponse = 42u;  /* highlight response 0..1 */
+const uint kBokehObstruction = 43u;        /* donut obstruction 0..1 */
+const uint kBokehSoftness = 44u;           /* aperture edge softness 0..1 */
+
+layout(std430, binding = 0) buffer DestinationPixels {
+  vec4 destinationPixels[];
+};
+
+layout(std430, binding = 1) readonly buffer EffectsParams {
+  float effectsParams[];
+};
+
+layout(std430, binding = 2) buffer BokehScratch {
+  vec4 bokehScratch[];
+};
+
+layout(push_constant) uniform CoreParams {
+  uint width;
+  uint height;
+  float filmExposureEv;
+  float filmGamma;
+  uint exposureCount;
+  int inputColorSpace;
+  int rgbToRawMethod;
+  uint colorSpaceCount;
+  uint transferLutSize;
+  float colorDecodeMin;
+  float colorDecodeMax;
+  uint hanatosWidth;
+  uint hanatosHeight;
+  uint _pad0;
+  uint _pad1;
+  uint _pad2;
+  int filmPushPullMode;
+  float filmPushPullStops;
+  uint fullWidth;
+  uint fullHeight;
+  uint tileOriginX;
+  uint tileOriginY;
+  uint activeOriginX;
+  uint activeOriginY;
+  uint activeWidth;
+  uint activeHeight;
+} params;
+
+float f(uint index) {
+  return effectsParams[index];
+}
+
+/* Bilinear sample of the destination buffer, clamped to the tile buffer. The
+ * sampler treats destinationPixels[i] as sitting at coordinate i. */
+vec4 sampleDestinationClamped(vec2 pos) {
+  const vec2 maxCoord = vec2(params.width - 1.0, params.height - 1.0);
+  const vec2 clamped = clamp(pos, vec2(0.0), maxCoord);
+  const ivec2 i0 = ivec2(floor(clamped));
+  const vec2 frac = clamped - vec2(i0);
+  const ivec2 i1 = min(i0 + ivec2(1), ivec2(params.width - 1, params.height - 1));
+
+  const uint base = uint(i0.y) * params.width;
+  const vec4 c00 = destinationPixels[base + uint(i0.x)];
+  const vec4 c10 = destinationPixels[base + uint(i1.x)];
+  const vec4 c01 = destinationPixels[uint(i1.y) * params.width + uint(i0.x)];
+  const vec4 c11 = destinationPixels[uint(i1.y) * params.width + uint(i1.x)];
+
+  const vec4 c0 = mix(c00, c10, frac.x);
+  const vec4 c1 = mix(c01, c11, frac.x);
+  return mix(c0, c1, frac.y);
+}
+
+/* Aperture weight at a kernel-space position q (unit disc), from the
+ * openfx-misc DiscBlades signed-distance model: a disc, or a polygon with
+ * `blades` curved blades blended by `curvature` and rotated by `rotation`.
+ * A LensStyle donut obstruction removes the kernel centre. */
+float apertureWeight(vec2 q, float blades, float curvature, float rotation,
+                     float obstruction, float softness) {
+  const float r = length(q);
+  /* Signed distance to the edge (positive inside), disc. */
+  float d = 1.0 - r;
+  if (blades >= 3.0 && curvature < 1.0) {
+    /* Polygon edge-line distance of the blade sector this sample falls in. */
+    const float sector = 2.0 * PI / blades;
+    float phi = atan(q.y, q.x) - rotation;
+    phi -= sector * floor(phi / sector); /* wrap into [0, sector) */
+    const float dline = cos(PI / blades) - r * cos(phi - PI / blades);
+    d = (1.0 - curvature) * dline + curvature * d;
+  }
+  /* Soft edge over the softness (a fraction of the kernel radius). */
+  const float soft = clamp(softness, 0.01, 0.5);
+  float weight = smoothstep(-soft, soft, d);
+  /* Donut obstruction: remove the kernel centre (LensStyle r1 = mu * r2). */
+  if (obstruction > 0.0) {
+    weight *= smoothstep(obstruction - soft, obstruction + soft, r);
+  }
+  return weight;
+}
+
+void main() {
+  const uvec2 activeGid = gl_GlobalInvocationID.xy;
+  const uint activeWidth = params.activeWidth == 0u ? params.width : params.activeWidth;
+  const uint activeHeight = params.activeHeight == 0u ? params.height : params.activeHeight;
+  if (activeGid.x >= activeWidth || activeGid.y >= activeHeight) {
+    return;
+  }
+
+  const uvec2 gid = activeGid + uvec2(params.activeOriginX, params.activeOriginY);
+  if (gid.x >= params.width || gid.y >= params.height) {
+    return;
+  }
+  const uint index = gid.y * params.width + gid.x;
+
+  if (params._pad0 == 1u) {
+    /* Copy-back: return the blurred scratch buffer to the destination. */
+    destinationPixels[index] = bokehScratch[index];
+    return;
+  }
+
+  /* Full-frame pixel coordinates and the radial defocus profile. The radial
+   * distance is the geometric distance from the frame centre to the pixel
+   * centre, normalised to the half-diagonal so the corners sit at r_norm = 1. */
+  const uvec2 fullPixel = gid + uvec2(params.tileOriginX, params.tileOriginY);
+  const vec2 fullSize = vec2(params.fullWidth, params.fullHeight);
+  const vec2 frameCentre = fullSize * 0.5;
+  const float halfDiag = length(fullSize) * 0.5;
+
+  const vec2 d = vec2(fullPixel) + 0.5 - frameCentre;
+  const float dLen = length(d);
+  const float rNorm = clamp(dLen / max(halfDiag, 1e-4), 0.0, 1.0);
+  const float radius = max(f(kBokehRadius), 0.0);
+  const float fieldPower = clamp(f(kBokehFieldPower), 0.0, 4.0);
+  const float R = radius * pow(max(rNorm, 1e-6), fieldPower);
+
+  /* Sub-pixel defocus needs no blur: copy the input through unchanged. */
+  if (R < 0.5) {
+    bokehScratch[index] = sampleDestinationClamped(vec2(gid));
+    return;
+  }
+
+  const float blades = f(kBokehBlades);
+  const float curvature = clamp(f(kBokehCurvature), 0.0, 1.0);
+  const float rotation = radians(f(kBokehRotation));
+  const float catEye = clamp(f(kBokehCatEye), 0.0, 1.0);
+  const float rimBias = clamp(f(kBokehRimBias), 0.0, 1.0);
+  const float highlightResponse = clamp(f(kBokehHighlightResponse), 0.0, 1.0);
+  const float obstruction = clamp(f(kBokehObstruction), 0.0, 0.9);
+  const float softness = f(kBokehSoftness);
+
+  /* Cat's-eye: the clip is an ellipse offset radially (away from the frame
+   * centre, so the centre-facing side of the bokeh is clipped) and compressed
+   * laterally; its strength scales with the pixel's off-axis distance. */
+  const vec2 radialDir = dLen > 1e-6 ? d / dLen : vec2(1.0, 0.0);
+  const vec2 tangentDir = vec2(-radialDir.y, radialDir.x);
+  const float catEyeStrength = catEye * rNorm;
+  const float catEyeB = max(1.0 - catEyeStrength * 0.7, 0.2);
+
+  vec4 accum = vec4(0.0);
+  float weightSum = 0.0;
+  for (uint i = 0u; i < K_BOKEH_SAMPLES; ++i) {
+    const float fi = float(i) + 0.5;
+    const float sr = sqrt(fi / float(K_BOKEH_SAMPLES));
+    const float theta = fi * GOLDEN_ANGLE;
+    const vec2 offset = vec2(cos(theta), sin(theta)) * (sr * R);
+    const vec4 srcColor = sampleDestinationClamped(vec2(gid) + offset);
+    const vec2 q = offset / R; /* kernel position, unit disc */
+    const float qR = length(q);
+
+    float w = apertureWeight(q, blades, curvature, rotation, obstruction, softness);
+    if (w <= 0.0) {
+      continue;
+    }
+
+    /* Cat's-eye elliptical clip. */
+    if (catEyeStrength > 0.0) {
+      const float qRad = dot(q, radialDir);
+      const float qTan = dot(q, tangentDir);
+      const float e = (qRad - catEyeStrength) * (qRad - catEyeStrength) +
+                      (qTan * qTan) / (catEyeB * catEyeB);
+      w *= 1.0 - smoothstep(0.75, 1.05, e);
+    }
+
+    /* Rim bias: radial intensity weighting towards the kernel rim. */
+    w *= 1.0 + rimBias * 2.0 * smoothstep(0.2, 1.0, qR);
+
+    /* Highlight response: bright source pixels contribute more (a highlight
+     * glow), an independent reimplementation of the OFX highlight control. */
+    if (highlightResponse > 0.0) {
+      const float lum = dot(srcColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+      w *= 1.0 + highlightResponse * lum;
+    }
+
+    accum += w * srcColor;
+    weightSum += w;
+  }
+
+  const vec4 centre = sampleDestinationClamped(vec2(gid));
+  bokehScratch[index] = weightSum > 1e-6 ? accum / weightSum : centre;
+}

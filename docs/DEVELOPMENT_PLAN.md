@@ -101,7 +101,29 @@ inside, and each is stated where it is enforced.
      rotation), cat's-eye, rim bias, highlight response, and the LensStyle
      aperture forward model (circular/polygonal/donut/cat-eye, defocus and
      diffraction PSFs). The largest phase; establishes the defocus machinery that
-     axial CA and Petzval reuse.
+     axial CA and Petzval reuse. Design settled 2026-12-11: the pass runs after
+     the E2 distortion warp and before the E1 gate/vignette (the lens defocus
+     precedes the gate). It is not point-wise, so it reads `destination` into a
+     tile-local `bokehScratch` that a copy-back dispatch returns to `destination`,
+     the same scratch pattern as E2. There is no depth map, so the circle of
+     confusion is driven by radial distance from the frame centre (a
+     field-curvature profile): `R(p) = radius * r_norm^fieldPower`, with `r_norm`
+     the distance from the frame centre normalised to the half-diagonal, giving
+     the sharp-centre / dissolving-corners look. Each output pixel gathers a fixed
+     number of samples (a Vogel spiral over the disc, so the cost is independent
+     of the radius) and weights each by the aperture shape, the rim bias and a
+     highlight response. The aperture is the openfx-misc DiscBlades signed-distance
+     model (a disc, or a polygon with `blades` curved blades blended by
+     `curvature` and rotated by `rotation`), with a LensStyle donut obstruction
+     and a cat's-eye elliptical clip that scales with the pixel's off-axis
+     distance. The parameter set (11 fields: on, radius, fieldPower, blades,
+     curvature, rotation, catEye, rimBias, highlightResponse, obstruction,
+     softness) extends the `effectsParams` float buffer (indices 34..44); the
+     gather radius joins `estimateVulkanTileOverlap` as a spatial radius. The
+     LensStyle diffraction starburst (an FFT of the aperture) is deferred; the
+     highlight response is an independent luminance-weighted kernel reimplementation.
+     This establishes the variable-radius defocus machinery that E4 axial CA and
+     E6 Petzval reuse.
    - **E4 Chromatic Aberration.** Lateral CA (lensfun TCA model plus darktable
      shift maths, radial and tangential R/B shifts) and axial CA (per-channel
      defocus, colour blur, purple fringe) reusing the E3 defocus machinery.

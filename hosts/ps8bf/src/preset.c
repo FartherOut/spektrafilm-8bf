@@ -227,7 +227,18 @@ static const sf_pfield sf_pfields[] =
   PF(distortion_scale_y, PT_F32),
   PF(distortion_ax, PT_F32),
   PF(distortion_ay, PT_F32),
-  PF(distortion_focal_length, PT_F32)
+  PF(distortion_focal_length, PT_F32),
+  PF(bokeh_on, PT_I32),
+  PF(bokeh_radius, PT_F32),
+  PF(bokeh_field_power, PT_F32),
+  PF(bokeh_blades, PT_I32),
+  PF(bokeh_curvature, PT_F32),
+  PF(bokeh_rotation, PT_F32),
+  PF(bokeh_cat_eye, PT_F32),
+  PF(bokeh_rim_bias, PT_F32),
+  PF(bokeh_highlight_response, PT_F32),
+  PF(bokeh_obstruction, PT_F32),
+  PF(bokeh_softness, PT_F32)
 };
 
 #define SF_PF_COUNT (sizeof sf_pfields / sizeof sf_pfields[0])

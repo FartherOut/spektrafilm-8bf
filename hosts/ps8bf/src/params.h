@@ -29,7 +29,7 @@ extern "C" {
 
 /* Four-char tag: 'SFP1'. */
 #define SF_PARAMS_BLOCK_MAGIC 0x31504653u
-#define SF_PARAMS_BLOCK_VERSION 25
+#define SF_PARAMS_BLOCK_VERSION 26
 
 /* Highest halation ceiling the surface accepts, um. The GUI's "Sigma max um"
  * slider stops here and sf_params_validate() rejects anything above it, so the
@@ -264,6 +264,24 @@ typedef struct sf_params_block
   float distortion_ax;              /* asymmetric distortion x */
   float distortion_ay;              /* asymmetric distortion y */
   float distortion_focal_length;    /* mm, fisheye projection */
+
+  /* Effects family (E3: Bokeh). Defaults off, so an unedited block renders
+   * exactly as before. The defocus runs after the E2 distortion warp and
+   * before the E1 pass (the lens defocus precedes the gate). There is no depth
+   * map, so the circle of confusion is a field-curvature profile driven by
+   * radial distance from the frame centre: R = radius * r_norm^field_power.
+   * The aperture is the openfx-misc DiscBlades signed-distance model. */
+  int32_t bokeh_on;
+  float bokeh_radius;               /* peak defocus radius, pixels (0..128) */
+  float bokeh_field_power;          /* radial profile exponent (0..4) */
+  int32_t bokeh_blades;             /* 0 = circular, >= 3 = polygon */
+  float bokeh_curvature;            /* blade curvature 0..1 */
+  float bokeh_rotation;             /* degrees */
+  float bokeh_cat_eye;              /* cat's-eye amount 0..1 */
+  float bokeh_rim_bias;             /* rim bias 0..1 */
+  float bokeh_highlight_response;   /* highlight response 0..1 */
+  float bokeh_obstruction;          /* donut obstruction 0..1 */
+  float bokeh_softness;             /* aperture edge softness 0..1 */
 
   /* pad to a fixed, stable size */
   uint8_t reserved[8];

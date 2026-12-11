@@ -350,6 +350,27 @@ struct RenderParams {
   float distortionAy = 0.0f;           /* asymmetric distortion y */
   float distortionFocalLength = 0.0f;  /* mm, fisheye projection */
 
+  /* --- Effects family (E3: Bokeh) ------------------------------------------
+   * The bokeh defocus runs after the E2 (Lens Distortion) warp and before the
+   * E1 (Film Gate + Vignette) pass: the lens defocus precedes the gate. It is
+   * not point-wise, so it gathers each output pixel from the destination into a
+   * tile-local scratch buffer that a copy-back dispatch returns to the
+   * destination, leaving E1 and FormatConvert untouched. There is no depth map,
+   * so the circle of confusion is a field-curvature profile driven by radial
+   * distance from the frame centre. Defaults to off, so an unedited parameter
+   * set renders exactly as before. See docs/DEVELOPMENT_PLAN.md item 9. */
+  bool bokehEnabled = false;
+  float bokehRadius = 24.0f;           /* peak defocus radius, pixels (0..128) */
+  float bokehFieldPower = 2.0f;        /* radial profile exponent (0..4) */
+  int32_t bokehBlades = 0;             /* 0 = circular, >= 3 = polygon */
+  float bokehCurvature = 0.0f;         /* blade curvature 0..1 */
+  float bokehRotation = 0.0f;          /* degrees */
+  float bokehCatEye = 0.0f;            /* cat's-eye amount 0..1 */
+  float bokehRimBias = 0.0f;           /* rim bias 0..1 */
+  float bokehHighlightResponse = 0.0f; /* highlight response 0..1 */
+  float bokehObstruction = 0.0f;       /* donut obstruction 0..1 */
+  float bokehSoftness = 0.1f;          /* aperture edge softness 0..1 */
+
   GpuRenderTilingMode gpuRenderTiling = GpuRenderTilingMode::LegacyFullFrame;
 };
 
