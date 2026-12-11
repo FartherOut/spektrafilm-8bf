@@ -11,7 +11,7 @@ shader compiler and no scientific Python stack.
 | File | Renderer request | Source |
 |------|------------------|--------|
 | `shaders/<Name>.comp.spv` (ten) | `shaders/<Name>.comp.spv` | compiled from `upstream/spektrafilm-ofx/shaders/vulkan/<Name>.comp` |
-| `shaders/SpektraEffects.comp.spv` | `shaders/SpektraEffects.comp.spv` | compiled from `spektra-core/gpu/shaders/SpektraEffects.comp` (our own) |
+| `shaders/SpektraEffects.comp.spv`, `shaders/SpektraDistortion.comp.spv`, `shaders/SpektraBokeh.comp.spv`, `shaders/SpektraChromaticAberration.comp.spv` | `shaders/<Name>.comp.spv` | compiled from `spektra-core/gpu/shaders/<Name>.comp` (our own) |
 | `SpektraOutputGamutCompression.f32` | `SpektraOutputGamutCompression.f32` | `spektra-core/gpu/tools/generate_profile_curves.py` |
 
 The spectra LUT (`SpektraHanatos2025Spectra.f32`) is deliberately **not** here:
@@ -24,7 +24,7 @@ saves about 11.9 MB in the shipped binary.
 
 The shipping build (MSVC on Windows, and the mingw validation build) must keep
 its prerequisite list short: Visual Studio, CMake and a plain Python 3. The
-ten SPIR-V modules would otherwise need `glslc` at build time, and the
+SPIR-V shader modules would otherwise need `glslc` at build time, and the
 output-gamut LUT would otherwise need the full profile-curve generator
 (numpy, scipy, colour-science) on the build machine. Both artefacts are
 deterministic and derived from the *pinned* OFX submodule, so they are

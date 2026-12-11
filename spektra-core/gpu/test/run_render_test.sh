@@ -20,7 +20,8 @@
 #      renderCoreBootstrap pass sequence, "space" the space-preserving output
 #      path (output colour space == input colour space), "effects" the Effects
 #      family E1 pass (Film Gate + Vignette), "distortion" the E2 pass (Lens
-#      Distortion), "bokeh" the E3 pass (Bokeh). Each mode is run once per
+#      Distortion), "bokeh" the E3 pass (Bokeh), "chromatic" the E4 pass
+#      (Chromatic Aberration). Each mode is run once per
 #      compute-capable device, so the GPU path is validated across vendors and
 #      driver implementations rather than against a single highest-scoring card.
 #
@@ -33,7 +34,7 @@
 # default is python3. See regenerate_profile_curves.sh for the remedy message.
 #
 # Usage:
-#   run_render_test.sh [copy|full|space|effects|distortion|bokeh]   (default: full)
+#   run_render_test.sh [copy|full|space|effects|distortion|bokeh|chromatic]   (default: full)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

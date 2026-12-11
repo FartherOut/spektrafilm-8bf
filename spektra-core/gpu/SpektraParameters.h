@@ -371,6 +371,28 @@ struct RenderParams {
   float bokehObstruction = 0.0f;       /* donut obstruction 0..1 */
   float bokehSoftness = 0.1f;          /* aperture edge softness 0..1 */
 
+  /* --- Effects family (E4: Chromatic Aberration) ---------------------------
+   * The chromatic aberration pass runs after the E3 (Bokeh) defocus and before
+   * the E1 (Film Gate + Vignette) pass: the lens CA precedes the gate. It is
+   * not point-wise, so it samples the destination through the CA map into a
+   * tile-local scratch buffer that a copy-back dispatch returns to the
+   * destination, leaving E1 and FormatConvert untouched. The model has two
+   * parts: a per-channel lateral coordinate remap (lensfun TCA spirit) and a
+   * per-channel axial defocus reusing the E3 Vogel-spiral gather. Defaults to
+   * off, so an unedited parameter set renders exactly as before. See
+   * docs/DEVELOPMENT_PLAN.md item 9. */
+  bool chromaticAberrationEnabled = false;
+  float chromaticAberrationLateralAmountR = 0.0f;  /* R channel radial split amount */
+  float chromaticAberrationLateralAmountB = 0.0f;  /* B channel radial split amount */
+  float chromaticAberrationEdgeBias = 2.0f;        /* radial profile exponent (0.5..4) */
+  float chromaticAberrationTangential = 0.0f;      /* tangential shear (ACM-style) */
+  float chromaticAberrationAxialAmount = 0.0f;     /* per-channel defocus difference 0..1 */
+  float chromaticAberrationAxialRadius = 0.0f;     /* peak axial defocus radius, pixels (0..64) */
+  float chromaticAberrationAxialFieldPower = 2.0f; /* axial radial profile exponent (0..4) */
+  float chromaticAberrationPurpleFringe = 0.0f;    /* purple fringe tint 0..1 */
+  float chromaticAberrationColourBlur = 0.0f;      /* colour blur amount 0..1 */
+  float chromaticAberrationMix = 1.0f;             /* overall mix 0..1 */
+
   GpuRenderTilingMode gpuRenderTiling = GpuRenderTilingMode::LegacyFullFrame;
 };
 

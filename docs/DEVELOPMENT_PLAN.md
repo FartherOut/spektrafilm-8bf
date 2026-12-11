@@ -127,6 +127,31 @@ inside, and each is stated where it is enforced.
    - **E4 Chromatic Aberration.** Lateral CA (lensfun TCA model plus darktable
      shift maths, radial and tangential R/B shifts) and axial CA (per-channel
      defocus, colour blur, purple fringe) reusing the E3 defocus machinery.
+     Design settled 2026-12-11: the pass runs after the E3 bokeh and before the
+     E1 gate/vignette (the lens CA precedes the gate). It is not point-wise, so
+     it reads `destination` into a tile-local `chromaticAberrationScratch` that a
+     copy-back dispatch returns to `destination`, the same scratch pattern as E2
+     and E3. The model has two parts. *Lateral CA* is a per-channel coordinate
+     remap in the lensfun TCA spirit: the R and B channels are sampled at
+     radially scaled positions about the frame centre, `p_c = centre + (p -
+     centre) * s_c(r)`, where `s_c(r) = 1 + amount_c * r^edgeBias` and `r` is the
+     distance from the centre normalised to the half-diagonal (the same
+     normalisation E2 and E3 use). The `amount_c` for R and B are independent
+     (so the split can be asymmetric, matching the lensfun LINEAR/POLY3 kr/kb and
+     vr/vb parameters), G stays at 1.0, and an optional tangential term adds the
+     ACM-style `2*(a4*y + a5*x)` shear. *Axial CA* is a per-channel defocus that
+     reuses the E3 Vogel-spiral gather: each channel gathers with its own radius
+     `R_c = axialRadius * r^axialFieldPower`, so the channels come to focus at
+     slightly different field positions and produce the purple-fringe / colour-
+     blur look. The two parts compose: the lateral remap picks the sample
+     position, the axial gather blurs around it. The parameter set (11 fields:
+     on, lateralAmountR, lateralAmountB, edgeBias, tangential, axialAmount,
+     axialRadius, axialFieldPower, purpleFringe, colourBlur, mix) extends the
+     `effectsParams` float buffer (indices 45..55); the gather radius
+     joins `estimateVulkanTileOverlap` as a spatial radius. The lensfun POLY3 and
+     full ACM models are reference-only; the implemented form is the closed-form
+     radial scale plus tangential shear, which covers the visible behaviour
+     without the iterative raw-sensel correction darktable uses.
    - **E5 Coma and the Seidel/Zernike engine.** A Zernike/Seidel aberration
      framework built in our own engine, driving the OFX coma group (edge coma,
      field onset/falloff, orientation, tangential spread, RGB scale, shared

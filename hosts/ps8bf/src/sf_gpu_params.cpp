@@ -408,6 +408,23 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->bokehObstruction = b->bokeh_obstruction;
   out->bokehSoftness = b->bokeh_softness;
 
+  /* --- effects family (E4: chromatic aberration) ----------------------------
+   * Defaults off, so an unedited block renders exactly as before. The pass
+   * runs after the E3 bokeh defocus and before the E1 pass; the model fields
+   * are passed straight through, sf_params_validate() has already bounded
+   * them. */
+  out->chromaticAberrationEnabled = b->chromatic_aberration_on != 0;
+  out->chromaticAberrationLateralAmountR = b->chromatic_aberration_lateral_amount_r;
+  out->chromaticAberrationLateralAmountB = b->chromatic_aberration_lateral_amount_b;
+  out->chromaticAberrationEdgeBias = b->chromatic_aberration_edge_bias;
+  out->chromaticAberrationTangential = b->chromatic_aberration_tangential;
+  out->chromaticAberrationAxialAmount = b->chromatic_aberration_axial_amount;
+  out->chromaticAberrationAxialRadius = b->chromatic_aberration_axial_radius;
+  out->chromaticAberrationAxialFieldPower = b->chromatic_aberration_axial_field_power;
+  out->chromaticAberrationPurpleFringe = b->chromatic_aberration_purple_fringe;
+  out->chromaticAberrationColourBlur = b->chromatic_aberration_colour_blur;
+  out->chromaticAberrationMix = b->chromatic_aberration_mix;
+
   /* Fields the host does not expose keep their RenderParams{} defaults:
    * renderOutput, the hdr_* family, grainAnimate, the grainSynthesis_* family.
    * The host's legacy sim-build grain scales (grain_blur, grain_granularity,

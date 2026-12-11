@@ -29,7 +29,7 @@ extern "C" {
 
 /* Four-char tag: 'SFP1'. */
 #define SF_PARAMS_BLOCK_MAGIC 0x31504653u
-#define SF_PARAMS_BLOCK_VERSION 26
+#define SF_PARAMS_BLOCK_VERSION 27
 
 /* Highest halation ceiling the surface accepts, um. The GUI's "Sigma max um"
  * slider stops here and sf_params_validate() rejects anything above it, so the
@@ -282,6 +282,24 @@ typedef struct sf_params_block
   float bokeh_highlight_response;   /* highlight response 0..1 */
   float bokeh_obstruction;          /* donut obstruction 0..1 */
   float bokeh_softness;             /* aperture edge softness 0..1 */
+
+  /* Effects family (E4: Chromatic Aberration). Defaults off, so an unedited
+   * block renders exactly as before. The pass runs after the E3 bokeh defocus
+   * and before the E1 pass (the lens CA precedes the gate). The model has two
+   * parts: a per-channel lateral coordinate remap in the lensfun TCA spirit
+   * (independent R/B radial split amounts plus an optional tangential shear)
+   * and a per-channel axial defocus reusing the E3 Vogel-spiral gather. */
+  int32_t chromatic_aberration_on;
+  float chromatic_aberration_lateral_amount_r; /* R channel radial split amount */
+  float chromatic_aberration_lateral_amount_b; /* B channel radial split amount */
+  float chromatic_aberration_edge_bias;        /* radial profile exponent (0.5..4) */
+  float chromatic_aberration_tangential;       /* tangential shear (ACM-style) */
+  float chromatic_aberration_axial_amount;     /* per-channel defocus difference 0..1 */
+  float chromatic_aberration_axial_radius;     /* peak axial defocus radius, pixels (0..64) */
+  float chromatic_aberration_axial_field_power; /* axial radial profile exponent (0..4) */
+  float chromatic_aberration_purple_fringe;    /* purple fringe tint 0..1 */
+  float chromatic_aberration_colour_blur;      /* colour blur amount 0..1 */
+  float chromatic_aberration_mix;              /* overall mix 0..1 */
 
   /* pad to a fixed, stable size */
   uint8_t reserved[8];

@@ -238,7 +238,18 @@ static const sf_pfield sf_pfields[] =
   PF(bokeh_rim_bias, PT_F32),
   PF(bokeh_highlight_response, PT_F32),
   PF(bokeh_obstruction, PT_F32),
-  PF(bokeh_softness, PT_F32)
+  PF(bokeh_softness, PT_F32),
+  PF(chromatic_aberration_on, PT_I32),
+  PF(chromatic_aberration_lateral_amount_r, PT_F32),
+  PF(chromatic_aberration_lateral_amount_b, PT_F32),
+  PF(chromatic_aberration_edge_bias, PT_F32),
+  PF(chromatic_aberration_tangential, PT_F32),
+  PF(chromatic_aberration_axial_amount, PT_F32),
+  PF(chromatic_aberration_axial_radius, PT_F32),
+  PF(chromatic_aberration_axial_field_power, PT_F32),
+  PF(chromatic_aberration_purple_fringe, PT_F32),
+  PF(chromatic_aberration_colour_blur, PT_F32),
+  PF(chromatic_aberration_mix, PT_F32)
 };
 
 #define SF_PF_COUNT (sizeof sf_pfields / sizeof sf_pfields[0])

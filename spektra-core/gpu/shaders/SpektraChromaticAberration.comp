@@ -1,0 +1,265 @@
+#version 450
+/* SpektraChromaticAberration.comp -- the Effects family pass (E4: Chromatic
+ * Aberration).
+ *
+ * Runs after the E3 (Bokeh) defocus and before the E1 (Film Gate + Vignette)
+ * pass: the lens chromatic aberration precedes the gate. It is not point-wise,
+ * so it reads the destination buffer and writes a tile-local scratch buffer
+ * that a copy-back dispatch returns to the destination, leaving E1 and
+ * FormatConvert untouched. Two dispatches share this shader, selected by
+ * push-constant _pad0:
+ *
+ *   _pad0 == 0  remap:   sample each channel through the CA map and write the
+ *                        tile-local scratch buffer.
+ *   _pad0 == 1  copy-back: copy the scratch buffer back to the destination.
+ *
+ * The model has two parts, both in the lensfun TCA spirit.
+ *
+ * Lateral CA is a per-channel coordinate remap: the R and B channels are
+ * sampled at radially scaled positions about the frame centre,
+ *
+ *   p_c = centre + (p - centre) * s_c(r),   s_c(r) = 1 + amount_c * r^edgeBias
+ *
+ * with r the distance from the centre normalised to the half-diagonal (the
+ * normalisation E2 and E3 use). The amount_c for R and B are independent, so
+ * the split can be asymmetric (matching the lensfun LINEAR/POLY3 kr/kb and
+ * vr/vb parameters); G stays at 1.0. An optional tangential term adds the
+ * ACM-style shear 2*(a4*y + a5*x) as a displacement perpendicular to the
+ * radial direction.
+ *
+ * Axial CA is a per-channel defocus that reuses the E3 Vogel-spiral gather:
+ * each channel gathers with its own radius R_c = axialRadius * r^axialFieldPower
+ * scaled by a per-channel factor, so the channels come to focus at slightly
+ * different field positions and produce the purple-fringe / colour-blur look.
+ * The two parts compose: the lateral remap picks the sample position, the axial
+ * gather blurs around it.
+ *
+ * Indexing follows the vendored ScannerPost convention: the active rect is the
+ * sub-rectangle of the tile buffer that needs processing, and full-frame pixel
+ * coordinates are recovered as gid + (tileOriginX, tileOriginY). Sample
+ * coordinates are clamped to the tile buffer; the gather radius is covered by
+ * the tile overlap (estimateVulkanTileOverlap). See
+ * docs/EFFECTS_FAMILY_REFERENCES.md and the provenance ledger.
+ */
+
+layout(local_size_x = 32, local_size_y = 8, local_size_z = 1) in;
+
+const float GOLDEN_ANGLE = 2.39996322972865332; /* pi * (3 - sqrt(5)) */
+const uint K_CA_SAMPLES = 32u;
+
+/* Chromatic aberration parameter indices, extending the E1 (0..20), E2
+ * (21..33) and E3 (34..44) buffers. Booleans are stored as 0.0 / 1.0 so the
+ * buffer stays homogeneous. */
+const uint kCAEnabled = 45u;
+const uint kCALateralAmountR = 46u;   /* R channel radial split amount */
+const uint kCALateralAmountB = 47u;   /* B channel radial split amount */
+const uint kCAEdgeBias = 48u;         /* radial profile exponent 0.5..4 */
+const uint kCATangential = 49u;       /* tangential shear (ACM-style) */
+const uint kCAAxialAmount = 50u;      /* per-channel defocus difference 0..1 */
+const uint kCAAxialRadius = 51u;      /* peak axial defocus radius, pixels */
+const uint kCAAxialFieldPower = 52u;  /* axial radial profile exponent */
+const uint kCAPurpleFringe = 53u;     /* purple fringe tint 0..1 */
+const uint kCAColourBlur = 54u;       /* colour blur amount 0..1 */
+const uint kCAMix = 55u;              /* overall mix 0..1 */
+
+layout(std430, binding = 0) buffer DestinationPixels {
+  vec4 destinationPixels[];
+};
+
+layout(std430, binding = 1) readonly buffer EffectsParams {
+  float effectsParams[];
+};
+
+layout(std430, binding = 2) buffer ChromaticAberrationScratch {
+  vec4 chromaticAberrationScratch[];
+};
+
+layout(push_constant) uniform CoreParams {
+  uint width;
+  uint height;
+  float filmExposureEv;
+  float filmGamma;
+  uint exposureCount;
+  int inputColorSpace;
+  int rgbToRawMethod;
+  uint colorSpaceCount;
+  uint transferLutSize;
+  float colorDecodeMin;
+  float colorDecodeMax;
+  uint hanatosWidth;
+  uint hanatosHeight;
+  uint _pad0;
+  uint _pad1;
+  uint _pad2;
+  int filmPushPullMode;
+  float filmPushPullStops;
+  uint fullWidth;
+  uint fullHeight;
+  uint tileOriginX;
+  uint tileOriginY;
+  uint activeOriginX;
+  uint activeOriginY;
+  uint activeWidth;
+  uint activeHeight;
+} params;
+
+float f(uint index) {
+  return effectsParams[index];
+}
+
+/* Bilinear sample of the destination buffer, clamped to the tile buffer. The
+ * sampler treats destinationPixels[i] as sitting at coordinate i. */
+vec4 sampleDestinationClamped(vec2 pos) {
+  const vec2 maxCoord = vec2(params.width - 1.0, params.height - 1.0);
+  const vec2 clamped = clamp(pos, vec2(0.0), maxCoord);
+  const ivec2 i0 = ivec2(floor(clamped));
+  const vec2 frac = clamped - vec2(i0);
+  const ivec2 i1 = min(i0 + ivec2(1), ivec2(params.width - 1, params.height - 1));
+
+  const uint base = uint(i0.y) * params.width;
+  const vec4 c00 = destinationPixels[base + uint(i0.x)];
+  const vec4 c10 = destinationPixels[base + uint(i1.x)];
+  const vec4 c01 = destinationPixels[uint(i1.y) * params.width + uint(i0.x)];
+  const vec4 c11 = destinationPixels[uint(i1.y) * params.width + uint(i1.x)];
+
+  const vec4 c0 = mix(c00, c10, frac.x);
+  const vec4 c1 = mix(c01, c11, frac.x);
+  return mix(c0, c1, frac.y);
+}
+
+/* Vogel-spiral gather of a single channel around a tile-buffer centre position
+ * with a given radius. The spiral's r = R*sqrt((i+0.5)/N) keeps the cost
+ * independent of the radius. A sub-pixel radius needs no blur, so the centre
+ * sample is returned unchanged. */
+vec4 gatherChannel(vec2 centre, float radius) {
+  if (radius < 0.5) {
+    return sampleDestinationClamped(centre);
+  }
+  vec4 accum = vec4(0.0);
+  float weightSum = 0.0;
+  for (uint i = 0u; i < K_CA_SAMPLES; ++i) {
+    const float fi = float(i) + 0.5;
+    const float sr = sqrt(fi / float(K_CA_SAMPLES));
+    const float theta = fi * GOLDEN_ANGLE;
+    const vec2 offset = vec2(cos(theta), sin(theta)) * (sr * radius);
+    accum += sampleDestinationClamped(centre + offset);
+    weightSum += 1.0;
+  }
+  return weightSum > 1e-6 ? accum / weightSum : sampleDestinationClamped(centre);
+}
+
+void main() {
+  const uvec2 activeGid = gl_GlobalInvocationID.xy;
+  const uint activeWidth = params.activeWidth == 0u ? params.width : params.activeWidth;
+  const uint activeHeight = params.activeHeight == 0u ? params.height : params.activeHeight;
+  if (activeGid.x >= activeWidth || activeGid.y >= activeHeight) {
+    return;
+  }
+
+  const uvec2 gid = activeGid + uvec2(params.activeOriginX, params.activeOriginY);
+  if (gid.x >= params.width || gid.y >= params.height) {
+    return;
+  }
+  const uint index = gid.y * params.width + gid.x;
+
+  if (params._pad0 == 1u) {
+    /* Copy-back: return the remapped scratch buffer to the destination. */
+    destinationPixels[index] = chromaticAberrationScratch[index];
+    return;
+  }
+
+  /* Full-frame pixel coordinates and the radial profile. The radial distance is
+   * the geometric distance from the frame centre to the pixel centre,
+   * normalised to the half-diagonal so the corners sit at rNorm = 1. */
+  const uvec2 fullPixel = gid + uvec2(params.tileOriginX, params.tileOriginY);
+  const vec2 fullSize = vec2(params.fullWidth, params.fullHeight);
+  const vec2 frameCentre = fullSize * 0.5;
+  const float halfDiag = length(fullSize) * 0.5;
+
+  const vec2 d = vec2(fullPixel) + 0.5 - frameCentre;
+  const float dLen = length(d);
+  const float rNorm = clamp(dLen / max(halfDiag, 1e-4), 0.0, 1.0);
+
+  /* Lateral CA: per-channel radial scale about the frame centre. The pixel
+   * offset d from the centre is scaled by s_c(r) = 1 + amount_c * r^edgeBias
+   * for each channel, so the R and B amounts are independent and the split can
+   * be asymmetric (matching the lensfun LINEAR/POLY3 kr/kb and vr/vb
+   * parameters); G stays at 1.0. */
+  const float amountR = f(kCALateralAmountR);
+  const float amountB = f(kCALateralAmountB);
+  const float edgeBias = clamp(f(kCAEdgeBias), 0.5, 4.0);
+  const float tangential = f(kCATangential);
+
+  const float radialFactor = pow(max(rNorm, 1e-6), edgeBias);
+  const float sR = 1.0 + amountR * radialFactor;
+  const float sB = 1.0 + amountB * radialFactor;
+
+  /* Tangential shear: a displacement perpendicular to the radial direction,
+   * the ACM-style 2*(a4*y + a5*x) term reduced to its leading shear. It is
+   * applied to the split channels R and B. */
+  const vec2 tangent = dLen > 1e-6 ? vec2(-d.y, d.x) / max(dLen, 1e-4) : vec2(1.0, 0.0);
+  const vec2 tangentialOffset = tangential * tangent * dLen;
+
+  /* Denormalise the per-channel sample positions back to full-frame pixels,
+   * then to tile-buffer coordinates. The map is evaluated at pixel centres (the
+   * +0.5 in d), so frameCentre + d * s_c is a pixel-centre coordinate; the
+   * sampler treats destinationPixels[i] as sitting at coordinate i, so shift by
+   * half a pixel to reconcile the two. With neutral parameters this makes the
+   * remap the identity. */
+  const vec2 sourceTileR = frameCentre + d * sR + tangentialOffset - vec2(params.tileOriginX, params.tileOriginY) - 0.5;
+  const vec2 sourceTileG = frameCentre + d - vec2(params.tileOriginX, params.tileOriginY) - 0.5;
+  const vec2 sourceTileB = frameCentre + d * sB + tangentialOffset - vec2(params.tileOriginX, params.tileOriginY) - 0.5;
+
+  /* Axial CA: per-channel defocus. Each channel gathers with its own radius
+   * R_c = axialRadius * r^axialFieldPower scaled by a per-channel factor, so
+   * the channels come to focus at slightly different field positions. */
+  const float axialAmount = clamp(f(kCAAxialAmount), 0.0, 1.0);
+  const float axialRadius = max(f(kCAAxialRadius), 0.0);
+  const float axialFieldPower = clamp(f(kCAAxialFieldPower), 0.0, 4.0);
+  const float axialBase = axialRadius * pow(max(rNorm, 1e-6), axialFieldPower);
+  const float radiusR = axialBase * (1.0 + axialAmount * 0.5);
+  const float radiusG = axialBase;
+  const float radiusB = axialBase * (1.0 - axialAmount * 0.5);
+
+  vec4 result;
+  if (axialRadius < 0.5) {
+    /* No axial defocus: a plain per-channel lateral remap. */
+    result = vec4(
+      sampleDestinationClamped(sourceTileR).r,
+      sampleDestinationClamped(sourceTileG).g,
+      sampleDestinationClamped(sourceTileB).b,
+      sampleDestinationClamped(sourceTileG).a
+    );
+  } else {
+    /* Lateral remap picks the sample position, axial gather blurs around it. */
+    result = vec4(
+      gatherChannel(sourceTileR, radiusR).r,
+      gatherChannel(sourceTileG, radiusG).g,
+      gatherChannel(sourceTileB, radiusB).b,
+      sampleDestinationClamped(sourceTileG).a
+    );
+  }
+
+  /* Purple fringe: a magenta tint that grows with the off-axis distance, the
+   * visible signature of axial CA in the corners. */
+  const float purpleFringe = clamp(f(kCAPurpleFringe), 0.0, 1.0);
+  if (purpleFringe > 0.0) {
+    const float fringe = purpleFringe * rNorm;
+    result.rgb += vec3(fringe * 0.5, 0.0, fringe * 0.5);
+  }
+
+  /* Colour blur: desaturate towards the local mean as the amount grows, a
+   * cheap stand-in for the chroma blur of a strongly defocused channel. */
+  const float colourBlur = clamp(f(kCAColourBlur), 0.0, 1.0);
+  if (colourBlur > 0.0) {
+    const float lum = dot(result.rgb, vec3(0.2126, 0.7152, 0.0722));
+    result.rgb = mix(result.rgb, vec3(lum), colourBlur);
+  }
+
+  /* Overall mix against the unmodified input. */
+  const float mixAmount = clamp(f(kCAMix), 0.0, 1.0);
+  const vec4 original = sampleDestinationClamped(vec2(gid));
+  result = mix(original, result, mixAmount);
+
+  chromaticAberrationScratch[index] = result;
+}

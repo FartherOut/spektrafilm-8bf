@@ -243,6 +243,22 @@ void sf_params_init(sf_params_block *b)
   b->bokeh_highlight_response = 0.0f;
   b->bokeh_obstruction = 0.0f;
   b->bokeh_softness = 0.1f;
+
+  /* Effects family (E4): off by default, so an unedited block renders exactly
+   * as before. The neutral defaults match the renderer's RenderParams: no
+   * lateral split, a quadratic radial profile, no tangential shear, no axial
+   * defocus, no purple fringe or colour blur, and a full mix. */
+  b->chromatic_aberration_on = 0;
+  b->chromatic_aberration_lateral_amount_r = 0.0f;
+  b->chromatic_aberration_lateral_amount_b = 0.0f;
+  b->chromatic_aberration_edge_bias = 2.0f;
+  b->chromatic_aberration_tangential = 0.0f;
+  b->chromatic_aberration_axial_amount = 0.0f;
+  b->chromatic_aberration_axial_radius = 0.0f;
+  b->chromatic_aberration_axial_field_power = 2.0f;
+  b->chromatic_aberration_purple_fringe = 0.0f;
+  b->chromatic_aberration_colour_blur = 0.0f;
+  b->chromatic_aberration_mix = 1.0f;
 }
 
 int sf_params_validate(const sf_params_block *b)
@@ -530,6 +546,38 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->bokeh_obstruction)) return 95;
   if(!(b->bokeh_softness >= 0.0f && b->bokeh_softness <= 1.0f) ||
      !isfinite(b->bokeh_softness)) return 96;
+
+  /* Effects family (E4): the on/off flag is 0 or 1; the lateral split amounts
+   * are the per-channel radial scale deviations about the frame centre (the
+   * lensfun LINEAR/POLY3 kr/kb and vr/vb spirit, where a real lens sits within
+   * about +/-0.01 and 0.1 is an extreme); the edge bias matches the shader's
+   * clamp and the purzos reference range (0.5..4); the tangential shear is the
+   * ACM-style alpha4/alpha5 range (+/-0.01); the axial amount is 0..1; the
+   * axial radius ceiling matches the renderer's kVulkanChromaticAberrationRadiusPx
+   * tile overlap, so the gather radius and the reserved overlap cannot drift
+   * apart; the axial field power matches the shader's clamp (0..4); the purple
+   * fringe, colour blur and mix are 0..1. */
+  if(b->chromatic_aberration_on < 0 || b->chromatic_aberration_on > 1) return 97;
+  if(!(b->chromatic_aberration_lateral_amount_r >= -0.1f && b->chromatic_aberration_lateral_amount_r <= 0.1f) ||
+     !isfinite(b->chromatic_aberration_lateral_amount_r)) return 98;
+  if(!(b->chromatic_aberration_lateral_amount_b >= -0.1f && b->chromatic_aberration_lateral_amount_b <= 0.1f) ||
+     !isfinite(b->chromatic_aberration_lateral_amount_b)) return 99;
+  if(!(b->chromatic_aberration_edge_bias >= 0.5f && b->chromatic_aberration_edge_bias <= 4.0f) ||
+     !isfinite(b->chromatic_aberration_edge_bias)) return 100;
+  if(!(b->chromatic_aberration_tangential >= -0.01f && b->chromatic_aberration_tangential <= 0.01f) ||
+     !isfinite(b->chromatic_aberration_tangential)) return 101;
+  if(!(b->chromatic_aberration_axial_amount >= 0.0f && b->chromatic_aberration_axial_amount <= 1.0f) ||
+     !isfinite(b->chromatic_aberration_axial_amount)) return 102;
+  if(!(b->chromatic_aberration_axial_radius >= 0.0f && b->chromatic_aberration_axial_radius <= 64.0f) ||
+     !isfinite(b->chromatic_aberration_axial_radius)) return 103;
+  if(!(b->chromatic_aberration_axial_field_power >= 0.0f && b->chromatic_aberration_axial_field_power <= 4.0f) ||
+     !isfinite(b->chromatic_aberration_axial_field_power)) return 104;
+  if(!(b->chromatic_aberration_purple_fringe >= 0.0f && b->chromatic_aberration_purple_fringe <= 1.0f) ||
+     !isfinite(b->chromatic_aberration_purple_fringe)) return 105;
+  if(!(b->chromatic_aberration_colour_blur >= 0.0f && b->chromatic_aberration_colour_blur <= 1.0f) ||
+     !isfinite(b->chromatic_aberration_colour_blur)) return 106;
+  if(!(b->chromatic_aberration_mix >= 0.0f && b->chromatic_aberration_mix <= 1.0f) ||
+     !isfinite(b->chromatic_aberration_mix)) return 107;
   return 0;
 }
 

@@ -131,6 +131,32 @@ Axial (longitudinal) CA, i.e. "axial colour blur" and "RGB defocus", is differen
 focal planes per channel. No direct reference; it is the lateral shift combined
 with the per-channel defocus machinery from the bokeh section.
 
+**E4 implementation (complete).** The pass lives in
+`spektra-core/gpu/shaders/SpektraChromaticAberration.comp` and runs after the E3
+bokeh defocus and before the E1 gate/vignette, since the lens CA precedes the
+gate. It is not point-wise, so it reads `destination` into a tile-local
+`chromaticAberrationScratch` that a copy-back dispatch returns to `destination`,
+the same scratch pattern as E2 and E3. The model has two parts, both in the
+lensfun TCA spirit. *Lateral CA* is a per-channel coordinate remap:
+`p_c = centre + (p - centre) * s_c(r)`, where `s_c(r) = 1 + amount_c *
+r^edgeBias` and `r` is the distance from the centre normalised to the
+half-diagonal (the same normalisation E2 and E3 use). The `amount_c` for R and B
+are independent, so the split can be asymmetric (matching the lensfun LINEAR/
+POLY3 kr/kb and vr/vb parameters), G stays at 1.0, and an optional tangential
+term adds the ACM-style `2*(a4*y + a5*x)` shear as a displacement perpendicular
+to the radial direction. *Axial CA* is a per-channel defocus that reuses the E3
+Vogel-spiral gather: each channel gathers with its own radius
+`R_c = axialRadius * r^axialFieldPower` scaled by a per-channel factor
+(`1 ± axialAmount/2`), so the channels come to focus at slightly different field
+positions and produce the purple-fringe / colour-blur look. The two parts
+compose: the lateral remap picks the sample position, the axial gather blurs
+around it. The lensfun POLY3 and full ACM models are reference-only; the
+implemented form is the closed-form radial scale plus tangential shear, which
+covers the visible behaviour without the iterative raw-sensel correction
+darktable uses. Purple fringe is a magenta tint that grows with the off-axis
+distance, and colour blur is a cheap desaturation towards the luminance, a
+stand-in for the chroma blur of a strongly defocused channel.
+
 ### Film Gate (13 params)
 
 This is a rounded-rectangle mask, not optics. No external reference needed;

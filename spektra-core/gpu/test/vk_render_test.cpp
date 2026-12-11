@@ -28,13 +28,23 @@
  *                     between the pixel-centre map and the point-sample reader),
  *                     a strong radial k1 and an equisolid fisheye must each
  *                     visibly warp the gradient and stay finite.
+ *   bokeh            the Effects family pass (E3: Bokeh) over a dark field with
+ *                     a bright central square: a zero-radius gather must be the
+ *                     identity, and a uniform circular or six-blade polygonal
+ *                     defocus must each visibly spread the square and stay finite.
+ *   chromatic        the Effects family pass (E4: Chromatic Aberration) over a
+ *                     gradient and a bright square: a neutral remap + gather must
+ *                     be the identity, a strong per-channel lateral split must
+ *                     shift the gradient's R channel, and a strong per-channel
+ *                     axial defocus must spread the square, all staying finite.
  *
  * A "devices" mode is also available: it enumerates the compute-capable physical
  * devices and prints their indices in the renderer's enumeration order. The
  * run_render_test.sh driver uses it to run every mode against each GPU in turn,
  * so the GPU path is validated across vendors rather than one card.
  *
- * Resources (10 .comp.spv under shaders/ plus the two .f32 LUTs) are read from
+ * Resources (the ten vendored OFX .comp.spv plus our own effects .comp.spv
+ * under shaders/, and the two .f32 LUTs) are read from
  * the directory named by SPEKTRAFILM_RESOURCE_DIR, exactly as the renderer's
  * findResourcePath does; the test sets that variable itself when it is not
  * already present. Skips gracefully (exit 0, "SKIP") when no Vulkan loader or
@@ -894,6 +904,181 @@ bool runBokehRender(const char *resourceDir) {
   return true;
 }
 
+/* E4: Chromatic Aberration. The pass is not point-wise (the lateral remap and
+ * the axial gather both read neighbouring pixels), so it reads the destination
+ * into a tile-local scratch buffer that a copy-back dispatch returns to the
+ * destination. This test uses two inputs: a gradient (so the lateral per-channel
+ * split is detectable in the R channel, a horizontal ramp) and a bright square
+ * (so the axial per-channel defocus visibly spreads). It checks three things:
+ *
+ *   identity  chromatic aberration enabled with neutral parameters must be the
+ *             identity: the output must match the baseline render. This
+ *             exercises the whole remap + gather + copy-back path (scratch
+ *             buffer, descriptor set, both dispatches, the barriers between
+ *             them) and the half-pixel alignment between the pixel-centre map
+ *             and the point-sample bilinear reader.
+ *   lateral   a strong per-channel radial split must visibly shift the R
+ *             channel and keep every component finite.
+ *   axial     a strong per-channel axial defocus must visibly spread the bright
+ *             square and keep every component finite. */
+bool runChromaticRender(const char *resourceDir) {
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 64, height = 48;
+
+  auto renderWith = [&](const std::vector<float> &src, const spektrafilm::RenderParams &params,
+                        std::vector<float> &out, const char *label) -> bool {
+    std::vector<float> destination(src.size(), 0.0f);
+
+    spektrafilm::ImageView view{};
+    view.data = src.data();
+    view.width = width;
+    view.height = height;
+    view.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    view.components = 4;
+    view.bytesPerComponent = 4;
+
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+
+    if (!renderer.render(view, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "chromatic render (%s) failed: %s\n", label, renderer.lastError().c_str());
+      return false;
+    }
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      for (int c = 0; c < 4; ++c) {
+        if (!std::isfinite(destination[i + c])) {
+          std::fprintf(stderr, "chromatic render (%s) produced a non-finite component\n", label);
+          return false;
+        }
+      }
+    }
+    out = std::move(destination);
+    return true;
+  };
+
+  /* Mean absolute difference (RGB) between two renders. */
+  auto meanAbsDiff = [&](const std::vector<float> &a, const std::vector<float> &b) -> double {
+    double sum = 0.0;
+    int n = 0;
+    for (size_t i = 0; i < a.size(); i += 4) {
+      for (int c = 0; c < 3; ++c) {
+        sum += std::abs(static_cast<double>(a[i + c]) - static_cast<double>(b[i + c]));
+        ++n;
+      }
+    }
+    return n > 0 ? sum / static_cast<double>(n) : 0.0;
+  };
+
+  /* A gradient input: the R channel is a horizontal ramp, so the lateral
+   * per-channel split shifts it by a measurable amount. */
+  std::vector<float> gradient;
+  makeGradient(gradient, width, height);
+
+  /* A dark field with a bright central square: a sharp feature that the axial
+   * per-channel defocus visibly spreads. */
+  std::vector<float> square;
+  square.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0.0f);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float *px = &square[(static_cast<size_t>(y) * width + x) * 4];
+      const bool inSquare = x >= width / 2 - 4 && x < width / 2 + 4 &&
+                            y >= height / 2 - 4 && y < height / 2 + 4;
+      const float v = inSquare ? 1.0f : 0.1f;
+      px[0] = v;
+      px[1] = v;
+      px[2] = v;
+      px[3] = 1.0f;
+    }
+  }
+
+  std::vector<float> baseline, identity, lateral, squareBaseline, axial;
+  if (!renderWith(gradient, spektrafilm::RenderParams{}, baseline, "baseline")) {
+    return false;
+  }
+  {
+    /* Neutral chromatic aberration: the remap and gather must be the identity. */
+    spektrafilm::RenderParams p;
+    p.chromaticAberrationEnabled = true;
+    if (!renderWith(gradient, p, identity, "identity")) {
+      return false;
+    }
+  }
+  {
+    /* Strong per-channel lateral split: R and B sample at different radii, so
+     * the R channel (a horizontal ramp) shifts. */
+    spektrafilm::RenderParams p;
+    p.chromaticAberrationEnabled = true;
+    p.chromaticAberrationLateralAmountR = 0.1f;
+    p.chromaticAberrationLateralAmountB = -0.1f;
+    p.chromaticAberrationEdgeBias = 0.5f;
+    if (!renderWith(gradient, p, lateral, "lateral split")) {
+      return false;
+    }
+  }
+  if (!renderWith(square, spektrafilm::RenderParams{}, squareBaseline, "square baseline")) {
+    return false;
+  }
+  {
+    /* Strong per-channel axial defocus: each channel gathers with its own
+     * radius, so the bright square spreads unevenly. */
+    spektrafilm::RenderParams p;
+    p.chromaticAberrationEnabled = true;
+    p.chromaticAberrationAxialAmount = 1.0f;
+    p.chromaticAberrationAxialRadius = 16.0f;
+    p.chromaticAberrationAxialFieldPower = 0.0f;
+    if (!renderWith(square, p, axial, "axial defocus")) {
+      return false;
+    }
+  }
+
+  /* --- Identity: the output must match the baseline. --- */
+  const double identityDiff = meanAbsDiff(identity, baseline);
+  if (!(identityDiff < 1e-5)) {
+    std::fprintf(stderr, "neutral chromatic aberration is not the identity (mean abs diff %g)\n",
+                 identityDiff);
+    return false;
+  }
+  std::printf("  identity OK (mean abs diff %g)\n", identityDiff);
+
+  /* --- Lateral split: the R channel must shift. --- */
+  const double lateralDiff = meanAbsDiff(lateral, baseline);
+  if (!(lateralDiff > 0.001)) {
+    std::fprintf(stderr, "lateral chromatic aberration did not shift the image (mean abs diff %g)\n",
+                 lateralDiff);
+    return false;
+  }
+  std::printf("  lateral split OK (mean abs diff %g)\n", lateralDiff);
+
+  /* --- Axial defocus: the bright square must spread. --- */
+  const double axialDiff = meanAbsDiff(axial, squareBaseline);
+  if (!(axialDiff > 0.01)) {
+    std::fprintf(stderr, "axial chromatic aberration did not defocus the image (mean abs diff %g)\n",
+                 axialDiff);
+    return false;
+  }
+  std::printf("  axial defocus OK (mean abs diff %g)\n", axialDiff);
+
+  std::printf("chromatic render OK\n");
+  (void)resourceDir;
+  return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -903,6 +1088,7 @@ int main(int argc, char **argv) {
   const bool effects = std::strcmp(mode, "effects") == 0;
   const bool distortion = std::strcmp(mode, "distortion") == 0;
   const bool bokeh = std::strcmp(mode, "bokeh") == 0;
+  const bool chromatic = std::strcmp(mode, "chromatic") == 0;
 
   /* Point the renderer at a resource directory when the caller has not. The
    * driver always sets SPEKTRAFILM_RESOURCE_DIR to its build directory; this
@@ -950,6 +1136,8 @@ int main(int argc, char **argv) {
     ok = runDistortionRender(resourceDir);
   } else if (bokeh) {
     ok = runBokehRender(resourceDir);
+  } else if (chromatic) {
+    ok = runChromaticRender(resourceDir);
   } else {
     /* The copy path is selected by the renderer through this env flag. */
     envSet("SPEKTRAFILM_VULKAN_COPY_PASS", "1");

@@ -357,12 +357,16 @@ from first principles. Mitsuba 3 (BSD-3-Clause) and hyperframes (Apache-2.0)
 were evaluated and skipped or dropped; see the licence gate in the references
 document.
 
-E1 (Film Gate + Vignette), E2 (Lens Distortion) and E3 (Bokeh) are implemented;
-the exact formulae E2 uses, the resolution of the "circular fisheye" preset name,
-and the E3 aperture model (openfx-misc DiscBlades signed-distance aperture,
-LensStyle donut obstruction and energy-conserving kernel normalisation, with the
-radial field-curvature CoC profile standing in for the depth-driven
-opendefocus formula) are recorded in the Lens Distortion and Bokeh sections of
+E1 (Film Gate + Vignette), E2 (Lens Distortion), E3 (Bokeh) and E4 (Chromatic
+Aberration) are implemented; the exact formulae E2 uses, the resolution of the
+"circular fisheye" preset name, the E3 aperture model (openfx-misc DiscBlades
+signed-distance aperture, LensStyle donut obstruction and energy-conserving
+kernel normalisation, with the radial field-curvature CoC profile standing in
+for the depth-driven opendefocus formula), and the E4 lateral/axial CA model
+(lensfun TCA radial scale plus an ACM-style tangential shear, with the
+per-channel axial defocus reusing the E3 Vogel-spiral gather; the darktable
+iterative raw-sensel correction and the purzos radial split are reference-only)
+are recorded in the Lens Distortion, Bokeh and Chromatic Aberration sections of
 the references document.
 
 ## Keeping this file honest
