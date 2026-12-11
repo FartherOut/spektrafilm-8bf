@@ -13,16 +13,14 @@
  *   shaders/<Name>.comp.spv          -> gpu/shaders/<Name>.comp.spv
  *   SpektraOutputGamutCompression.f32-> gpu/SpektraOutputGamutCompression.f32
  *   SpektraArctic2026Spectra.f32     -> gpu/SpektraArctic2026Spectra.f32
- *   SpektraHanatos2025Spectra.f32    -> pack/spectra_lut.f32, SFS2 header
- *                                       stripped at read time.
+ *   SpektraHanatos2025Spectra.f32    -> gpu/SpektraHanatos2025Spectra.f32
  *
- * The spectra LUT is NOT embedded a second time. Per decision D4 the pack's
- * spectra asset is bit-identical to the generator's SpektraHanatos2025Spectra
- * .f32 (re-verified 2026-12-07), so reusing it saves ~11.9 MB in the binary.
- * The pack asset carries an SFS2 header (32-byte header + a 22-byte id
- * section); the float32 payload starts at offset 32 + id_len. gen_assets.py
- * re-encodes the payload to float32 (dtype 0), so the payload is exactly the
- * bytes the renderer expects once the header is skipped.
+ * Every resource is a plain gpu/-prefixed embedded asset served by the generic
+ * path below. The Hanatos spectra LUT was previously served from the data pack's
+ * pack/spectra_lut.f32 asset (decision D4, SFS2 header stripped at read time);
+ * that mapping is retired as part of the CPU-path restructuring (item 16). The
+ * build-time-generated LUT is bit-identical to the pack's float32 payload
+ * (re-verified 2026-12-11), so the switch is output-neutral.
  *
  * Windows-only: sf_asset_lookup is the Win32 RCDATA backend (assets_win.c).
  * The Linux host builds and the headless render test use the disk provider.
@@ -30,23 +28,12 @@
 #include "SpektraResourceProvider.h"
 
 #include <stdint.h>
-#include <string.h>
 
 #include "assets.h"
 #include "sf_gpu_resources.h"
 
 namespace spektrafilm {
 namespace {
-
-/* Reads a little-endian uint32 from a byte buffer (the SFS2 header is
- * little-endian; the shipping target is x64 Windows, but reading the bytes
- * explicitly keeps the strip correct and self-documenting). */
-uint32_t read_u32_le(const unsigned char *p) {
-  return static_cast<uint32_t>(p[0])
-       | (static_cast<uint32_t>(p[1]) << 8)
-       | (static_cast<uint32_t>(p[2]) << 16)
-       | (static_cast<uint32_t>(p[3]) << 24);
-}
 
 class EmbeddedResourceProvider : public ResourceProvider {
 public:
@@ -81,12 +68,6 @@ public:
     std::vector<float> &out,
     std::string &error
   ) override {
-    /* The spectra LUT is served from the pack asset with its SFS2 header
-     * stripped; everything else is a plain gpu/-prefixed embedded resource. */
-    if (strcmp(relativePath, "SpektraHanatos2025Spectra.f32") == 0) {
-      return readSpectraLut(expectedElementCount, out, error);
-    }
-
     const std::string asset = std::string("gpu/") + relativePath;
     size_t len = 0;
     const unsigned char *data = sf_asset_lookup(asset.c_str(), &len);
@@ -104,49 +85,6 @@ public:
     }
     out.assign(reinterpret_cast<const float *>(data),
                reinterpret_cast<const float *>(data) + expectedElementCount);
-    return true;
-  }
-
-private:
-  /* Loads pack/spectra_lut.f32, validates the SFS2 header, and returns the
-   * float32 payload with the header (32 bytes + id_len) skipped. */
-  bool readSpectraLut(uint32_t expectedElementCount,
-                      std::vector<float> &out,
-                      std::string &error) {
-    size_t len = 0;
-    const unsigned char *data = sf_asset_lookup("pack/spectra_lut.f32", &len);
-    if (!data) {
-      error = "Embedded spectra LUT asset not found: pack/spectra_lut.f32.";
-      return false;
-    }
-    if (len < 32 || memcmp(data, "SFS2", 4) != 0) {
-      error = "Embedded spectra LUT asset has no SFS2 header.";
-      return false;
-    }
-    /* Header: "SFS2" + <iiiiiiI> = hdr_version, d0, d1, d2, dtype, hash,
-     * id_len. dtype must be 0 (float32): gen_assets.py re-encodes the pack's
-     * float16 payload to float32 at embed time. */
-    const uint32_t dtype = read_u32_le(data + 20);
-    const uint32_t id_len = read_u32_le(data + 28);
-    if (dtype != 0u) {
-      error = "Embedded spectra LUT asset is not float32 (dtype != 0).";
-      return false;
-    }
-    const uint64_t payloadOffset = 32ull + id_len;
-    if (len < payloadOffset) {
-      error = "Embedded spectra LUT asset header runs past the end of the asset.";
-      return false;
-    }
-    const uint64_t payloadBytes = len - payloadOffset;
-    const uint64_t expectedBytes =
-      static_cast<uint64_t>(expectedElementCount) * sizeof(float);
-    if (payloadBytes != expectedBytes) {
-      error = "Embedded spectra LUT payload size does not match the renderer's "
-              "expected element count.";
-      return false;
-    }
-    const float *payload = reinterpret_cast<const float *>(data + payloadOffset);
-    out.assign(payload, payload + expectedElementCount);
     return true;
   }
 };

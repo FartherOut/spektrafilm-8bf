@@ -44,14 +44,15 @@ python3 "$core/gpu/tools/gen_ofx_stock_order.py" "$gen/sf_ofx_stock_order.h"
 # the vendored spektrafilm data (phase 4 cutover), the same model the OFX
 # build itself uses: there is no committed fallback. The generator needs numpy,
 # scipy and colour-science; point SPEKTRAFILM_GPU_PYTHON at an interpreter that
-# has them (e.g. a venv), the default is python3. Only the tables + counts
-# header are generated here: the Hanatos spectra LUT comes from the pack
-# (decision D4) and the output-gamut LUT is committed under gpu/resources, so
-# neither is regenerated. The Arctic2026 reflectance LUT has no pack equivalent
-# (the pack is derived from the darktable submodule), so the generator also
-# emits it as a float32 spectra file from the vendored beta04 data for
-# gen_gpu_assets.py to embed below. The counts header must sit on the include
-# path for SpektraProfileCurves.h's __has_include to pick it up (added to INC).
+# has them (e.g. a venv), the default is python3. The output-gamut LUT is
+# committed under gpu/resources, so it is not regenerated. The generator also
+# emits the two spectra LUTs as float32 files for gen_gpu_assets.py to embed
+# below: the Arctic2026 reflectance LUT from the vendored beta04 data, and the
+# Hanatos spectra LUT from the vendored spectral LUT. (The Hanatos LUT was
+# previously served from the data pack via decision D4; that mapping is retired
+# as part of the CPU-path restructuring, item 16.) The counts header must sit on
+# the include path for SpektraProfileCurves.h's __has_include to pick it up
+# (added to INC).
 gpu_gen="$gen/gpu"
 ofx_data="$core/gpu/data/spektrafilm"
 if [ ! -d "$ofx_data/profiles" ]; then
@@ -74,20 +75,20 @@ mkdir -p "$gpu_gen"
 SPEKTRAFILM_DATA_DIR="$ofx_data" "$py" "$core/gpu/tools/generate_profile_curves.py" \
   --output "$gpu_gen/SpektraGeneratedProfileCurves.cpp" \
   --counts-output "$gpu_gen/SpektraGeneratedProfileCounts.h" \
-  --arctic-output "$gpu_gen/SpektraArctic2026Spectra.f32"
+  --arctic-output "$gpu_gen/SpektraArctic2026Spectra.f32" \
+  --hanatos-output "$gpu_gen/SpektraHanatos2025Spectra.f32"
 # The Vulkan renderer's embedded resources (the SPIR-V shader modules under
-# resources/shaders, the output-gamut LUT and the Arctic2026 spectra LUT). The
+# resources/shaders, the output-gamut LUT and the two spectra LUTs). The
 # shaders and gamut LUT are committed under spektra-core/gpu/resources
 # (generated once on the Linux dev machine; see that directory's README); the
-# Arctic LUT is generated above, so this step needs no shader compiler.
-# gen_gpu_assets.py emits the resource-id table + the .rc; ids start at 4000,
-# clear of the pack's 3000-range.
-# The Hanatos spectra LUT is not embedded a second time (decision D4): the
-# embedded provider maps the renderer's request onto the pack's spectra asset.
+# Arctic and Hanatos LUTs are generated above, so this step needs no shader
+# compiler. gen_gpu_assets.py emits the resource-id table + the .rc; ids start
+# at 4000, clear of the pack's 3000-range.
 python3 "$core/gpu/tools/gen_gpu_assets.py" \
   --shaders "$core/gpu/resources/shaders" \
   --gamut "$core/gpu/resources/SpektraOutputGamutCompression.f32" \
   --arctic "$gpu_gen/SpektraArctic2026Spectra.f32" \
+  --hanatos "$gpu_gen/SpektraHanatos2025Spectra.f32" \
   "$gen"
 
 INC="-I$here/pi -I$here/src -I$here/res -I$gen -I$gpu_gen
