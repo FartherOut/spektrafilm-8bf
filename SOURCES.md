@@ -205,3 +205,34 @@ the data pack's `LICENSE` is the CC BY-SA 4.0 text the author asks not to be
 changed. Where a file of ours contains code copied verbatim from darktable
 (`spektra-core/shims/dt_stubs.c`) the header says which functions and that they
 remain © the darktable developers.
+
+## Vendored GPU data (spektrafilm profiles, filters, spectral LUT)
+
+The Vulkan renderer's film simulation consumes Andrea Volpato's spektrafilm data:
+28 film/photo-paper profiles, 28 archive profiles carrying the per-stock
+`bandpass_hanatos2025`, 17 optical filter transmission sets and the Hanatos 2025
+spectral upsampling LUT. These are vendored at
+`spektra-core/gpu/data/spektrafilm/` (with a provenance README), following the
+beta04 LUT vendoring under `spektra-core/gpu/data/arctic2026beta04/` as the model.
+
+Provenance, verified byte-for-byte against `andreavolpato/spektrafilm`: the 28
+top-level profiles, the 17 filters and the spectral LUT match commit `c4f2d23`
+(2026-05-15), including the profiles' `metadata` block; the 28 archive profiles
+match commit `26eabba` (2026-04-29) in every `data` field. The data was copied
+from the spektrafilm OFX plug-in's `Resources/data` tree
+(<https://github.com/chaert-s/spektrafilm-ofx>, GPL-3.0, Aedan Diez), which
+redistributes it. It is a snapshot taken **before** Andrea Volpato re-licensed his
+profiles to CC BY-SA 4.0 (commit `ad5c8d2`, 2026-05-28, which also refit the curve
+data): the top-level profiles' own metadata states "licensed under GNU GPL v3.0",
+accurate for the version they are. The spectral LUT is additionally bit-identical
+to the CC BY-SA 4.0 darktable pack's `spectra_lut.f32`. All licences in play are
+compatible with this project's GPL-3.0-or-later; the obligations are recorded in
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+
+The `standards/` folder (SMPTE ST 2065-2 APD printer-timing CSVs) that the OFX
+tree also carries is deliberately not vendored (decision D7); the generator
+degrades gracefully without it.
+
+The build still reads this data from the pinned OFX submodule; repointing the
+generators at the vendored copy (and dropping the submodule) is the next step of
+the restructuring (`docs/DEVELOPMENT_PLAN.md` item 16).

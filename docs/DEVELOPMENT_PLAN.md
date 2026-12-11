@@ -218,8 +218,14 @@ inside, and each is stated where it is enforced.
     - **Vendor the OFX data tree** into the repo, following the beta04 vendoring
       under `spektra-core/gpu/data/arctic2026beta04/` as the model, with a
       provenance README. Cite `andreavolpato/spektrafilm` as the origin in
-      `SOURCES.md`: the data is Andrea Volpato's (CC BY-SA 4.0), and the OFX tree
-      is a faithful redistribution, verified bit-identical for the spectral LUT.
+      `SOURCES.md`: the data is Andrea Volpato's, verified byte-for-byte against
+      his repo (the 28 top-level profiles, 17 filters and spectral LUT match
+      commit `c4f2d23`, 2026-05-15; the 28 archive profiles match `26eabba`,
+      2026-04-29). It is a GPL v3.0-era snapshot taken before his 2026-05-28
+      re-licensing to CC BY-SA 4.0, redistributed by the OFX tree (GPL-3.0, Aedan
+      Diez); the spectral LUT is additionally bit-identical to the CC BY-SA 4.0
+      darktable pack. All licences in play are compatible with this project's
+      GPL-3.0-or-later.
       Decision: vendor the OFX-layout files, not Andrea's original layout, because
       the generator is written against the OFX tree and the pinned OFX commit is
       the more stable dependency; Andrea's repo is cited as the origin.
@@ -248,7 +254,7 @@ inside, and each is stated where it is enforced.
       item 12 already describes.
     - **Provenance ledger.** Update `SOURCES.md` and `THIRD-PARTY-NOTICES.md` in
       the same commit: remove the darktable submodule, record the vendored data
-      with its CC BY-SA 4.0 / Andrea Volpato attribution travelling with the
+      with its Andrea Volpato attribution travelling with the
       files, and update `CONVENTIONS.md`'s "Data and submodules" rule.
 
     Also folded in: the stale "Direct3D 11" string in the About modal

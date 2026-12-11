@@ -120,6 +120,51 @@ provenance README) and converted to float32 at build time; the conversion is a
 format change, not a derivative work in the licence sense, and the share-alike
 condition is satisfied by the same GPL-3.0-or-later grant as the pack.
 
+### 2b. The vendored GPU data — Andrea Volpato's spektrafilm data
+
+The Vulkan renderer's film simulation consumes Andrea Volpato's spektrafilm data,
+vendored at `spektra-core/gpu/data/spektrafilm/` (with a provenance README): 28
+film/photo-paper profiles, 28 archive profiles carrying the per-stock
+`bandpass_hanatos2025`, 17 optical filter transmission sets and the Hanatos 2025
+spectral upsampling LUT. The build generates the GPU assets from this data at
+configure time; the generated `.f32` LUTs are embedded in the binary.
+
+Provenance, verified byte-for-byte against
+[andreavolpato/spektrafilm](https://github.com/andreavolpato/spektrafilm): the 28
+top-level profiles, the 17 filters and the spectral LUT match commit `c4f2d23`
+(2026-05-15), including the profiles' `metadata` block; the 28 archive profiles
+match commit `26eabba` (2026-04-29) in every `data` field. The data was copied
+from the spektrafilm OFX plug-in's `Resources/data` tree
+([chaert-s/spektrafilm-ofx](https://github.com/chaert-s/spektrafilm-ofx),
+GPL-3.0, Aedan Diez), which redistributes it.
+
+The licence situation, stated plainly because it is easy to get wrong: these files
+are a snapshot taken **before** Andrea Volpato re-licensed his profile data to
+CC BY-SA 4.0. His re-licensing (commit `ad5c8d2`, 2026-05-28, "refit and update
+license of profiles") both changed the licence and refit the curve data, so it
+does not cover these earlier files. The top-level profiles' own metadata states
+"licensed under GNU GPL v3.0", which is accurate for the version they are. The
+spectral LUT's content is additionally carried bit-identically by the CC BY-SA 4.0
+darktable pack ([§2](#2-the-data-pack--cc-by-sa-40--authors-preamble)), so it is
+consistent with that licence too.
+
+The attribution obligation is the same under any of these licences: Andrea Volpato
+is the author, and his name, the canonical source URL and the licence notice
+travel with the data. The profiles carry his copyright notice in their metadata,
+and the vendored tree's README records the provenance and the licence era. This
+project is GPL-3.0-or-later, which is compatible with GPL v3.0, GPL-3.0 and
+CC BY-SA 4.0, so the combined work stays under this project's grant.
+
+The `standards/` folder (SMPTE ST 2065-2 APD printer-timing CSVs) that the OFX
+tree also carries is deliberately not vendored (decision D7): those CSVs are
+licensed material. The generator degrades gracefully without them.
+
+One boundary worth spelling out, because the vendored tree contains a file with
+"LUT" in its name: the OFX repo's `SPEKTRAFILM_OFX_LUT_LICENSE.txt`
+([§4](#4-spektrafilm-ofx--gpl-30)) governs LUT files *exported by* the plug-in.
+The vendored `irradiance_xy_tc.npy` is an *input* resource (Andrea Volpato's
+data), not an exported LUT, so that licence does not reach it.
+
 ## 3. spektrafilm (Andrea Volpato) — GPL-3.0
 
 <https://github.com/andreavolpato/spektrafilm> — the original Python research
