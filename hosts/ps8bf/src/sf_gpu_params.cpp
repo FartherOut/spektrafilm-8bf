@@ -374,6 +374,24 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->vignetteCatEye = b->vignette_cat_eye;
   out->vignetteEdgeDarkening = b->vignette_edge_darkening;
 
+  /* --- effects family (E2: lens distortion) --------------------------------
+   * Defaults off, so an unedited block renders exactly as before. The warp
+   * runs before the E1 pass; the model fields are passed straight through,
+   * sf_params_validate() has already bounded them. */
+  out->distortionEnabled = b->distortion_on != 0;
+  out->distortionType = b->distortion_type;
+  out->distortionK1 = b->distortion_k1;
+  out->distortionK2 = b->distortion_k2;
+  out->distortionCx = b->distortion_cx;
+  out->distortionCy = b->distortion_cy;
+  out->distortionSqueeze = b->distortion_squeeze;
+  out->distortionTwist = b->distortion_twist;
+  out->distortionScaleX = b->distortion_scale_x;
+  out->distortionScaleY = b->distortion_scale_y;
+  out->distortionAx = b->distortion_ax;
+  out->distortionAy = b->distortion_ay;
+  out->distortionFocalLength = b->distortion_focal_length;
+
   /* Fields the host does not expose keep their RenderParams{} defaults:
    * renderOutput, the hdr_* family, grainAnimate, the grainSynthesis_* family.
    * The host's legacy sim-build grain scales (grain_blur, grain_granularity,

@@ -1,0 +1,261 @@
+#version 450
+/* SpektraDistortion.comp -- the Effects family pass (E2: Lens Distortion).
+ *
+ * Runs after the film simulation and before the E1 (Film Gate + Vignette)
+ * pass: the lens precedes the gate and the vignette. It is not point-wise, so
+ * it reads the destination buffer and writes a tile-local scratch buffer that
+ * a copy-back dispatch returns to the destination, leaving E1 and
+ * FormatConvert untouched. Two dispatches share this shader, selected by
+ * push-constant _pad0:
+ *
+ *   _pad0 == 0  warp:      sample the destination through the distortion map
+ *                          and write the tile-local scratch buffer.
+ *   _pad0 == 1  copy-back: copy the scratch buffer back to the destination.
+ *
+ * The sampling map is the closed-form undistort: each output pixel samples the
+ * input at undistort(output_position), so no Newton iteration is needed. The
+ * model is the openfx-misc Nuke radial (k1/k2 radial + decentering cx/cy +
+ * anamorphic squeeze + twist + scaleX/scaleY + asymmetric ax/ay) composed as
+ *
+ *   undistort(p) = c + R(twist) * S * radial(R(-twist) * (p - c)),
+ *
+ * plus the five lensfun fisheye projections (equisolid, equidistant,
+ * stereographic, orthographic, rectilinear). "Circular fisheye" in the OFX
+ * preset names is a lens type (circular image circle), not a fifth projection
+ * formula; it maps to the rectilinear slot here. See
+ * docs/EFFECTS_FAMILY_REFERENCES.md and the provenance ledger.
+ *
+ * Coordinates are normalised as in the openfx-misc reference: the frame centre
+ * is the origin and the largest image half-dimension is 1, so normalised
+ * coordinates span [-1, 1] on the largest dimension (square pixels, par = 1).
+ *
+ * Indexing follows the vendored ScannerPost convention: the active rect is the
+ * sub-rectangle of the tile buffer that needs processing, and full-frame pixel
+ * coordinates are recovered as gid + (tileOriginX, tileOriginY). Sample
+ * coordinates are clamped to the tile buffer; the warp displacement is covered
+ * by the tile overlap (estimateVulkanTileOverlap).
+ */
+
+layout(local_size_x = 32, local_size_y = 8, local_size_z = 1) in;
+
+const float PI = 3.14159265358979323846;
+
+/* Distortion parameter indices, extending the E1 effects buffer (0..20).
+ * Booleans are stored as 0.0 / 1.0 and the type index as a float so the
+ * buffer stays homogeneous. */
+const uint kDistortionEnabled = 21u;
+const uint kDistortionType = 22u;      /* 0 Nuke radial, 1..5 fisheye */
+const uint kDistortionK1 = 23u;        /* radial distortion 1 */
+const uint kDistortionK2 = 24u;        /* radial distortion 2 */
+const uint kDistortionCx = 25u;        /* distortion centre, normalised */
+const uint kDistortionCy = 26u;
+const uint kDistortionSqueeze = 27u;   /* anamorphic squeeze (>= 0.001) */
+const uint kDistortionTwist = 28u;     /* degrees */
+const uint kDistortionScaleX = 29u;    /* anamorphic scale */
+const uint kDistortionScaleY = 30u;
+const uint kDistortionAx = 31u;        /* asymmetric distortion x */
+const uint kDistortionAy = 32u;        /* asymmetric distortion y */
+const uint kDistortionFocalLength = 33u; /* mm, fisheye projection */
+
+layout(std430, binding = 0) buffer DestinationPixels {
+  vec4 destinationPixels[];
+};
+
+layout(std430, binding = 1) readonly buffer EffectsParams {
+  float effectsParams[];
+};
+
+layout(std430, binding = 2) buffer DistortionScratch {
+  vec4 distortionScratch[];
+};
+
+layout(push_constant) uniform CoreParams {
+  uint width;
+  uint height;
+  float filmExposureEv;
+  float filmGamma;
+  uint exposureCount;
+  int inputColorSpace;
+  int rgbToRawMethod;
+  uint colorSpaceCount;
+  uint transferLutSize;
+  float colorDecodeMin;
+  float colorDecodeMax;
+  uint hanatosWidth;
+  uint hanatosHeight;
+  uint _pad0;
+  uint _pad1;
+  uint _pad2;
+  int filmPushPullMode;
+  float filmPushPullStops;
+  uint fullWidth;
+  uint fullHeight;
+  uint tileOriginX;
+  uint tileOriginY;
+  uint activeOriginX;
+  uint activeOriginY;
+  uint activeWidth;
+  uint activeHeight;
+} params;
+
+float f(uint index) {
+  return effectsParams[index];
+}
+
+/* Domain guard from the openfx-misc reference: a denominator whose magnitude
+ * is below 1e-8 is replaced by +-1e-8, so a vanishing radial factor (or a zero
+ * squeeze) never produces a NaN or an infinity. */
+const float kDenomMin = 1e-8;
+float nonZero(float x) {
+  if (abs(x) >= kDenomMin) {
+    return x;
+  }
+  return (x < 0.0) ? -kDenomMin : kDenomMin;
+}
+
+/* Bilinear sample of the destination buffer, clamped to the tile buffer. */
+vec4 sampleDestinationClamped(vec2 pos) {
+  const vec2 maxCoord = vec2(params.width - 1.0, params.height - 1.0);
+  const vec2 clamped = clamp(pos, vec2(0.0), maxCoord);
+  const ivec2 i0 = ivec2(floor(clamped));
+  const vec2 frac = clamped - vec2(i0);
+  const ivec2 i1 = min(i0 + ivec2(1), ivec2(params.width - 1, params.height - 1));
+
+  const uint base = uint(i0.y) * params.width;
+  const vec4 c00 = destinationPixels[base + uint(i0.x)];
+  const vec4 c10 = destinationPixels[base + uint(i1.x)];
+  const vec4 c01 = destinationPixels[uint(i1.y) * params.width + uint(i0.x)];
+  const vec4 c11 = destinationPixels[uint(i1.y) * params.width + uint(i1.x)];
+
+  const vec4 c0 = mix(c00, c10, frac.x);
+  const vec4 c1 = mix(c01, c11, frac.x);
+  return mix(c0, c1, frac.y);
+}
+
+/* The closed-form undistort sampling map. p is the normalised output position
+ * (frame centre at the origin, largest half-dimension = 1); the result is the
+ * normalised position to sample the input at. c is the distortion centre. */
+vec2 undistort(vec2 p, vec2 c) {
+  const int type = int(f(kDistortionType) + 0.5);
+  const vec2 q = p - c;
+
+  if (type == 0) {
+    /* Nuke radial: R(twist) * S * radial(R(-twist) * (p - c)), relative to c.
+     * The radial factor divides each axis by a polynomial in r^2; the
+     * asymmetric terms ax/ay break the radial symmetry per axis. */
+    const float k1 = f(kDistortionK1);
+    const float k2 = f(kDistortionK2);
+    const float squeeze = max(f(kDistortionSqueeze), 0.001);
+    const float twist = radians(f(kDistortionTwist));
+    const float scaleX = f(kDistortionScaleX);
+    const float scaleY = f(kDistortionScaleY);
+    const float ax = f(kDistortionAx);
+    const float ay = f(kDistortionAy);
+
+    const float cosT = cos(twist);
+    const float sinT = sin(twist);
+
+    /* R(-twist) * q (the reference rotate with inverse = true). */
+    const vec2 w = vec2(cosT * q.x + sinT * q.y, -sinT * q.x + cosT * q.y);
+
+    /* radial(w): divide each axis by its radial factor. kry uses ay * x^2 and
+     * krx uses ax * y^2, matching undistort_nuke in the reference. */
+    const float r2 = w.x * w.x + w.y * w.y;
+    const float k2r2pk1 = k2 * r2 + k1;
+    const float kry = nonZero(1.0 + (k2r2pk1 * r2 + ay * w.x * w.x));
+    const float ry = w.y / kry;
+    const float krx = nonZero(1.0 + (k2r2pk1 * r2 + ax * w.y * w.y) / squeeze);
+    const float rx = w.x / krx;
+
+    /* Anamorphic scale, then R(twist). */
+    const vec2 scaled = vec2(scaleX * rx, scaleY * ry);
+    const vec2 v = vec2(cosT * scaled.x - sinT * scaled.y,
+                        sinT * scaled.x + cosT * scaled.y);
+    return v + c;
+  }
+
+  /* Fisheye projections. The output is the fisheye image; each output pixel
+   * samples the ideal (rectilinear) input at the position obtained by removing
+   * the projection, generalising the 3DEqualizer esa2plain step: theta is the
+   * angle of the output radius under the projection, and the source radius is
+   * the rectilinear f * tan(theta). The focal length is normalised by the
+   * 35 mm full-frame half-width (18 mm), the same convention the E1 vignette
+   * uses to map the frame to millimetres. */
+  const float focalLength = f(kDistortionFocalLength);
+  const float focal = focalLength > 0.0 ? focalLength / 18.0 : 1.0;
+  const float rho = length(q);
+  if (rho < 1e-6) {
+    return p; /* the distortion centre is a fixed point */
+  }
+
+  float theta;
+  if (type == 1) {
+    /* equisolid: r = 2f sin(theta/2) */
+    theta = 2.0 * asin(clamp(rho / (2.0 * focal), -1.0, 1.0));
+  } else if (type == 2) {
+    /* equidistant: r = f theta */
+    theta = rho / focal;
+  } else if (type == 3) {
+    /* stereographic: r = 2f tan(theta/2) */
+    theta = 2.0 * atan(rho / (2.0 * focal));
+  } else if (type == 4) {
+    /* orthographic: r = f sin(theta) */
+    theta = asin(clamp(rho / focal, -1.0, 1.0));
+  } else {
+    /* rectilinear (the "circular" slot): r = f tan(theta) is the identity. */
+    return p;
+  }
+
+  /* Rectilinear source radius, clipped to a sane area as in esa2plain. */
+  float rhoSource;
+  if (theta >= 0.5 * PI) {
+    rhoSource = 5.0;
+  } else {
+    rhoSource = min(5.0, focal * tan(theta));
+  }
+  return c + q * (rhoSource / rho);
+}
+
+void main() {
+  const uvec2 activeGid = gl_GlobalInvocationID.xy;
+  const uint activeWidth = params.activeWidth == 0u ? params.width : params.activeWidth;
+  const uint activeHeight = params.activeHeight == 0u ? params.height : params.activeHeight;
+  if (activeGid.x >= activeWidth || activeGid.y >= activeHeight) {
+    return;
+  }
+
+  const uvec2 gid = activeGid + uvec2(params.activeOriginX, params.activeOriginY);
+  if (gid.x >= params.width || gid.y >= params.height) {
+    return;
+  }
+  const uint index = gid.y * params.width + gid.x;
+
+  if (params._pad0 == 1u) {
+    /* Copy-back: return the warped scratch buffer to the destination. */
+    destinationPixels[index] = distortionScratch[index];
+    return;
+  }
+
+  /* Full-frame pixel coordinates: the distortion map is frame-wide, so it must
+   * be evaluated in full-frame space, not tile space. */
+  const uvec2 fullPixel = gid + uvec2(params.tileOriginX, params.tileOriginY);
+  const vec2 fullSize = vec2(params.fullWidth, params.fullHeight);
+  const vec2 frameCentre = fullSize * 0.5;
+  const float halfMax = max(fullSize.x, fullSize.y) * 0.5;
+
+  /* Normalised output position (pixel centre), frame centre at the origin. */
+  const vec2 p = (vec2(fullPixel) + 0.5 - frameCentre) / halfMax;
+  const vec2 c = vec2(f(kDistortionCx), f(kDistortionCy));
+
+  const vec2 sourceNormalised = undistort(p, c);
+
+  /* Denormalise back to full-frame pixels, then to tile-buffer coordinates. */
+  const vec2 sourcePixel = sourceNormalised * halfMax + frameCentre;
+  const vec2 sourceTile = sourcePixel - vec2(params.tileOriginX, params.tileOriginY);
+
+  /* The map above is evaluated at pixel centres (the +0.5 in p), so sourceTile
+   * is a pixel-centre coordinate; the sampler treats destinationPixels[i] as
+   * sitting at coordinate i, so shift by half a pixel to reconcile the two.
+   * With neutral parameters this makes the warp the identity. */
+  distortionScratch[index] = sampleDestinationClamped(sourceTile - 0.5);
+}

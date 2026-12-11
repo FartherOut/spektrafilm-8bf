@@ -328,6 +328,28 @@ struct RenderParams {
   float vignetteCatEye = 0.0f;        /* cat's-eye amount */
   float vignetteEdgeDarkening = 0.0f; /* extra corner darkening */
 
+  /* --- Effects family (E2: Lens Distortion) -------------------------------
+   * The lens distortion warp runs after the film simulation and before the E1
+   * (Film Gate + Vignette) pass: the lens precedes the gate and the vignette.
+   * It is not point-wise, so it samples the destination through the distortion
+   * map into a tile-local scratch buffer that a copy-back dispatch returns to
+   * the destination, leaving E1 and FormatConvert untouched. Defaults to off,
+   * so an unedited parameter set renders exactly as before. See
+   * docs/DEVELOPMENT_PLAN.md item 9. */
+  bool distortionEnabled = false;
+  int32_t distortionType = 0;          /* 0 Nuke radial, 1..5 fisheye projections */
+  float distortionK1 = 0.0f;           /* radial distortion 1 */
+  float distortionK2 = 0.0f;           /* radial distortion 2 */
+  float distortionCx = 0.0f;           /* distortion centre, normalised [-1, 1] */
+  float distortionCy = 0.0f;
+  float distortionSqueeze = 1.0f;      /* anamorphic squeeze (>= 0.001) */
+  float distortionTwist = 0.0f;        /* degrees */
+  float distortionScaleX = 1.0f;       /* anamorphic scale */
+  float distortionScaleY = 1.0f;
+  float distortionAx = 0.0f;           /* asymmetric distortion x */
+  float distortionAy = 0.0f;           /* asymmetric distortion y */
+  float distortionFocalLength = 0.0f;  /* mm, fisheye projection */
+
   GpuRenderTilingMode gpuRenderTiling = GpuRenderTilingMode::LegacyFullFrame;
 };
 

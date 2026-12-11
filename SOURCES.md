@@ -114,8 +114,8 @@ section indexes the sources and the phase that uses each.
 
 | Source | Licence | Used for |
 |---|---|---|
-| openfx-misc (`Distortion/`, `DiscBlades/`, `ConvolveCImg`, `ZDefocusCImg`), NatronGitHub | GPL-2.0-or-later | E2 distortion models (Nuke radial, 3DE fisheye/decentering, anamorphic); E3 aperture blades, FFT convolution, depth defocus. |
-| lensfun (`lfDistortionModel`, `lfTCAModel`, `ApplyColorModification`) | LGPL-2.1 | E2 projection formulae (equisolid, equidistant, stereographic, orthographic, rectilinear); E1 physical vignetting (cos^4 natural falloff); E4 lateral CA. |
+| openfx-misc (`Distortion/`, `DiscBlades/`, `ConvolveCImg`, `ZDefocusCImg`), NatronGitHub | GPL-2.0-or-later | E2 distortion models (Nuke radial, 3DE fisheye/decentering, anamorphic), implemented in `SpektraDistortion.comp`; E3 aperture blades, FFT convolution, depth defocus. |
+| lensfun (`lfDistortionModel`, `lfTCAModel`, `ApplyColorModification`) | LGPL-2.1 | E2 projection formulae (equisolid, equidistant, stereographic, orthographic, rectilinear), implemented in `SpektraDistortion.comp`; E1 physical vignetting (cos^4 natural falloff); E4 lateral CA. |
 | darktable (`src/iop/vignette.c`, `cacorrect.c`, `cacorrectrgb.c`, `borders.c`, `crop.c`) | GPL-3.0 | E1 vignette superellipse falloff and gate mask maths; E4 CA shift model. |
 | purzos-ofx (fisheye, CA plugin) | MIT | E2 barrel/pincushion remap sanity check; E4 radial RGB fringing. |
 | opendefocus (`bokeh-creator`, `circle-of-confusion`) | EUPL-1.2 | E3 lens-accurate GPU defocus and circle-of-confusion. |

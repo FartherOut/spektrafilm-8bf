@@ -214,7 +214,20 @@ static const sf_pfield sf_pfields[] =
   PF(vignette_focal_length, PT_F32),
   PF(vignette_mechanical, PT_F32),
   PF(vignette_cat_eye, PT_F32),
-  PF(vignette_edge_darkening, PT_F32)
+  PF(vignette_edge_darkening, PT_F32),
+  PF(distortion_on, PT_I32),
+  PF(distortion_type, PT_I32),
+  PF(distortion_k1, PT_F32),
+  PF(distortion_k2, PT_F32),
+  PF(distortion_cx, PT_F32),
+  PF(distortion_cy, PT_F32),
+  PF(distortion_squeeze, PT_F32),
+  PF(distortion_twist, PT_F32),
+  PF(distortion_scale_x, PT_F32),
+  PF(distortion_scale_y, PT_F32),
+  PF(distortion_ax, PT_F32),
+  PF(distortion_ay, PT_F32),
+  PF(distortion_focal_length, PT_F32)
 };
 
 #define SF_PF_COUNT (sizeof sf_pfields / sizeof sf_pfields[0])

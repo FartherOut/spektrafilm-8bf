@@ -85,7 +85,17 @@ inside, and each is stated where it is enforced.
      and scale (including mumps), decentering, and the five fisheye projections
      (equisolid, equidistant, stereographic, orthographic, circular), from the
      openfx-misc DistortionModel and the lensfun projection formulae. Establishes
-     the coordinate-remap machinery Chromatic Aberration reuses.
+     the coordinate-remap machinery Chromatic Aberration reuses. Design settled
+     2026-12-10: the warp runs before the E1 pass (the lens precedes the gate and
+     vignette); it is not point-wise, so it reads `destination` and writes a
+     tile-local `distortionScratch` that a copy pass returns to `destination`,
+     leaving E1 and FormatConvert untouched; warp displacement joins
+     `estimateVulkanTileOverlap` as a spatial radius and the shader clamps sample
+     coordinates to the tile buffer; the parameter set (~13 fields: on, type, k1,
+     k2, cx, cy, squeeze, twist, scaleX, scaleY, ax, ay, focalLength) extends the
+     `effectsParams` float buffer; the sampling map is the closed-form `undistort`
+     (radial divide + twist rotate + anamorphic scale), each output pixel sampling
+     the input at `undistort(output_position)`, so no Newton iteration is needed.
    - **E3 Bokeh.** Centre/edge defocus (opendefocus circle-of-confusion plus
      convolution), aperture blades (openfx-misc DiscBlades: count, curvature,
      rotation), cat's-eye, rim bias, highlight response, and the LensStyle

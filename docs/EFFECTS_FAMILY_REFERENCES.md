@@ -32,6 +32,27 @@ pincushion combined, covered by the openfx-misc/Nuke radial model). "Decentered
 Vintage" maps to the 3DEqualizer decentering model. "Anamorphic Mumps" is the
 anamorphic twist/scale model.
 
+**E2 implementation (complete).** The pass lives in
+`spektra-core/gpu/shaders/SpektraDistortion.comp` and runs before the E1 gate
+and vignette, since the lens precedes the gate. Each output pixel samples the
+input at `undistort(output_position)`, the closed-form output-to-source map the
+reference plug-in uses for its "Distort" direction (`Distortion.cpp`,
+`eDirectionDistort`), so no Newton iteration is needed; the inverse `distort`
+would need iteration and is not used. The Nuke radial model composes as
+`undistort(p) = c + R(twist)·S·radial(R(−twist)·(p − c))` with `c = (cx, cy)`,
+`S = diag(scaleX, scaleY)`, twist in degrees, and the radial factor
+`radial(q) = (q.x/krx, q.y/kry)` over `r2 = q.x² + q.y²`,
+`k2r2pk1 = k2·r2 + k1`, `kry = nonZero(1 + k2r2pk1·r2 + ay·q.x²)` and
+`krx = nonZero(1 + (k2r2pk1·r2 + ax·q.y²)/squeeze)`, matching `undistort_nuke`
+in the reference. The `nonZero` domain guard replaces any denominator whose
+magnitude is below `1e-8` by `±1e-8`, so a vanishing radial factor or a zero
+squeeze never yields a NaN. The five fisheye projections are the lensfun
+formulae above; the focal length is normalised by the 35 mm full-frame
+half-width (18 mm), the same convention the E1 vignette uses, and the source
+radius is clipped to a sane area as in the 3DEqualizer `esa2plain` step.
+"Circular fisheye" in the OFX preset names is a lens type (circular image
+circle), not a fifth projection formula; it maps to the rectilinear slot.
+
 ### Vignette (~30 params)
 
 | Reference | Licence | What it gives |

@@ -211,6 +211,22 @@ void sf_params_init(sf_params_block *b)
   b->vignette_mechanical = 0.0f;
   b->vignette_cat_eye = 0.0f;
   b->vignette_edge_darkening = 0.0f;
+  /* Effects family (E2): off by default, so an unedited block renders exactly
+   * as before. The neutral defaults match the renderer's RenderParams: no
+   * radial distortion, centred, no squeeze/twist/scale/asymmetry. */
+  b->distortion_on = 0;
+  b->distortion_type = 0;
+  b->distortion_k1 = 0.0f;
+  b->distortion_k2 = 0.0f;
+  b->distortion_cx = 0.0f;
+  b->distortion_cy = 0.0f;
+  b->distortion_squeeze = 1.0f;
+  b->distortion_twist = 0.0f;
+  b->distortion_scale_x = 1.0f;
+  b->distortion_scale_y = 1.0f;
+  b->distortion_ax = 0.0f;
+  b->distortion_ay = 0.0f;
+  b->distortion_focal_length = 0.0f;
 }
 
 int sf_params_validate(const sf_params_block *b)
@@ -446,6 +462,33 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->vignette_cat_eye)) return 71;
   if(!(b->vignette_edge_darkening >= 0.0f && b->vignette_edge_darkening <= 1.0f) ||
      !isfinite(b->vignette_edge_darkening)) return 72;
+  /* Effects family (E2): flags 0/1, type in range, every value finite and
+   * within its slider range. The squeeze lower bound matches the shader's
+   * domain guard (max(squeeze, 0.001)); the centre is normalised [-1, 1]. */
+  if(b->distortion_on < 0 || b->distortion_on > 1) return 73;
+  if(b->distortion_type < 0 || b->distortion_type > 5) return 74;
+  if(!(b->distortion_k1 >= -10.0f && b->distortion_k1 <= 10.0f) ||
+     !isfinite(b->distortion_k1)) return 75;
+  if(!(b->distortion_k2 >= -10.0f && b->distortion_k2 <= 10.0f) ||
+     !isfinite(b->distortion_k2)) return 76;
+  if(!(b->distortion_cx >= -1.0f && b->distortion_cx <= 1.0f) ||
+     !isfinite(b->distortion_cx)) return 77;
+  if(!(b->distortion_cy >= -1.0f && b->distortion_cy <= 1.0f) ||
+     !isfinite(b->distortion_cy)) return 78;
+  if(!(b->distortion_squeeze >= 0.001f && b->distortion_squeeze <= 100.0f) ||
+     !isfinite(b->distortion_squeeze)) return 79;
+  if(!(b->distortion_twist >= -360.0f && b->distortion_twist <= 360.0f) ||
+     !isfinite(b->distortion_twist)) return 80;
+  if(!(b->distortion_scale_x >= 0.01f && b->distortion_scale_x <= 100.0f) ||
+     !isfinite(b->distortion_scale_x)) return 81;
+  if(!(b->distortion_scale_y >= 0.01f && b->distortion_scale_y <= 100.0f) ||
+     !isfinite(b->distortion_scale_y)) return 82;
+  if(!(b->distortion_ax >= -10.0f && b->distortion_ax <= 10.0f) ||
+     !isfinite(b->distortion_ax)) return 83;
+  if(!(b->distortion_ay >= -10.0f && b->distortion_ay <= 10.0f) ||
+     !isfinite(b->distortion_ay)) return 84;
+  if(!(b->distortion_focal_length >= 0.0f && b->distortion_focal_length <= 1000.0f) ||
+     !isfinite(b->distortion_focal_length)) return 85;
   return 0;
 }
 

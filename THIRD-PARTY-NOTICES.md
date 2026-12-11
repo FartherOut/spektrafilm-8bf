@@ -357,6 +357,10 @@ from first principles. Mitsuba 3 (BSD-3-Clause) and hyperframes (Apache-2.0)
 were evaluated and skipped or dropped; see the licence gate in the references
 document.
 
+E1 (Film Gate + Vignette) and E2 (Lens Distortion) are implemented; the exact
+formulae E2 uses, and the resolution of the "circular fisheye" preset name, are
+recorded in the Lens Distortion section of the references document.
+
 ## Keeping this file honest
 
 When a dependency is added, vendored, updated or dropped, change this file in the

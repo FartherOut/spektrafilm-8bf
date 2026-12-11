@@ -22,6 +22,12 @@
  *                     1:1 gate and leave the centre untouched, and a full-strength
  *                     circular vignette must darken the corners and leave the
  *                     centre put.
+ *   distortion       the Effects family pass (E2: Lens Distortion) over a
+ *                     gradient input: a neutral warp must be the identity (the
+ *                     whole warp + copy-back path and the half-pixel alignment
+ *                     between the pixel-centre map and the point-sample reader),
+ *                     a strong radial k1 and an equisolid fisheye must each
+ *                     visibly warp the gradient and stay finite.
  *
  * Resources (10 .comp.spv under shaders/ plus the two .f32 LUTs) are read from
  * the directory named by SPEKTRAFILM_RESOURCE_DIR, exactly as the renderer's
@@ -521,6 +527,150 @@ bool runEffectsRender(const char *resourceDir) {
   return true;
 }
 
+/* E2: Lens Distortion. The warp is not point-wise, so it reads the destination
+ * through the distortion map into a tile-local scratch buffer that a copy-back
+ * dispatch returns to the destination. This test uses a gradient input (so the
+ * warp is detectable) and checks three things:
+ *
+ *   identity  distortion enabled with neutral parameters must be the identity
+ *             map: the output must match the baseline render. This exercises
+ *             the whole warp + copy-back path (scratch buffer, descriptor set,
+ *             both dispatches, the barriers between them) and the half-pixel
+ *             alignment between the pixel-centre sampling map and the
+ *             point-sample bilinear reader.
+ *   radial    a strong Nuke radial k1 must visibly warp the gradient and keep
+ *             every component finite.
+ *   fisheye   the equisolid projection must likewise warp the gradient and
+ *             keep every component finite. */
+bool runDistortionRender(const char *resourceDir) {
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 64, height = 48;
+  std::vector<float> source;
+  makeGradient(source, width, height);
+
+  auto renderWith = [&](const spektrafilm::RenderParams &params, std::vector<float> &out,
+                        const char *label) -> bool {
+    std::vector<float> destination(source.size(), 0.0f);
+
+    spektrafilm::ImageView src{};
+    src.data = source.data();
+    src.width = width;
+    src.height = height;
+    src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    src.components = 4;
+    src.bytesPerComponent = 4;
+
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "distortion render (%s) failed: %s\n", label, renderer.lastError().c_str());
+      return false;
+    }
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      for (int c = 0; c < 4; ++c) {
+        if (!std::isfinite(destination[i + c])) {
+          std::fprintf(stderr, "distortion render (%s) produced a non-finite component\n", label);
+          return false;
+        }
+      }
+    }
+    out = std::move(destination);
+    return true;
+  };
+
+  /* Mean absolute difference (RGB) between two renders. */
+  auto meanAbsDiff = [&](const std::vector<float> &a, const std::vector<float> &b) -> double {
+    double sum = 0.0;
+    int n = 0;
+    for (size_t i = 0; i < a.size(); i += 4) {
+      for (int c = 0; c < 3; ++c) {
+        sum += std::abs(static_cast<double>(a[i + c]) - static_cast<double>(b[i + c]));
+        ++n;
+      }
+    }
+    return n > 0 ? sum / static_cast<double>(n) : 0.0;
+  };
+
+  std::vector<float> baseline, identity, radial, fisheye;
+  if (!renderWith(spektrafilm::RenderParams{}, baseline, "baseline")) {
+    return false;
+  }
+  {
+    /* Neutral distortion: the warp must be the identity map. */
+    spektrafilm::RenderParams p;
+    p.distortionEnabled = true;
+    if (!renderWith(p, identity, "identity warp")) {
+      return false;
+    }
+  }
+  {
+    /* Strong Nuke radial k1: a pronounced warp of the gradient. */
+    spektrafilm::RenderParams p;
+    p.distortionEnabled = true;
+    p.distortionType = 0;
+    p.distortionK1 = 1.0f;
+    if (!renderWith(p, radial, "radial warp")) {
+      return false;
+    }
+  }
+  {
+    /* Equisolid fisheye projection (the widest of the five). */
+    spektrafilm::RenderParams p;
+    p.distortionEnabled = true;
+    p.distortionType = 1;
+    p.distortionFocalLength = 24.0f;
+    if (!renderWith(p, fisheye, "equisolid fisheye")) {
+      return false;
+    }
+  }
+
+  /* --- Identity warp: the output must match the baseline. --- */
+  const double identityDiff = meanAbsDiff(identity, baseline);
+  if (!(identityDiff < 1e-5)) {
+    std::fprintf(stderr, "identity distortion warp is not the identity (mean abs diff %g)\n",
+                 identityDiff);
+    return false;
+  }
+  std::printf("  identity warp OK (mean abs diff %g)\n", identityDiff);
+
+  /* --- Radial warp: the gradient must be visibly warped. --- */
+  const double radialDiff = meanAbsDiff(radial, baseline);
+  if (!(radialDiff > 0.02)) {
+    std::fprintf(stderr, "radial distortion did not warp the image (mean abs diff %g)\n", radialDiff);
+    return false;
+  }
+  std::printf("  radial warp OK (mean abs diff %g)\n", radialDiff);
+
+  /* --- Equisolid fisheye: the gradient must be warped. --- */
+  const double fisheyeDiff = meanAbsDiff(fisheye, baseline);
+  if (!(fisheyeDiff > 0.005)) {
+    std::fprintf(stderr, "equisolid fisheye did not warp the image (mean abs diff %g)\n", fisheyeDiff);
+    return false;
+  }
+  std::printf("  equisolid fisheye OK (mean abs diff %g)\n", fisheyeDiff);
+
+  std::printf("distortion render OK\n");
+  (void)resourceDir;
+  return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -528,6 +678,7 @@ int main(int argc, char **argv) {
   const bool full = std::strcmp(mode, "full") == 0;
   const bool space = std::strcmp(mode, "space") == 0;
   const bool effects = std::strcmp(mode, "effects") == 0;
+  const bool distortion = std::strcmp(mode, "distortion") == 0;
 
   /* Point the renderer at a resource directory when the caller has not. */
   const char *resourceDir = getenv("SPEKTRAFILM_RESOURCE_DIR");
@@ -556,6 +707,8 @@ int main(int argc, char **argv) {
     ok = runSpacePreservingRender(resourceDir);
   } else if (effects) {
     ok = runEffectsRender(resourceDir);
+  } else if (distortion) {
+    ok = runDistortionRender(resourceDir);
   } else {
     /* The copy path is selected by the renderer through this env flag. */
     envSet("SPEKTRAFILM_VULKAN_COPY_PASS", "1");
