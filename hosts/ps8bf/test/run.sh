@@ -16,7 +16,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
 core="$repo/spektra-core"
 data="$core/data"
-work="${TMPDIR:-/tmp}/opencode/sf-harness"
+work="${TMPDIR:-/tmp}/spektrafilm-harness"
 mkdir -p "$work"
 
 # Derive the pack before anything reads it: the harness resolves it under the

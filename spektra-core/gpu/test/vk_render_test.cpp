@@ -29,6 +29,11 @@
  *                     a strong radial k1 and an equisolid fisheye must each
  *                     visibly warp the gradient and stay finite.
  *
+ * A "devices" mode is also available: it enumerates the compute-capable physical
+ * devices and prints their indices in the renderer's enumeration order. The
+ * run_render_test.sh driver uses it to run every mode against each GPU in turn,
+ * so the GPU path is validated across vendors rather than one card.
+ *
  * Resources (10 .comp.spv under shaders/ plus the two .f32 LUTs) are read from
  * the directory named by SPEKTRAFILM_RESOURCE_DIR, exactly as the renderer's
  * findResourcePath does; the test sets that variable itself when it is not
@@ -84,6 +89,73 @@ bool hasVulkanDevice() {
   vkEnumeratePhysicalDevices(instance, &count, nullptr);
   vkDestroyInstance(instance, nullptr);
   return count > 0;
+}
+
+/* Enumerate the physical devices the renderer can actually use, for the test
+ * driver's cross-GPU loop. A device counts only if it exposes a compute-capable
+ * queue family, the same requirement the renderer enforces in
+ * chooseComputeQueueFamily, so the driver never targets a GPU the renderer would
+ * reject. Prints the usable count on the first line, then one line per usable
+ * device: its index in the renderer's enumeration, type and name. The driver
+ * runs the render suite once per index via SPEKTRAFILM_VULKAN_DEVICE_INDEX, so
+ * the GPU path is validated against every usable GPU the machine exposes,
+ * whatever the layout: one discrete card, an integrated plus discrete pair, or
+ * several of either, from any vendor. Indices are the renderer's own enumeration
+ * order, not a renumbered 0..N, so a machine whose usable GPUs are not the first
+ * N devices is still covered. A machine with no Vulkan support or no usable GPU
+ * reports a zero count and the driver skips, mirroring the single-device
+ * contract. */
+int listDevices() {
+  VkApplicationInfo appInfo{};
+  appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+  appInfo.apiVersion = VK_API_VERSION_1_1;
+  VkInstanceCreateInfo ci{};
+  ci.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+  ci.pApplicationInfo = &appInfo;
+  VkInstance instance = VK_NULL_HANDLE;
+  if (vkCreateInstance(&ci, nullptr, &instance) != VK_SUCCESS || instance == VK_NULL_HANDLE) {
+    std::printf("0\n");
+    return 0;
+  }
+  uint32_t count = 0;
+  vkEnumeratePhysicalDevices(instance, &count, nullptr);
+  std::vector<VkPhysicalDevice> devices(count);
+  if (count > 0) {
+    vkEnumeratePhysicalDevices(instance, &count, devices.data());
+  }
+
+  /* Keep only the devices with a compute-capable queue family, preserving their
+   * original indices so SPEKTRAFILM_VULKAN_DEVICE_INDEX selects the same GPU. */
+  std::vector<bool> computeCapable(count, false);
+  uint32_t usable = 0;
+  for (uint32_t i = 0; i < count; ++i) {
+    uint32_t familyCount = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(devices[i], &familyCount, nullptr);
+    std::vector<VkQueueFamilyProperties> families(familyCount);
+    if (familyCount > 0) {
+      vkGetPhysicalDeviceQueueFamilyProperties(devices[i], &familyCount, families.data());
+    }
+    for (uint32_t f = 0; f < familyCount; ++f) {
+      if (families[f].queueCount > 0 && (families[f].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0u) {
+        computeCapable[i] = true;
+        ++usable;
+        break;
+      }
+    }
+  }
+
+  std::printf("%u\n", usable);
+  for (uint32_t i = 0; i < count; ++i) {
+    if (!computeCapable[i]) {
+      continue;
+    }
+    VkPhysicalDeviceProperties props{};
+    vkGetPhysicalDeviceProperties(devices[i], &props);
+    std::printf("  %u %s (type %d, vendor 0x%04x, device 0x%04x)\n", i, props.deviceName,
+                static_cast<int>(props.deviceType), props.vendorID, props.deviceID);
+  }
+  vkDestroyInstance(instance, nullptr);
+  return 0;
 }
 
 /* A small RGBA float32 gradient: R ramps with x, G with y, B constant, A = 1.
@@ -832,11 +904,17 @@ int main(int argc, char **argv) {
   const bool distortion = std::strcmp(mode, "distortion") == 0;
   const bool bokeh = std::strcmp(mode, "bokeh") == 0;
 
-  /* Point the renderer at a resource directory when the caller has not. */
+  /* Point the renderer at a resource directory when the caller has not. The
+   * driver always sets SPEKTRAFILM_RESOURCE_DIR to its build directory; this
+   * fallback keeps a bare manual run pointed at a per-user temp directory
+   * (honouring TMPDIR) rather than a hardcoded path, so the test does not
+   * depend on one machine's layout. */
   const char *resourceDir = getenv("SPEKTRAFILM_RESOURCE_DIR");
   std::string ownedDir;
   if (resourceDir == nullptr || *resourceDir == '\0') {
-    ownedDir = "/tmp/opencode/sfres";
+    const char *tmpDir = getenv("TMPDIR");
+    ownedDir = std::string((tmpDir != nullptr && *tmpDir != '\0') ? tmpDir : "/tmp") +
+               "/spektrafilm-gpu-test-res";
     resourceDir = ownedDir.c_str();
   }
   envSet("SPEKTRAFILM_RESOURCE_DIR", resourceDir);
@@ -844,6 +922,15 @@ int main(int argc, char **argv) {
   if (!sf_vulkan_load()) {
     std::printf("SKIP: Vulkan loader unavailable (%s)\n", sf_vulkan_error());
     return 0;
+  }
+
+  /* The devices mode is the test driver's enumeration probe for the cross-GPU
+   * loop; it runs before the hasVulkanDevice() skip so it can report a zero
+   * count on a GPU-less machine instead of skipping silently. */
+  if (std::strcmp(mode, "devices") == 0) {
+    const int rc = listDevices();
+    sf_vulkan_unload();
+    return rc;
   }
 
   if (!hasVulkanDevice()) {

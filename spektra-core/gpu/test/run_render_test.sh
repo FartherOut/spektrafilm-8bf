@@ -15,15 +15,18 @@
 #      (shaders/*.comp.spv plus the two .f32 LUTs at the root);
 #   4. compile the dynamic loader (C), the renderer, the generated profile
 #      curves and the test (C++), and link;
-#   5. run the test. "copy" exercises the copy/format-convert pipeline, "full"
-#      the real renderCoreBootstrap pass sequence, "space" the space-preserving
-#      output path (output colour space == input colour space), "effects" the
-#      Effects family E1 pass (Film Gate + Vignette), "distortion" the E2 pass
-#      (Lens Distortion), "bokeh" the E3 pass (Bokeh).
+#   5. run the test against every usable GPU the machine exposes, in turn.
+#      "copy" exercises the copy/format-convert pipeline, "full" the real
+#      renderCoreBootstrap pass sequence, "space" the space-preserving output
+#      path (output colour space == input colour space), "effects" the Effects
+#      family E1 pass (Film Gate + Vignette), "distortion" the E2 pass (Lens
+#      Distortion), "bokeh" the E3 pass (Bokeh). Each mode is run once per
+#      compute-capable device, so the GPU path is validated across vendors and
+#      driver implementations rather than against a single highest-scoring card.
 #
-# The test skips (exit 0, "SKIP") when no Vulkan loader or physical device is
-# present, so this stays green on Vulkan-less machines; a genuine render failure
-# still fails. Mirrors the phase 1 vk_smoke contract.
+# The test skips (exit 0, "SKIP") when no Vulkan loader or usable compute device
+# is present, so this stays green on Vulkan-less machines; a genuine render
+# failure still fails. Mirrors the phase 1 vk_smoke contract.
 #
 # Python: step 1 needs numpy, scipy and colour-science. Point
 # SPEKTRAFILM_GPU_PYTHON at an interpreter that has them (e.g. a venv); the
@@ -87,6 +90,35 @@ CC="${CC:-gcc}"
 "$CXX" -std=c++17 "$obj/sf_vulkan.o" "$obj/renderer.o" "$obj/resourceprovider.o" \
   "$obj/profilecurves.o" "$obj/test.o" -o "$build/vk_render_test" -ldl
 
-# 5. run. SPEKTRAFILM_RESOURCE_DIR points the renderer at $build.
-echo "== vk_render_test ($mode) =="
-SPEKTRAFILM_RESOURCE_DIR="$build" "$build/vk_render_test" "$mode"
+# 5. run against every usable GPU in turn. The GPU path must be validated on
+#    each compute-capable device the machine exposes, not just the
+#    highest-scoring one: different vendors ship different Vulkan implementations,
+#    and driver-specific bugs are exactly what a single-GPU gate misses. The
+#    devices mode reports the usable devices and their indices in the renderer's
+#    enumeration order; the loop below targets each in turn via
+#    SPEKTRAFILM_VULKAN_DEVICE_INDEX. A machine with no loader or no usable GPU
+#    skips, mirroring the single-device contract.
+echo "== enumerating Vulkan devices =="
+device_probe="$("$build/vk_render_test" devices)"
+printf '%s\n' "$device_probe"
+device_count="$(printf '%s\n' "$device_probe" | head -n 1 | tr -d '[:space:]')"
+case "$device_count" in
+  ''|*[!0-9]*)
+    echo "SKIP: Vulkan device enumeration unavailable"
+    exit 0
+    ;;
+esac
+if [ "$device_count" -eq 0 ]; then
+  echo "SKIP: no usable Vulkan compute device on this machine"
+  exit 0
+fi
+
+# Target each reported device index, not a fixed 0..N range, so a machine whose
+# usable GPUs are not the first N devices is still covered.
+device_indices="$(printf '%s\n' "$device_probe" | tail -n +2 | awk '{print $1}')"
+for device in $device_indices; do
+  echo
+  echo "== vk_render_test ($mode) on device $device =="
+  SPEKTRAFILM_RESOURCE_DIR="$build" SPEKTRAFILM_VULKAN_DEVICE_INDEX="$device" \
+    "$build/vk_render_test" "$mode"
+done
