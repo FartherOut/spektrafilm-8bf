@@ -1,6 +1,6 @@
 # Development plan
 
-Status: **current, 2026-12-10.** The forward-looking list: what is worth doing,
+Status: **current, 2026-12-11.** The forward-looking list: what is worth doing,
 what is waiting on something, and what is parked with a reason. v0.2.0 is
 shipped; nothing here is committed to a date.
 
@@ -191,8 +191,75 @@ inside, and each is stated where it is enforced.
     - **The reference tooling.** `tools/refrender` (built by
       `spektra-core/Makefile`), `tools/parity/parity.py` and
       `tools/edge_overshoot.py` all run on the CPU chain and go with it.
-    Lands after the Effects family (item 9) and before the final phase, so the
-    release documentation pass describes a GPU-only tree.
+    Lands before the remaining Effects phases (E5, E6), coupled with the data
+    consolidation in item 16 (decision of 2026-12-11); the release documentation
+    pass still describes a GPU-only tree.
+
+16. **Data consolidation and CPU-path retirement (restructuring).** Decision of
+    2026-12-11: before the remaining Effects phases (E5, E6) land, vendor the
+    data the GPU path needs and retire the CPU render path (item 12), dropping
+    both data submodules. This reverses item 12's original ordering, which had it
+    landing after the Effects family; the GPU path is the source of truth, so the
+    CPU path and its data dependencies come out first.
+
+    The GPU path's data already comes from the OFX submodule, not the darktable
+    one. `generate_profile_curves.py` reads the profile curves, the
+    `bandpass_hanatos2025`, the Hanatos spectral LUT (`irradiance_xy_tc.npy`),
+    the filters and the standards through `SPEKTRAFILM_DATA_DIR`, which both build
+    routes point at the OFX submodule's `Resources/data`. The darktable
+    submodule's only GPU-path contribution is `spectra_lut.f32`, used as a
+    delivery mechanism (decision D4: the provider maps the renderer's
+    `SpektraHanatos2025Spectra.f32` request onto the pack asset and strips the
+    SFS2 header, saving ~11.9 MB of double-embedding); the pack's `profiles/*.json`
+    and `pack.json` are read only by the CPU path. Once the CPU path is gone
+    (item 12), the darktable submodule has no remaining consumer.
+
+    The work:
+    - **Vendor the OFX data tree** into the repo, following the beta04 vendoring
+      under `spektra-core/gpu/data/arctic2026beta04/` as the model, with a
+      provenance README. Cite `andreavolpato/spektrafilm` as the origin in
+      `SOURCES.md`: the data is Andrea Volpato's (CC BY-SA 4.0), and the OFX tree
+      is a faithful redistribution, verified bit-identical for the spectral LUT.
+      Decision: vendor the OFX-layout files, not Andrea's original layout, because
+      the generator is written against the OFX tree and the pinned OFX commit is
+      the more stable dependency; Andrea's repo is cited as the origin.
+    - **Repoint the generators and the build routes** at the vendored data, and
+      drop `tools/sync_pack.py`. Keep build-time generation (decision of
+      2026-12-11): the `.f32` LUTs stay generated at build time from the vendored
+      data rather than committed, so `generate_profile_curves.py` remains the
+      single source of truth and a stale LUT cannot drift from the data. Python
+      is a build requirement on both the Linux and the Windows/MSVC routes either
+      way (`CMakeLists.txt` requires `Python3` with numpy/scipy/colour-science at
+      configure time), so this adds no new dependency.
+    - **Retire the CPU path (item 12)** and **drop both data submodules**. The
+      one real complication is that the host parameter block is coupled to the
+      CPU engine's headers (`params.h` includes `sp_chain.h`, which includes
+      `spektra_sim.h`); decouple it first by moving the few constants it needs
+      (the halation sigma, the film-format gauge) host-side. This is the piece
+      most likely to introduce a subtle regression, so it gets its own commit with
+      the GPU render test as the safety net.
+    - **Rebase the gates.** The warning baselines drop from 5 to 0: all five
+      `-Wunknown-pragmas`/`C4068` sources are TUs that include the vendored
+      `grain.h`, which goes with the CPU path, so `build-mingw.sh` and the MSVC
+      check must be updated deliberately, not discovered as a red gate. `run.sh`
+      loses its CPU half (the selftest, the byte-parity-vs-refrender check, the
+      Hanatos2025 bandpass test, the threaded-path test); the automated
+      validation becomes the GPU render test plus golden-image review, the shift
+      item 12 already describes.
+    - **Provenance ledger.** Update `SOURCES.md` and `THIRD-PARTY-NOTICES.md` in
+      the same commit: remove the darktable submodule, record the vendored data
+      with its CC BY-SA 4.0 / Andrea Volpato attribution travelling with the
+      files, and update `CONVENTIONS.md`'s "Data and submodules" rule.
+
+    Also folded in: the stale "Direct3D 11" string in the About modal
+    (`sf_gui_imgui.cpp:2288`) still reads "on Direct3D 11", but the GUI has run
+    on the ImGui Vulkan backend since the phase 4 cutover; correct it to "on
+    Vulkan."
+
+    Lands before the remaining Effects phases (E5, E6). The repo grows by the
+    size of the vendored data (profiles, filters, standards and the Hanatos LUT,
+    on the order of 15 to 20 MB), a deliberate trade of size for
+    self-containedness.
 
 ### Complete milestones
 
