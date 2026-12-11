@@ -207,6 +207,7 @@ not part of the ratio list. Formats deliberately left out of this common set
 | purzos-ofx | MIT | Yes |
 | opendefocus | EUPL-1.2 | Yes, one-way (the EUPL appendix lists GPL-3.0 as compatible). Fine as an algorithm reference; re-verify before vendoring any code. |
 | LensStyle paper (arXiv 2609.04939) | CC BY 4.0 | Yes. The forward model is standard optics; the neural network is not of interest. |
+| Liu et al. 2016 star-effect paper (Computers & Graphics 61) | consulted only (no code or text reproduced) | Yes. A pointer for a future starburst phase, identified via LensStyle's references. No code or text is reproduced; the diffraction optics is standard physical science. |
 | Photivra/engine | Apache-2.0 | Yes, but concept reference only (see Decisions). |
 | stosifian/Aberrations | none | No code copying. The Zernike/Seidel optics is published science, so reimplementing the approach is clean. |
 | Mitsuba 3 | BSD-3-Clause | Compatible, but skipped (see Decisions). |
@@ -336,6 +337,15 @@ the bokeh phase. The aperture transmission is `A(x,y) ∈ {0,1}`:
 This gives us the aperture/bokeh kernel machinery, the cat's-eye clip (shared with
 the vignette mechanical-vignetting control), and the starburst effect (a bonus,
 since the OFX bokeh group has a highlight-response control).
+
+The starburst formulation has dedicated prior work that LensStyle cites: Liu,
+Geng, Liu and Klette, "Star-effect simulation for photography", Computers &
+Graphics 61, 19–28 (2016). LensStyle notes this prior work explored physical
+starburst simulation but has not released its implementation. We identified it
+through LensStyle's reference list; it is recorded here as the anchor to consult
+if the starburst phase is picked up. The underlying diffraction is standard
+Fraunhofer far-field optics, so reimplementing the approach from the aperture
+function is clean.
 
 ### Real-lens specs (Lomography Petzval 55 mm f/1.7 MKII)
 

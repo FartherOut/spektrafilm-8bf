@@ -120,6 +120,7 @@ section indexes the sources and the phase that uses each.
 | purzos-ofx (fisheye, CA plugin) | MIT | E2 barrel/pincushion remap sanity check; E4 radial RGB fringing (reference-only). |
 | opendefocus (`bokeh-creator`, `circle-of-confusion`) | EUPL-1.2 | E3 lens-accurate GPU defocus and circle-of-confusion; the E3 radial field-curvature CoC profile stands in for the depth-driven formula, as the opendefocus "direct map" mode does without camera data. |
 | LensStyle (arXiv 2609.04939, ECCV 2026) | CC BY 4.0 | E1/E3/E6 cat-eye aperture clip; E3 aperture forward model (donut obstruction, energy-conserving `B = A / sum A` normalisation), implemented in `SpektraBokeh.comp`; defocus/diffraction PSFs. |
+| Liu, Geng, Liu and Klette, "Star-effect simulation for photography" (Computers & Graphics 61, 2016) | consulted only (no code or text reproduced) | A dedicated starburst/diffraction-simulation paper, cited by LensStyle as prior physical-simulation work (no released implementation). Identified via LensStyle's reference list; a pointer for a future starburst phase (deferred from E3). |
 | Photivra/engine (`pupil-vignetting.ts`) | Apache-2.0 | E1/E3 cat's-eye and pupil-vignetting concept reference only. |
 | stosifian/Aberrations | none (approach only) | E5 Zernike-expansion approach to first-order aberrations. |
 | Published Seidel/Zernike/Petzval optics | public-domain science | E5 coma, astigmatism, spherical aberration; E6 Petzval sum and field curvature. |
