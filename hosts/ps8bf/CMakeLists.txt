@@ -43,12 +43,12 @@ set(GEN      "${CMAKE_CURRENT_BINARY_DIR}/gen")
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 # The Vulkan renderer's profile-curve tables are generated at build time from
-# the pinned OFX submodule's data (phase 4 of docs/VULKAN_GPU_PLAN.md), the same
-# model the OFX build itself uses: the generator needs numpy, scipy and
-# colour-science, and there is no committed fallback. Check the imports up front
-# and fail with the remedy, rather than a traceback mid-build. Point
-# -DPython3_EXECUTABLE at a venv that has them if the default interpreter does
-# not.
+# the vendored spektrafilm data under spektra-core/gpu/data/spektrafilm (phase 4
+# of docs/VULKAN_GPU_PLAN.md), the same model the OFX build itself uses: the
+# generator needs numpy, scipy and colour-science, and there is no committed
+# fallback. Check the imports up front and fail with the remedy, rather than a
+# traceback mid-build. Point -DPython3_EXECUTABLE at a venv that has them if the
+# default interpreter does not.
 execute_process(
   COMMAND "${Python3_EXECUTABLE}" -c "import numpy, scipy, colour"
   RESULT_VARIABLE SF_GPU_PY_DEPS_RC
@@ -119,21 +119,21 @@ add_custom_target(sf_ofx_stock_order DEPENDS "${GEN}/sf_ofx_stock_order.h")
 # The renderer calls filmProfileCurves()/paperProfileCurves() and the sibling
 # accessors SpektraProfileCurves.h declares, implemented in a generated
 # SpektraGeneratedProfileCurves.cpp. We generate it at build time from the
-# pinned OFX submodule's data, the same model the OFX build itself uses (the
-# tables are a build artefact, not vendored source). The Hanatos spectra LUT
-# comes from the pack (D4) and the output-gamut LUT is committed under
-# gpu/resources, so neither is regenerated here. The Arctic2026 reflectance
-# LUT has no pack equivalent (the pack is derived from the darktable
-# submodule), so the generator also emits it as a float32 spectra file from
-# the vendored beta04 data for gen_gpu_assets.py to embed below. The counts
+# vendored spektrafilm data (the tables are a build artefact, not vendored
+# source). The Hanatos spectra LUT comes from the pack (D4) and the output-gamut
+# LUT is committed under gpu/resources, so neither is regenerated here. The
+# Arctic2026 reflectance LUT has no pack equivalent (the pack is derived from the
+# darktable submodule), so the generator also emits it as a float32 spectra file
+# from the vendored beta04 data for gen_gpu_assets.py to embed below. The counts
 # header must sit on the include path for SpektraProfileCurves.h's
 # __has_include to pick it up (added below).
 set(SF_GPU_GEN "${GEN}/gpu")
-set(OFX_DATA   "${REPO}/upstream/spektrafilm-ofx/Resources/data")
+set(OFX_DATA   "${CORE}/gpu/data/spektrafilm")
 if(NOT EXISTS "${OFX_DATA}/profiles")
   message(FATAL_ERROR
-    "OFX submodule data not found at ${OFX_DATA}.\n"
-    "Run: git submodule update --init upstream/spektrafilm-ofx")
+    "spektrafilm GPU data not found at ${OFX_DATA}.\n"
+    "The vendored profile/filter/LUT data under spektra-core/gpu/data/spektrafilm "
+    "is required for the profile-curve tables.")
 endif()
 set(ARCTIC_DATA "${CORE}/gpu/data/arctic2026beta04/arctic2026beta04_reflectance_xy_tc.npy")
 if(NOT EXISTS "${ARCTIC_DATA}")

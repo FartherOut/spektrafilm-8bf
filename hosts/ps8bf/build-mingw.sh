@@ -41,7 +41,7 @@ python3 "$here/tools/gen_pipl.py" "$here/res/pipl.bin"
 # of truth for the parameter bridge's name-based stock mapping. Pure stdlib.
 python3 "$core/gpu/tools/gen_ofx_stock_order.py" "$gen/sf_ofx_stock_order.h"
 # The Vulkan renderer's profile-curve tables are generated at build time from
-# the pinned OFX submodule's data (phase 4 cutover), the same model the OFX
+# the vendored spektrafilm data (phase 4 cutover), the same model the OFX
 # build itself uses: there is no committed fallback. The generator needs numpy,
 # scipy and colour-science; point SPEKTRAFILM_GPU_PYTHON at an interpreter that
 # has them (e.g. a venv), the default is python3. Only the tables + counts
@@ -53,11 +53,12 @@ python3 "$core/gpu/tools/gen_ofx_stock_order.py" "$gen/sf_ofx_stock_order.h"
 # gen_gpu_assets.py to embed below. The counts header must sit on the include
 # path for SpektraProfileCurves.h's __has_include to pick it up (added to INC).
 gpu_gen="$gen/gpu"
-ofx_data="$repo/upstream/spektrafilm-ofx/Resources/data"
+ofx_data="$core/gpu/data/spektrafilm"
 if [ ! -d "$ofx_data/profiles" ]; then
-  echo "build-mingw: OFX submodule data not found at:" >&2
+  echo "build-mingw: spektrafilm GPU data not found at:" >&2
   echo "  $ofx_data" >&2
-  echo "Run: git submodule update --init upstream/spektrafilm-ofx" >&2
+  echo "The vendored profile/filter/LUT data under spektra-core/gpu/data/spektrafilm" >&2
+  echo "is required for the profile-curve tables." >&2
   exit 1
 fi
 py="${SPEKTRAFILM_GPU_PYTHON:-python3}"

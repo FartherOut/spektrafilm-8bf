@@ -4,9 +4,9 @@
 # profile JSON files. Derived from chaert-s/spektrafilm-ofx
 # (GPL-3.0-or-later), pinned at upstream/spektrafilm-ofx (86476afc); kept
 # verbatim apart from this header so upstream merges stay bounded. The build
-# points SPEKTRAFILM_DATA_DIR at the submodule's Resources/data (the generator's
-# own source of truth); see docs/VULKAN_GPU_PLAN.md "Profile curves".
-# THIRD-PARTY-NOTICES.md section 4.
+# points SPEKTRAFILM_DATA_DIR at the vendored spektrafilm data
+# (spektra-core/gpu/data/spektrafilm); see docs/VULKAN_GPU_PLAN.md "Profile
+# curves". THIRD-PARTY-NOTICES.md section 4.
 """Generate native C++ profile tables from Python profile JSON files."""
 
 from __future__ import annotations

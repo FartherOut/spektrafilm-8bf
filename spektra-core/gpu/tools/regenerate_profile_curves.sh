@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # regenerate_profile_curves.sh — regenerate the GPU path's profile-curve tables
-# and LUTs from the pinned OFX submodule's data.
+# and LUTs from the vendored spektrafilm data.
 #
 # The Vulkan renderer (spektra-core/gpu/SpektraVulkanRenderer.cpp) does not read
 # profile data from disk at render time: it calls ~17 functions declared in
 # SpektraProfileCurves.h that the OFX build implements in a generated
 # SpektraGeneratedProfileCurves.cpp, plus two float32 LUTs it loads as resources.
 # This script runs the vendored generator (tools/generate_profile_curves.py,
-# derived from chaert-s/spektrafilm-ofx) against the submodule's Resources/data
+# derived from chaert-s/spektrafilm-ofx) against the vendored spektrafilm data
 # and writes the four artefacts to an output directory.
 #
-# Data source: the OFX submodule (upstream/spektrafilm-ofx), NOT our derived
-# pack. The generator reads each profile's precomputed density_curves, and our
-# pack's density curves differ from the submodule's by 13-45% (a different
+# Data source: the vendored spektrafilm data
+# (spektra-core/gpu/data/spektrafilm), NOT our derived pack. The generator reads
+# each profile's precomputed density_curves, and our pack's density curves differ
+# from the vendored data's by 13-45% (a different
 # derivation of the same stock set); decision D1 makes OFX output the GPU parity
 # target, so the GPU path consumes the same profile data the OFX build does. The
-# generator also needs the submodule's filter CSVs, profiles/archive bandpass and
+# generator also needs the filter CSVs, profiles/archive bandpass and
 # spectra-LUT .npy, none of which our pack carries. See docs/VULKAN_GPU_PLAN.md
 # "Profile curves" (data-source correction, 2026-12-07).
 #
@@ -37,13 +38,14 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
-ofx_data="$repo/upstream/spektrafilm-ofx/Resources/data"
+ofx_data="$repo/spektra-core/gpu/data/spektrafilm"
 out="${1:-$repo/build/gpu}"
 
 if [ ! -d "$ofx_data/profiles" ]; then
-  echo "regenerate_profile_curves: OFX submodule data not found at:" >&2
+  echo "regenerate_profile_curves: spektrafilm GPU data not found at:" >&2
   echo "  $ofx_data" >&2
-  echo "Run: git submodule update --init upstream/spektrafilm-ofx" >&2
+  echo "The vendored profile/filter/LUT data under spektra-core/gpu/data/spektrafilm" >&2
+  echo "is required for the profile-curve tables." >&2
   exit 1
 fi
 
@@ -63,8 +65,8 @@ fi
 mkdir -p "$out"
 
 # The generator resolves its data root from SPEKTRAFILM_DATA_DIR (its own
-# source of truth); we point it at the submodule so the vendored copy stays
-# verbatim and the data location is an isolated build-side adaptation.
+# source of truth); we point it at the vendored spektrafilm data so the data
+# location is an isolated build-side adaptation.
 export SPEKTRAFILM_DATA_DIR="$ofx_data"
 
 "$py" "$here/generate_profile_curves.py" \
