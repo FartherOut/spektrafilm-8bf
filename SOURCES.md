@@ -35,35 +35,34 @@ family, `docs/EFFECTS_FAMILY_REFERENCES.md`); this file indexes the sources and
 links in. When a phase that uses external sources is complete, its ledger
 entries are updated in the same commit, before the next phase starts.
 
-## Submodules (build inputs, pinned)
+## Data submodules (removed)
 
-| Path | Upstream | Pinned at | Used for |
-|---|---|---|---|
-| `spektra-core/third_party/darktable-spektrafilm` | <https://github.com/darktable-org/darktable-spektrafilm> | `b15cfe1` | Shipping film packs: `packs/0.3.3` is the pristine source that `tools/sync_pack.py` derives the build input `spektra-core/data/pack` from (see below); the darktable `spektra` grain stage is the CPU baseline. |
-| `upstream/spektrafilm-ofx` | <https://github.com/chaert-s/spektrafilm-ofx> | `86476afc` (main, 2026-07-06) | The OFX plug-in we port from: parameter surface, tooltips, shader reference. Its `Resources/data/profiles/archive` supplies the per-channel `bandpass_hanatos2025` that `tools/sync_pack.py` folds in while deriving the build pack — every build route runs the sync and stops if the archive is missing. Its `documentation/spektrafilm_reference_guide.pdf` (GPL-3.0-or-later) is the adaptation source for parts of `docs/USER_GUIDE.md`, which carries the attribution; upstream `main` has moved on since the pin, so the guide describes our controls, not its current ones. |
+The two build-input submodules this project once pinned, `darktable-spektrafilm`
+(the film packs) and `spektrafilm-ofx` (the OFX plug-in), are gone, removed as
+part of the restructuring (`docs/DEVELOPMENT_PLAN.md` item 16). Their
+build-relevant content now lives in the tree: the profiles, filters and spectral
+LUT are vendored under `spektra-core/gpu/data/spektrafilm/` (see "Vendored GPU
+data" below), and the ten OFX compute shaders under `spektra-core/gpu/shaders/`
+(see "Vendored GPU shaders" below). The OFX plug-in's reference guide was also
+the adaptation source for parts of `docs/USER_GUIDE.md`, which carries the
+attribution itself. The reference-only upstreams below are unaffected; nothing in
+the build reads them.
 
-Update a pin deliberately: `git submodule update --remote <path>`, build, run
-the parity harness, then commit the moved pointer.
+## The film data is vendored; the LUTs are generated at build time
 
-## The embedded data pack is derived, not stored
+The film/paper profiles, optical filters and spectral LUT the renderer consumes
+are vendored in the tree at `spektra-core/gpu/data/spektrafilm/` (see "Vendored
+GPU data" below), not derived from a submodule. The `.f32` LUTs the shipping build
+embeds are generated at build time from that vendored data by
+`generate_profile_curves.py`, which keeps the generator as the single source of
+truth (`docs/DEVELOPMENT_PLAN.md` item 16, the build-time-generation decision of
+2026-12-11).
 
-The film/paper pack the `.8bf` embeds is neither checked in nor hand-maintained:
-
-```
-darktable-spektrafilm submodule, packs/0.3.3   pristine, CC BY-SA 4.0
-  + bandpass_hanatos2025 from the OFX profile archive
-  = spektra-core/data/pack                      git-ignored build input
-```
-
-`tools/sync_pack.py` is the only writer of that directory, every build route runs
-it before generating assets, and it fails when either upstream tree is missing.
-Before it existed the build fell back to the pristine submodule pack whenever the
-working copy was absent — which is exactly what a fresh clone sees — so a fresh
-clone configured, built and passed tests while shipping a filter whose 20
-bandpass-carrying film profiles rendered differently from the released one. The
-stamp `spektra-core/data/pack.stamp` records the source pack, archive and tool
-hashes it came from, so an unchanged rebuild copies nothing and leaves the
-generated assets alone.
+The earlier scheme is retired: `tools/sync_pack.py` used to derive
+`spektra-core/data/pack` from the darktable submodule's pristine pack, folding in
+the OFX archive's per-stock `bandpass_hanatos2025`. The bandpass data now ships
+as the vendored archive profiles and is read directly, so there is no separate
+derivation step and no `pack.stamp`.
 
 ## Attribution, as upstream asks for it
 
@@ -234,8 +233,8 @@ tree also carries is deliberately not vendored (decision D7); the generator
 degrades gracefully without it.
 
 The generators now read this data from the vendored copy (repointed as part of
-the restructuring, `docs/DEVELOPMENT_PLAN.md` item 16); dropping the OFX
-submodule is a later step of the same restructuring.
+the restructuring, `docs/DEVELOPMENT_PLAN.md` item 16); the OFX submodule has
+since been dropped (see "Data submodules (removed)" above).
 
 ## Vendored GPU shaders (the ten OFX compute shaders)
 

@@ -4,7 +4,7 @@
 # SOURCES.md). Nothing in the build reads these trees, so they are git-ignored
 # and unpinned: they are what we consult when porting, plus the one constant
 # tools/gen_mallett_basis.py regenerates from. Anything the build itself reads
-# is a real submodule instead — git submodule update --init.
+# is vendored into the tree instead.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 dest="$repo/upstream"
