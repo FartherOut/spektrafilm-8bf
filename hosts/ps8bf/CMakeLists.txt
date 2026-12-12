@@ -186,13 +186,13 @@ add_custom_command(
 add_custom_target(sf_gpu_assets DEPENDS "${GEN}/gpu_asset_ids.h" "${GEN}/gpu_assets.rc")
 
 # --- sources ----------------------------------------------------------------
-# The CPU render path is retired: the Vulkan GPU renderer (SF_GPU below) is the
-# source of truth, so the engine TUs (spektra_core.c, spektra_sim.c, sp_chain.c,
-# sp_params.c and the darktable shims) are no longer compiled, and the asset
-# shim that routed their file reads through the RCDATA pack goes with them. The
-# one sim_port TU that stays is sp_color.c: host-side colour management (input
-# transfer curves + primaries matrices), self-contained (only math.h), used by
-# icc_profile.c and the GUI. It does no file I/O, so it needs no asset shim.
+# The CPU render path is retired and its engine TUs (spektra_core.c,
+# spektra_sim.c, sp_chain.c, sp_params.c and the darktable shims) have been
+# removed from the tree: the Vulkan GPU renderer (SF_GPU below) is the source
+# of truth. The one sim_port TU that stays is sp_color.c: host-side colour
+# management (input transfer curves + primaries matrices), self-contained
+# (only math.h), used by icc_profile.c and the GUI. It does no file I/O, so it
+# needs no asset shim.
 
 # Vulkan GPU framework (phase 1 of docs/VULKAN_GPU_PLAN.md): the dynamic loader
 # and the device framework. Host-agnostic C; Vulkan is reached at runtime through

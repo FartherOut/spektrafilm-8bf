@@ -92,7 +92,7 @@ Symposium on Rendering, 2019, <https://doi.org/10.2312/SR.20191216>. The GPU
 path computes the basis from colour-science at build time and embeds the result
 in the generated profile-curve tables; the renderer reads those tables (its
 `makeMallettRawMatrix()`), so nothing in the shipping binary depends on
-colour-science or on the retired `spektra_mallett_basis.h`.
+colour-science or on the `spektra_mallett_basis.h` that has since been removed.
 
 ## Attribution, as upstream asks for it
 
@@ -123,7 +123,6 @@ so they are not pinned in git.
 | Path | Upstream | What it is |
 |---|---|---|
 | `upstream/spektrafilm` | <https://github.com/andreavolpato/spektrafilm> | The original Python reference implementation (v0.3.4): `runtime/stages/*`, `model/*`, LUT creator. See `docs/EFFECTS_FAMILY_FINDINGS.md`. |
-| `upstream/spektrafilm-rs` | <https://github.com/turbasvin/spektrafilm-rs> | A Rust port. `crates/spektrafilm-core/src/mallett.rs` is the source of truth for `tools/gen_mallett_basis.py`, which bakes the Mallett 2019 RGB→raw basis table into `spektra-core/third_party/darktable/spektra_mallett_basis.h`. That header is no longer compiled — its only consumer was the retired CPU engine — and the Mallett basis the GPU path uses is now generated at build time directly from the colour-science library (see "Build-time colour-science dependency" above). The script is a maintenance-time generator, not a build step, so this tree does not need to be a submodule; `fetch-sources.sh` pins it to `v0.1.2` — the tag the committed header came from — so `gen_mallett_basis.py --check` keeps reporting something meaningful. |
 | `upstream/vkdt` | <https://github.com/hanatos/vkdt> | Origin of the Hanatos sensitivity model (`src/pipe/modules/filmsim/`). |
 
 ## Effects-family references (consulted, not vendored)
@@ -151,17 +150,14 @@ section indexes the sources and the phase that uses each.
 
 The darktable rows refer to the upstream darktable tree
 (<https://github.com/darktable-org/darktable>) read at research time; this is
-distinct from the vendored darktable **spektra stage** at
-`spektra-core/third_party/darktable/` described below. Mitsuba 3 and hyperframes
-were evaluated and skipped or dropped; see the licence gate in
+distinct from the darktable **spektra stage** that was once vendored at
+`spektra-core/third_party/darktable/` and has since been removed (see
+`THIRD-PARTY-NOTICES.md` section 1). Mitsuba 3 and hyperframes were evaluated
+and skipped or dropped; see the licence gate in
 `docs/EFFECTS_FAMILY_REFERENCES.md`.
 
 ## Vendored by file (not a submodule)
 
-- `spektra-core/third_party/darktable/` — the darktable spektrafilm stage and
-  support code, ported file-by-file into the engine (GPL-3.0-or-later, like
-  darktable: its own notices read "either version 3 of the License, or (at
-  your option) any later version").
 - `hosts/ps8bf/third_party/imgui/` — Dear ImGui (MIT), vendored as the **complete
   v1.93.0 release tree**: 304 files copied in with the upstream `.git` removed, so
   there is no gitlink and no build-time fetch (decision D4, `docs/GUI_ROADMAP.md`).
@@ -224,11 +220,8 @@ GPL-3.0-or-later (see `LICENSE`).
 Every file this project writes carries `SPDX-License-Identifier: GPL-3.0-or-later`
 on its first line (a `#` comment in scripts, `/* */` in C and `.rc`) — new files
 should too. Vendored trees keep whatever notices they arrived with, unmodified:
-darktable's files state their own grant, Dear ImGui's `LICENSE.txt` is MIT, and
-the vendored film data keeps the licences its own metadata states (see "Vendored
-GPU data" below). Where a file of ours contains code copied verbatim from
-darktable (`spektra-core/shims/dt_stubs.c`, no longer compiled) the header says
-which functions and that they remain © the darktable developers.
+Dear ImGui's `LICENSE.txt` is MIT, and the vendored film data keeps the licences
+its own metadata states (see "Vendored GPU data" below).
 
 ## Vendored GPU data (spektrafilm profiles, filters, spectral LUT)
 

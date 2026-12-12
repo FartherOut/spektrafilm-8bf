@@ -38,20 +38,21 @@ maintenance time without being compiled or shipped.
 | Arctic2026 spectral upsampling LUT | CC BY-SA 4.0 | `spektra-core/gpu/data/arctic2026beta04/` | Author, source URL and licence notice; the build-time conversion is a format change. [§2a](#2a-the-arctic2026-spectral-upsampling-lut--cc-by-sa-40) |
 | Dear ImGui 1.93 (full release tree vendored, two backend files patched; built from core + Win32 / Vulkan backends) | MIT | `hosts/ps8bf/third_party/imgui/` | `LICENSE.txt` kept unmodified; full text reproduced here. [§6](#6-dear-imgui-193--mit) |
 | `imstb_rectpack.h`, `imstb_textedit.h`, `imstb_truetype.h` (inside ImGui) | public domain / MIT, dual | same tree | Header of each file states both grants; nothing further required. [§6](#6-dear-imgui-193--mit) |
-| Mallett 2019 sRGB reflectance basis | numbers are published data (Mallett & Yuksel 2019) | generated at build time from colour-science into the profile-curve tables; the retired `spektra_mallett_basis.h` is no longer compiled | The published numbers are cited; colour-science is a build-time tool, not shipped. [§5](#5-spektrafilm-rs--gpl-30-reference-only), [§12](#12-colour-science--bsd-3-clause-build-time-only) |
+| Mallett 2019 sRGB reflectance basis | numbers are published data (Mallett & Yuksel 2019) | generated at build time from colour-science into the profile-curve tables; the retired `spektra_mallett_basis.h` has been removed | The published numbers are cited; colour-science is a build-time tool, not shipped. [§12](#12-colour-science--bsd-3-clause-build-time-only) |
 | Khronos Vulkan-Headers (C headers only, v1.4.370) | Apache-2.0 OR MIT; this project uses the Apache-2.0 option | `spektra-core/third_party/vulkan-headers/` | `LICENSE.md` and both full texts kept unmodified in `LICENSES/`; headers byte-for-byte upstream. [§9](#9-khronos-vulkan-headers--apache-20-or-mit) |
 | `.8bf` interface declarations | ours; no Adobe licence involved | `hosts/ps8bf/pi/` | Nothing to pass on — no Adobe file is in the tree. [§7](#7-the-8bf-interface-no-adobe-code) |
 
-Not in the binary, but in the repository: the darktable `spektra` tree
-(`spektra-core/third_party/darktable/`), which is no longer compiled
-[§1](#1-darktable-the-spektra-stage--gpl-30-or-later), and the git-ignored
-reference clones fetched by `tools/fetch-sources.sh`
-[§3](#3-spektrafilm-andrea-volpato--gpl-30), [§5](#5-spektrafilm-rs--gpl-30-reference-only),
-[§8](#8-vkdt--johannes-hanika--bsd-2-clause-reference-only). The spektrafilm OFX
-submodule has been dropped; its data and compute shaders are vendored into the
-tree and embedded in the binary [§4](#4-spektrafilm-ofx--gpl-30). The Effects-family
-references [§11](#11-effects-family-references-consulted-not-shipped) are consulted
-at research time and are in neither the repository nor the binary.
+Not in the binary, but in the repository: the git-ignored reference clones
+fetched by `tools/fetch-sources.sh`
+[§3](#3-spektrafilm-andrea-volpato--gpl-30),
+[§8](#8-vkdt--johannes-hanika--bsd-2-clause-reference-only). The darktable
+`spektra` tree that once lived in the repository has been removed, as has the
+CPU render path it powered [§1](#1-darktable-the-spektra-stage--gpl-30-or-later).
+The spektrafilm OFX submodule has been dropped; its data and compute shaders
+are vendored into the tree and embedded in the binary
+[§4](#4-spektrafilm-ofx--gpl-30). The Effects-family references
+[§11](#11-effects-family-references-consulted-not-shipped) are consulted at
+research time and are in neither the repository nor the binary.
 
 ## 1. darktable: the `spektra` stage — GPL-3.0-or-later
 
@@ -60,32 +61,17 @@ film-simulation stage from [darktable](https://github.com/darktable-org/darktabl
 vendored file-by-file into `spektra-core/third_party/darktable/`
 (`spektrafilm.c`, `spektra_core.{c,h}`, `spektra_sim.{c,h}`, `grain.h`,
 `imagebuf.c`, `gaussian.{c,h}`), plus the small shims under `spektra-core/shims/`
-that replace darktable's host coupling. That CPU path is retired — the Vulkan GPU
-renderer is the only render path now — so nothing in this tree is compiled into
-the `.8bf` any more. Whether to remove the tree is a separate, deferred decision;
-until then it stays in the repository (and in the Windows source bundle), and its
-notices travel with it.
+that replace darktable's host coupling. Those files kept darktable's own notice
+("either version 3 of the License, or (at your option) any later version"), and
+`spektra-core/shims/dt_stubs.c` additionally held two functions copied verbatim
+from darktable's `src/common/gaussian.c`.
 
-Each vendored file keeps darktable's own notice verbatim (only the copyright
-years differ from file to file — 2012-2026, 2016-2025, 2026):
-
-> This file is part of darktable,
-> Copyright (C) 2026 darktable developers.
->
-> darktable is free software: you can redistribute it and/or modify
-> it under the terms of the GNU General Public License as published by
-> the Free Software Foundation, either version 3 of the License, or
-> (at your option) any later version.
-
-That "or any later version" is why this project may grant GPL-3.0-or-later rather
-than GPL-3.0-only.
-
-`spektra-core/shims/dt_stubs.c` additionally holds `dt_gaussian_kernel_1d` and
-`dt_gaussian_yvv_coeffs` copied **verbatim** from darktable's
-`src/common/gaussian.c` (master @ `8c64bf7ca9a8`) so the CPU blur stayed
-bit-identical to darktable's; those two functions remain © the darktable
-developers, and the file's header says so. This file is no longer compiled
-either.
+That tree, its shims and the CPU render path they powered have been removed
+(restructuring, `docs/DEVELOPMENT_PLAN.md` item 16): the Vulkan GPU renderer is
+the only render path, and no darktable code remains in the repository or in the
+Windows source bundle. The engine's own code is this project's work and keeps
+its GPL-3.0-or-later grant; the upstream darktable project is consulted at
+research time only (`SOURCES.md`).
 
 ## 2. The film data
 
@@ -245,14 +231,15 @@ two of them do **not** apply to what this project builds:
 ## 5. spektrafilm-rs — GPL-3.0 (reference only)
 
 <https://github.com/turbasvin/spektrafilm-rs>, a Rust port, labels its repository
-GPL-3.0. It is consulted at maintenance time, not compiled or shipped. One thing
-it does supply is provenance: `crates/spektrafilm-core/src/mallett.rs`
-(`MALLETT2019_BASIS`) is the table `tools/gen_mallett_basis.py` bakes into
-`spektra-core/third_party/darktable/spektra_mallett_basis.h`. That header is no
-longer compiled — its only consumer was the retired CPU engine — and the Mallett
-basis the GPU path uses is generated at build time from the colour-science
-library instead (§12). The underlying numbers are the published Mallett (2019)
-sRGB reflectance basis either way.
+GPL-3.0. It was consulted at maintenance time, not compiled or shipped. Its one
+supply was provenance: `crates/spektrafilm-core/src/mallett.rs`
+(`MALLETT2019_BASIS`) was the table `tools/gen_mallett_basis.py` baked into
+`spektra-core/third_party/darktable/spektra_mallett_basis.h`. That generator,
+the header and the `fetch-sources.sh` pin that guarded it have all been removed
+with the darktable-tree removal (restructuring, `docs/DEVELOPMENT_PLAN.md`
+item 16); the Mallett basis the GPU path uses is generated at build time from
+the colour-science library instead (§12). The underlying numbers are the
+published Mallett (2019) sRGB reflectance basis either way.
 
 ## 6. Dear ImGui 1.93 — MIT
 

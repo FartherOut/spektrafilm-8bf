@@ -2332,7 +2332,7 @@ static void sf_imgui_about_modal(bool *p_open)
     ImGui::Bullet();
     ImGui::TextWrapped("spektrafilm OFX plug-in (chaert-s/spektrafilm-ofx)");
     ImGui::Bullet();
-    ImGui::TextWrapped("Mallett 2019 basis (turbasvin/spektrafilm-rs)");
+    ImGui::TextWrapped("Mallett 2019 basis (Mallett & Yuksel, via colour-science)");
     ImGui::Bullet();
     ImGui::TextWrapped("Hanatos sensitivity model (hanatos/vkdt)");
 

@@ -18,7 +18,7 @@
 #                                tests
 #   spektra-core/                engine + shims + sim_port + gpu (vendored data,
 #                                GLSL shaders, committed resources, generators)
-#   tools/                       fetch-sources.sh, gen_mallett_basis.py
+#   tools/                       fetch-sources.sh, package-for-windows.sh
 #   docs/ ROADMAP.md SOURCES.md CHANGELOG.md
 #   LICENSE THIRD-PARTY-NOTICES.md
 #

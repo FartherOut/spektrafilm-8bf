@@ -91,13 +91,12 @@ the disable covers that declaration only and cannot leak.
   GPU assets from the data at configure time
   (`generate_profile_curves.py`, `gen_gpu_assets.py`, `gen_stock_lists.py`);
   the generated files land in the build tree and are never committed.
-- The darktable `spektra` tree (`spektra-core/third_party/darktable/`) is
-  vendored but **not compiled** - the CPU render path is retired. Whether to
-  remove it is a separate, deferred decision.
+- The darktable `spektra` tree (`spektra-core/third_party/darktable/`) and the
+  CPU render path it powered are removed (restructuring,
+  `docs/DEVELOPMENT_PLAN.md` item 16); the Vulkan GPU renderer is the only
+  render path.
 - Anything **reference-only** lives in the git-ignored `upstream/` via
-  `tools/fetch-sources.sh` and stays unpinned - except `spektrafilm-rs`,
-  pinned to the tag `gen_mallett_basis.py --check` compares against, so a
-  moving default branch cannot fake drift.
+  `tools/fetch-sources.sh` and stays unpinned.
 
 ## Licensing and wording
 

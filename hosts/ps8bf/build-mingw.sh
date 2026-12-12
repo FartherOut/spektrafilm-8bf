@@ -92,10 +92,9 @@ INC="-I$here/pi -I$here/src -I$here/res -I$gen -I$gpu_gen
      -I$core/third_party/vulkan-headers/include -I$core/gpu"
 
 # --- sources ----------------------------------------------------------------
-# The CPU render path is retired: the Vulkan GPU renderer is the source of
-# truth, so the engine TUs (spektra_core.c, spektra_sim.c, sp_chain.c,
-# sp_params.c and the darktable shims) are no longer compiled, and the asset
-# shim that routed their file reads through the RCDATA pack goes with them. The
+# The CPU render path is retired and its engine TUs (spektra_core.c,
+# spektra_sim.c, sp_chain.c, sp_params.c and the darktable shims) have been
+# removed from the tree: the Vulkan GPU renderer is the source of truth. The
 # one sim_port TU that stays is sp_color.c: host-side colour management (input
 # transfer curves + primaries matrices), self-contained (only math.h).
 SRC="
