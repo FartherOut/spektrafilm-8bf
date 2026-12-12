@@ -1,29 +1,28 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* sf_preview.c — the parameter dialog's preview (see sf_preview.h).
  *
- * sf_preview_render_image() pushes the pane-sized 1:1 region of the user's
- * actual image (and sf_preview_render_fit() a supersampled whole-frame view)
- * through the same sp_chain the final render uses, so film/paper/process/
- * exposure (and, once they land, the spatial stages) behave exactly as they
- * will on the full frame. sf_preview_render() is the older built-in reference
- * scene, kept as the fallback when no pixels are available (and exercised by
- * the Linux harness). Every path finishes with sf_preview_display(), which
- * converts the space-preserving (document-space) result to sRGB for the plain,
- * unmanaged preview control. No host pixels, no Win32 here (the control wiring
- * lives in the GUI layer, sf_gui_imgui.cpp).
+ * sf_gpu_preview_render_image() pushes the pane-sized 1:1 region of the user's
+ * actual image (and sf_gpu_preview_render_fit() a supersampled whole-frame view)
+ * through the Vulkan renderer the final render uses, so film/paper/process/
+ * exposure and the spatial stages behave exactly as they will on the full frame.
+ * Every path finishes with sf_preview_display(), which converts the
+ * space-preserving (document-space) result to sRGB for the plain, unmanaged
+ * preview control. No host pixels, no Win32 here (the control wiring lives in
+ * the GUI layer, sf_gui_imgui.cpp).
  */
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "sp_chain.h"
 #include "sp_color.h"
 #include "params.h"
+#include "sf_gpu_render.h"
 #include "sf_preview.h"
 
 /* Pan of the 1:1 crop, as a fraction of the available slack in [-1, 1]. Set by
- * the dialog while the user drags the preview; read by sf_preview_render_image. */
+ * the dialog while the user drags the preview; read by sf_gpu_preview_render_image. */
 static double g_pan_x;
 static double g_pan_y;
 
@@ -154,146 +153,10 @@ void sf_preview_display(float *rgb, size_t npix, const sf_params_block *b)
   }
 }
 
-/* ------------------------------------------------------------------ hsv -- */
-static void hsv_to_rgb(float h, float s, float v, float *r, float *g, float *b)
-{
-  float hh = h * 6.0f;
-  int i = (int)floorf(hh) % 6;
-  if(i < 0) i += 6;
-  const float f = hh - floorf(hh);
-  const float p = v * (1.0f - s);
-  const float q = v * (1.0f - s * f);
-  const float t = v * (1.0f - s * (1.0f - f));
-  switch(i)
-  {
-    case 0: *r = v; *g = t; *b = p; break;
-    case 1: *r = q; *g = v; *b = p; break;
-    case 2: *r = p; *g = v; *b = t; break;
-    case 3: *r = p; *g = q; *b = v; break;
-    case 4: *r = t; *g = p; *b = v; break;
-    default: *r = v; *g = p; *b = q; break;
-  }
-}
-
-/* The reference scene, in the same plain 0..1 domain the host feeds the engine
- * (see pix_convert.h: the slice deliberately does no transfer curve, so the
- * preview and the saved render agree). Three horizontal bands:
- *   top    - a neutral gray ramp (shows contrast / the film's toe & shoulder)
- *   middle - a saturated hue sweep (shows colour behaviour)
- *   bottom - skin / sky / foliage / highlight patches
- */
-static void proxy_fill(float *img, int w, int h)
-{
-  int x, y;
-  for(y = 0; y < h; y++)
-  {
-    const float fy = (h > 1) ? (float)y / (float)(h - 1) : 0.0f;
-    for(x = 0; x < w; x++)
-    {
-      const float fx = (w > 1) ? (float)x / (float)(w - 1) : 0.0f;
-      float r, g, b;
-
-      if(fy < 0.34f)
-      {
-        /* smooth gray ramp through a few notable steps */
-        float v = 0.02f + 0.96f * fx;
-        v += 0.02f * (0.5f - fy); /* a touch of vertical shading */
-        r = g = b = v;
-      }
-      else if(fy < 0.67f)
-      {
-        hsv_to_rgb(fx, 0.65f, 0.88f, &r, &g, &b);
-      }
-      else
-      {
-        /* four patches, each shaded slightly top-to-bottom */
-        const int band = (int)(fx * 4.0f);
-        const float shade = 0.92f + 0.08f * fy;
-        switch(band < 0 ? 0 : (band > 3 ? 3 : band))
-        {
-          case 0: r = 0.86f; g = 0.66f; b = 0.53f; break; /* skin    */
-          case 1: r = 0.34f; g = 0.55f; b = 0.85f; break; /* sky     */
-          case 2: r = 0.20f; g = 0.45f; b = 0.18f; break; /* foliage */
-          default: r = g = b = 0.95f; break;              /* highlight */
-        }
-        r *= shade; g *= shade; b *= shade;
-      }
-
-      img[((size_t)y * w + x) * 3 + 0] = r;
-      img[(size_t)(y * w + x) * 3 + 1] = g;
-      img[(size_t)(y * w + x) * 3 + 2] = b;
-    }
-  }
-}
-
-unsigned char *sf_preview_render(const sf_params_block *b, int w, int h,
-                                 char **err)
-{
-  size_t npix, i;
-  float *in;
-  float *out;
-  unsigned char *rgb;
-  char *e = NULL;
-
-  if(err) *err = NULL;
-  if(!b) return NULL;
-  if(w < 8) w = 8;
-  if(h < 8) h = 8;
-
-  npix = (size_t)w * (size_t)h;
-  in = (float *)malloc(npix * 3u * sizeof(float));
-  out = (float *)malloc(npix * 3u * sizeof(float));
-  rgb = (unsigned char *)malloc(npix * 3u);
-  if(!in || !out || !rgb)
-  {
-    free(in); free(out); free(rgb);
-    return NULL;
-  }
-
-  proxy_fill(in, w, h);
-
-  sp_chain_params_t cp;
-  sf_params_to_chain(b, &cp);
-  cp.image_long_edge_px = (w > h) ? (double)w : (double)h;
-  sp_chain_t *c = sp_chain_create(&cp, &e);
-  if(!c)
-  {
-    if(err) *err = e; else free(e);
-    free(in); free(out); free(rgb);
-    return NULL;
-  }
-
-  const int rc = sp_chain_render(c, in, out, w, h, 3);
-  sp_chain_destroy(c);
-  if(rc != 0)
-  {
-    free(in); free(out); free(rgb);
-    if(err)
-    {
-      char *m = (char *)malloc(32);
-      if(m) strcpy(m, "preview: render failed");
-      *err = m;
-    }
-    return NULL;
-  }
-
-  sf_preview_display(out, npix, b);
-
-  const size_t nbytes = (size_t)w * (size_t)h * 3u;
-  for(i = 0; i < nbytes; i++)
-  {
-    float v = out[i];
-    if(!(v > 0.0f)) v = 0.0f;
-    if(v > 1.0f) v = 1.0f;
-    rgb[i] = (unsigned char)(v * 255.0f + 0.5f);
-  }
-
-  free(in);
-  free(out);
-  return rgb;
-}
-
-/* ---------------------------------------------------------- real image -- */
+/* ------------------------------------------------------------------ helpers --
+ * Shared by the GPU preview paths below: clip a 0..1 sample to a byte, and
+ * box-average a packed-float image to a smaller/larger size (an exact-size
+ * resample; (int64_t) index maths avoids overflow on huge sources). */
 
 static unsigned char preview_clip8(float v)
 {
@@ -343,224 +206,9 @@ static void preview_box(const float *src, int sw, int sh,
   }
 }
 
-unsigned char *sf_preview_render_image(const float *src, int sw, int sh,
-                                       const sf_params_block *b, int out_w,
-                                       int out_h, char **err)
-{
-  int cw, ch, x0, y0, ox, oy, x, y;
-  size_t npix;
-  float *img = NULL;
-  float *out = NULL;
-  unsigned char *rgb = NULL;
-  sp_chain_params_t cp;
-  sp_chain_t *c = NULL;
-  char *e = NULL;
-
-  if(err) *err = NULL;
-  if(!src || !b || sw <= 0 || sh <= 0 || out_w <= 0 || out_h <= 0) return NULL;
-
-  /* True 1:1: render exactly the pane-sized region at native scale, positioned
-   * by the pan slack; the blit below does no resampling, so every preview
-   * pixel matches the full-resolution render at 100% zoom. */
-  cw = (sw < out_w) ? sw : out_w;
-  ch = (sh < out_h) ? sh : out_h;
-  x0 = (sw - cw) / 2 + (int)(sf_preview_pan_x() * (sw - cw) / 2.0);
-  y0 = (sh - ch) / 2 + (int)(sf_preview_pan_y() * (sh - ch) / 2.0);
-  if(x0 < 0) x0 = 0;
-  if(y0 < 0) y0 = 0;
-  if(x0 > sw - cw) x0 = sw - cw;
-  if(y0 > sh - ch) y0 = sh - ch;
-
-  npix = (size_t)cw * (size_t)ch;
-  img = (float *)malloc(npix * 3u * sizeof(float));
-  out = (float *)malloc(npix * 3u * sizeof(float));
-  rgb = (unsigned char *)malloc((size_t)out_w * (size_t)out_h * 3u);
-  if(!img || !out || !rgb)
-  {
-    free(img); free(out); free(rgb);
-    return NULL;
-  }
-
-  /* Copy the crop out first: the source belongs to the caller (the frame being
-   * rendered) and must not be touched. */
-  for(x = 0; x < ch; x++)
-  {
-    const float *s = src + ((size_t)(y0 + x) * (size_t)sw + (size_t)x0) * 3u;
-    memcpy(img + (size_t)x * (size_t)cw * 3u, s, (size_t)cw * 3u * sizeof(float));
-  }
-
-  sf_params_to_chain(b, &cp);
-  /* Film format resolves against the *full* source's long edge, so the crop
-   * carries the same film pixel size as the final render. */
-  cp.image_long_edge_px = (sw > sh) ? (double)sw : (double)sh;
-  c = sp_chain_create(&cp, &e);
-  if(!c)
-  {
-    if(err) *err = e; else free(e);
-    free(img); free(out); free(rgb);
-    return NULL;
-  }
-
-  if(sp_chain_render(c, img, out, cw, ch, 3) != 0)
-  {
-    sp_chain_destroy(c);
-    free(img); free(out); free(rgb);
-    if(err)
-    {
-      char *m = (char *)malloc(32);
-      if(m) strcpy(m, "preview: render failed");
-      *err = m;
-    }
-    return NULL;
-  }
-  sp_chain_destroy(c);
-  free(img);
-
-  sf_preview_display(out, npix, b);
-
-  /* Blit 1:1, centred with dark bars when the image is smaller than the pane. */
-  ox = (out_w - cw) / 2;
-  oy = (out_h - ch) / 2;
-  memset(rgb, 0, (size_t)out_w * (size_t)out_h * 3u);
-  for(y = 0; y < ch; y++)
-  {
-    const float *s = out + ((size_t)y * (size_t)cw * 3u);
-    unsigned char *d = rgb + ((size_t)(oy + y) * (size_t)out_w + (size_t)ox) * 3u;
-    for(x = 0; x < cw; x++, d += 3u)
-    {
-      d[0] = preview_clip8(s[x * 3u + 0]);
-      d[1] = preview_clip8(s[x * 3u + 1]);
-      d[2] = preview_clip8(s[x * 3u + 2]);
-    }
-  }
-  free(out);
-  return rgb;
-}
-
-/* Whole-frame preview, supersampled: the frame is box-downsampled to *twice*
- * the display size (never below native), pushed through the same chain as the
- * final render, and only the *rendered result* is shrunk to the pane. Halation
- * sources, fine texture and grain therefore still exist when the spatial
- * stages act on them, so the result much closer matches the full-resolution
- * render than a pane-size pre-downsample would. */
-unsigned char *sf_preview_render_fit(const float *src, int sw, int sh,
-                                     const sf_params_block *b, int out_w,
-                                     int out_h, char **err)
-{
-  int fw, fh, rw, rh, ox, oy, x, y;
-  double sc, rs;
-  float *small_in = NULL;
-  float *small_out = NULL;
-  float *fit_out = NULL;
-  unsigned char *rgb = NULL;
-  sf_params_block bcopy;
-  sp_chain_params_t cp;
-  sp_chain_t *c = NULL;
-  char *e = NULL;
-
-  if(err) *err = NULL;
-  if(!src || !b || sw <= 0 || sh <= 0 || out_w <= 0 || out_h <= 0) return NULL;
-
-  /* Display size: the whole frame scaled to fit the control. */
-  sc = (double)out_w / (double)sw;
-  if((double)out_h / (double)sh < sc) sc = (double)out_h / (double)sh;
-  fw = (int)(sc * (double)sw + 0.5);
-  fh = (int)(sc * (double)sh + 0.5);
-  if(fw < 1) fw = 1;
-  if(fw > out_w) fw = out_w;
-  if(fh < 1) fh = 1;
-  if(fh > out_h) fh = out_h;
-  ox = (out_w - fw) / 2;
-  oy = (out_h - fh) / 2;
-
-  /* Render size: up to 2x the display size, never beyond native resolution. */
-  rs = 2.0 * sc;
-  if(rs > 1.0) rs = 1.0;
-  rw = (int)(rs * (double)sw + 0.5);
-  rh = (int)(rs * (double)sh + 0.5);
-  if(rw < 1) rw = 1;
-  if(rw > sw) rw = sw;
-  if(rh < 1) rh = 1;
-  if(rh > sh) rh = sh;
-
-  small_in = (float *)malloc((size_t)rw * (size_t)rh * 3u * sizeof(float));
-  small_out = (float *)malloc((size_t)rw * (size_t)rh * 3u * sizeof(float));
-  fit_out = (float *)malloc((size_t)fw * (size_t)fh * 3u * sizeof(float));
-  rgb = (unsigned char *)malloc((size_t)out_w * (size_t)out_h * 3u);
-  if(!small_in || !small_out || !fit_out || !rgb)
-  {
-    free(small_in); free(small_out); free(fit_out); free(rgb);
-    return NULL;
-  }
-
-  preview_box(src, sw, sh, small_in, rw, rh);
-
-  /* Rendered at reduced resolution, so scale the micron pixel pitch by the same
-   * factor. Spatial stages then cover proportionally more pixels here and match
-   * the full-resolution render's relative look. */
-  bcopy = *b;
-  bcopy.pixel_um = b->pixel_um / (float)rs;
-
-  sf_params_to_chain(&bcopy, &cp);
-  /* The fit preview is rendered at reduced resolution, so resolve the film
-   * format against the *rendered* long edge: the derived film pixel size then
-   * scales by the same factor as the manual pixel_um above. */
-  cp.image_long_edge_px = (double)(rw > rh ? rw : rh);
-  if(!(cp.image_long_edge_px > 0.0))
-    cp.image_long_edge_px = (sw > sh) ? (double)sw : (double)sh;
-  c = sp_chain_create(&cp, &e);
-  if(!c)
-  {
-    if(err) *err = e; else free(e);
-    free(small_in); free(small_out); free(fit_out); free(rgb);
-    return NULL;
-  }
-
-  if(sp_chain_render(c, small_in, small_out, rw, rh, 3) != 0)
-  {
-    sp_chain_destroy(c);
-    free(small_in); free(small_out); free(fit_out); free(rgb);
-    if(err)
-    {
-      char *m = (char *)malloc(32);
-      if(m) strcpy(m, "preview: render failed");
-      *err = m;
-    }
-    return NULL;
-  }
-  sp_chain_destroy(c);
-  free(small_in);
-
-  sf_preview_display(small_out, (size_t)rw * (size_t)rh, &bcopy);
-
-  /* Shrink the rendered result (not the source) to the display size. */
-  preview_box(small_out, rw, rh, fit_out, fw, fh);
-  free(small_out);
-
-  memset(rgb, 0, (size_t)out_w * (size_t)out_h * 3u); /* dark bars */
-  for(y = 0; y < fh; y++)
-    for(x = 0; x < fw; x++)
-    {
-      const float *p = fit_out + ((size_t)y * (size_t)fw + (size_t)x) * 3u;
-      unsigned char *d =
-          rgb + ((size_t)(oy + y) * (size_t)out_w + (size_t)(ox + x)) * 3u;
-      d[0] = preview_clip8(p[0]);
-      d[1] = preview_clip8(p[1]);
-      d[2] = preview_clip8(p[2]);
-    }
-  free(fit_out);
-  return rgb;
-}
-
 /* ------------------------------------------------------------------ GPU paths --
- * The GPU preview paths render through the Vulkan renderer instead of the CPU
- * chain, so the preview matches the final render exactly. These are compiled
- * only by the shipping builds (SPEKTRAFILM_GPU_RENDER); the Linux harness and
- * the built-in reference scene stay on the CPU paths above. */
-#ifdef SPEKTRAFILM_GPU_RENDER
-
-#include <stdio.h>
-#include "sf_gpu_render.h"
+ * The preview paths render through the Vulkan renderer, so the preview matches
+ * the final render exactly. */
 
 /* True 1:1 GPU preview: renders the out_w x out_h region of the source at
  * native pixel scale through the Vulkan renderer. The region is centred on the
@@ -740,5 +388,3 @@ unsigned char *sf_gpu_preview_render_fit(const float *src, int sw, int sh,
   free(fit_out);
   return rgb;
 }
-
-#endif /* SPEKTRAFILM_GPU_RENDER */

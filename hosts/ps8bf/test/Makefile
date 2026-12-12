@@ -1,12 +1,12 @@
-# Makefile — Linux mock-host harness for the ps8bf filter.
+# Makefile — Linux Vulkan smoke tests for the ps8bf filter.
 #
-# Builds the *portable* host code (filter_loop/params/pix_convert) + the engine
-# + sim_port, and drives them through the same selectors the Windows DLL uses.
-# No Win32, no Photoshop. See run.sh for the end-to-end refrender comparison.
+# The CPU render path is retired, so the byte-parity harness and the refrender
+# comparison are gone; what remains are the Vulkan smoke tests that exercise the
+# GPU framework end to end against a real ICD. run.sh builds and runs them (each
+# skips when no Vulkan runtime or device is present, so the gate stays green on
+# Vulkan-less machines).
 #
-#   make            build/harness
-#   make check      build + run selftest (from spektra-core/data, so "pack"
-#                   resolves) and the refrender byte comparison
+#   make            build the four Vulkan smoke tests
 #   make clean
 #
 # Paths are relative to this directory (hosts/ps8bf/test).
@@ -14,32 +14,16 @@
 CURDIR  := $(shell pwd)
 REPO    := $(CURDIR)/../../..
 CORE    := $(REPO)/spektra-core
-DT      := $(CORE)/third_party/darktable
-SIMP    := $(CORE)/sim_port
-SHIMS   := $(CORE)/shims
 PSRC    := $(CURDIR)/../src
-PPI     := $(CURDIR)/../pi
 IMGUI   := $(CURDIR)/../third_party/imgui
-PACK    := $(CORE)/data/pack
-GEN     := $(CURDIR)/build/gen
 
 CC      ?= cc
 CFLAGS  ?= -std=gnu11 -O2 -g -Wall -Wextra
 CXX     ?= c++
 CXXFLAGS ?= -std=gnu++17 -O2 -g -Wall -Wextra
-INCS    := -I$(PPI) -I$(PSRC) -I$(GEN) \
-           -I$(DT) -I$(SIMP) -I$(SHIMS) \
-           -I$(SHIMS)/portability -I$(SHIMS)/portability/glib-2.0
-
-CORE_SRC := $(DT)/spektra_sim.c $(DT)/spektra_core.c \
-            $(SHIMS)/portability/glib_mini.c $(SHIMS)/portability/json_mini.c \
-            $(SHIMS)/dt_stubs.c $(SIMP)/sp_chain.c $(SIMP)/sp_color.c $(SIMP)/sp_params.c
-HOST_SRC := $(PSRC)/filter_loop.c $(PSRC)/params.c $(PSRC)/preset.c $(PSRC)/icc_profile.c \
-            $(PSRC)/pix_convert.c $(PSRC)/sf_parallel.c $(PSRC)/sf_preview.c
 
 # Vulkan GPU framework (Phase 1). The smoke test is self-contained: it loads
-# the Vulkan loader at runtime and needs no data pack, so it builds and runs
-# independently of the CPU harness above.
+# the Vulkan loader at runtime and needs no data pack.
 GPU     := $(CORE)/gpu
 VK_INCS := -I$(CORE)/third_party/vulkan-headers/include -I$(GPU)
 VK_SRC  := $(GPU)/test/vk_smoke.c $(GPU)/sf_vulkan.c $(GPU)/sf_vulkan_device.c
@@ -76,13 +60,9 @@ VKT_CXX_SRC := $(GPU)/test/vk_tex_smoke.cpp $(PSRC)/sf_vulkan_imgui.cpp \
                $(IMGUI)/imgui_tables.cpp $(IMGUI)/imgui_widgets.cpp \
                $(IMGUI)/backends/imgui_impl_vulkan.cpp
 
-.PHONY: all check refrender clean
+.PHONY: all clean
 
-all: build/harness
-
-build/harness: harness.c $(GEN)/pack_list.h $(CORE_SRC) $(HOST_SRC)
-	@mkdir -p build
-	$(CC) $(CFLAGS) $(INCS) harness.c $(CORE_SRC) $(HOST_SRC) -lm -pthread -o $@
+all: build/vk_smoke build/vk_gui_smoke build/vk_imgui_smoke build/vk_tex_smoke
 
 build/vk_smoke: $(VK_SRC)
 	@mkdir -p build
@@ -127,17 +107,6 @@ build/vk_tex_smoke: $(VKT_C_SRC) $(VKT_CXX_SRC)
 	  objs="$$objs $$o"; \
 	done; \
 	$(CXX) $$objs -lX11 -ldl -o $@
-
-$(GEN)/pack_list.h: $(REPO)/tools/gen_assets.py
-	@mkdir -p $(GEN)
-	python3 $(REPO)/tools/gen_assets.py --win "$(PACK)" "$(GEN)"
-
-# refrender lives in spektra-core/Makefile; build it there.
-refrender:
-	$(MAKE) -C $(CORE) build/refrender
-
-check: build/harness refrender
-	./run.sh
 
 clean:
 	rm -rf build

@@ -6,10 +6,10 @@
 #include "pix_convert.h"
 
 /* ------------------------------------------------------------ transfer -- */
-/* The host byte <-> linear transfer is applied inside sp_chain_render (see
- * sp_chain_params_t.input_transfer): these functions only scale raw samples to
- * 0..1 and back. Keeping the transfer out of the adapter is what lets the
- * preview, the plugin and refrender all share one decode/encode. */
+/* The host byte <-> linear transfer is applied inside the renderer (the tile is
+ * handed over 0..1, the input transfer not yet applied): these functions only
+ * scale raw samples to 0..1 and back. Keeping the transfer out of the adapter
+ * means the decode/encode lives in one place. */
 
 /* --------------------------------------------------------------- decode -- */
 int sf_pixels_to_float(const void *in, int in_row_bytes, int w, int h,
@@ -30,9 +30,10 @@ int sf_pixels_to_float(const void *in, int in_row_bytes, int w, int h,
       {
         const unsigned char *p = row + (size_t)x * planes;
         /* Divide, do not multiply by (1.0f / 255.0f): that reciprocal is
-         * itself rounded, so it lands 1 ulp off for 126 of the 256 codes and
-         * the render stops matching tools/refrender, which divides. 16-bit is
-         * unaffected either way because SF_SAMPLE_MAX_16 is a power of two. */
+         * itself rounded, so it lands 1 ulp off for 126 of the 256 codes, and
+         * the renderer amplifies that enough to move a rendered pixel by a
+         * level. 16-bit is unaffected either way because SF_SAMPLE_MAX_16 is a
+         * power of two. */
         o[0] = p[0] / 255.0f;
         o[1] = p[1] / 255.0f;
         o[2] = p[2] / 255.0f;

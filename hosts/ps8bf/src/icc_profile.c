@@ -59,9 +59,9 @@ static int parse_xyz_tag(const unsigned char *b, unsigned size, double *XYZ)
  * A TRC declares its curve in one of three shapes, and each needs a different
  * question: a single gamma value, a parametric curve whose parameters say which
  * standard curve it is, or a bare LUT that declares nothing and has to be
- * measured. All three end up snapping onto the curves the engine offers. */
+ * measured. All three end up snapping onto the transfer curves available. */
 
-/* Snap a declared gamma onto the closest curve the engine offers. The windows
+/* Snap a declared gamma onto the closest transfer curve available. The windows
  * are deliberately narrow: a gamma landing between them is likelier a misread
  * tag than a curve worth guessing at, and sRGB is the documented fallback.
  * 1,8 is ROMM RGB's gamma, which is why it maps to the ProPhoto curve (1,8 with

@@ -199,28 +199,13 @@ add_custom_command(
 add_custom_target(sf_gpu_assets DEPENDS "${GEN}/gpu_asset_ids.h" "${GEN}/gpu_assets.rc")
 
 # --- sources ----------------------------------------------------------------
-# The real CRT supplies the printf/strtod family on Windows. stdio_asset.c is
-# linked so the engine's file reads resolve against the RCDATA pack served by
-# assets_win.c. It exposes sf_asset_* entry points (not CRT-named ones, which
-# would collide with the static /MT CRT: LNK2005); the engine TUs have the CRT
-# names mapped onto them below. Host TUs (filter_loop.c's transcript log and the
-# dialogs) keep the real CRT stdio.
-set(SF_CORE
-  "${CORE}/third_party/darktable/spektra_core.c"
-  "${CORE}/third_party/darktable/spektra_sim.c"
-  "${CORE}/shims/dt_stubs.c"
-  "${CORE}/shims/portability/glib_mini.c"
-  "${CORE}/shims/portability/json_mini.c"
-  "${CORE}/shims/portability/stdio_asset.c"
-  "${CORE}/sim_port/sp_chain.c"
-  "${CORE}/sim_port/sp_color.c"
-  "${CORE}/sim_port/sp_params.c")
-
-# Route the engine's fopen/fread/... through sf_asset_* (stdio_asset.c) in the
-# plugin build. Applied per-source so the host TUs are untouched.
-set_source_files_properties(${SF_CORE}
-  PROPERTIES COMPILE_DEFINITIONS
-  "fopen=sf_asset_fopen;fread=sf_asset_fread;fclose=sf_asset_fclose;feof=sf_asset_feof;ftell=sf_asset_ftell;fseek=sf_asset_fseek")
+# The CPU render path is retired: the Vulkan GPU renderer (SF_GPU below) is the
+# source of truth, so the engine TUs (spektra_core.c, spektra_sim.c, sp_chain.c,
+# sp_params.c and the darktable shims) are no longer compiled, and the asset
+# shim that routed their file reads through the RCDATA pack goes with them. The
+# one sim_port TU that stays is sp_color.c: host-side colour management (input
+# transfer curves + primaries matrices), self-contained (only math.h), used by
+# icc_profile.c and the GUI. It does no file I/O, so it needs no asset shim.
 
 # Vulkan GPU framework (phase 1 of docs/VULKAN_GPU_PLAN.md): the dynamic loader
 # and the device framework. Host-agnostic C; Vulkan is reached at runtime through
@@ -260,14 +245,16 @@ set(SF_HOST
   src/pix_convert.c
   src/filter_loop.c
   src/sf_gui.c
-  src/sf_parallel.c
+  # Host-side colour management (input transfer curves + primaries matrices),
+  # the one sim_port TU that survives the CPU-path retirement. Self-contained
+  # (only math.h); used by icc_profile.c and the GUI.
+  "${CORE}/sim_port/sp_color.c"
   src/sf_preview.c
   src/assets_win.c
   src/sf_gui_imgui.cpp
-  # GPU render seam (phase 4 cutover): the C-callable bridge filter_loop.c uses
-  # to render through the Vulkan renderer (expand RGB->RGBA, project params,
-  # render, collapse back). Host-side C++; only the shipping builds define
-  # SPEKTRAFILM_GPU_RENDER, so the Linux byte-parity harness never calls it.
+  # GPU render seam: the C-callable bridge filter_loop.c uses to render through
+  # the Vulkan renderer (expand RGB->RGBA, project params, render, collapse
+  # back). Host-side C++; the GPU renderer is the source of truth.
   src/sf_gpu_render.cpp
   # GPU parameter bridge (phase 2 of docs/VULKAN_GPU_PLAN.md): projects the
   # persisted sf_params_block onto the Vulkan renderer's RenderParams. Host-side
@@ -311,7 +298,7 @@ set(SF_RES
 # are a build artefact, not vendored code, so they are not in any of the lists
 # above. The counts header they need sits in ${SF_GPU_GEN}, on the include path
 # below so SpektraProfileCurves.h's __has_include picks it up.
-add_library(spektrafilm MODULE ${SF_CORE} ${SF_HOST} ${SF_IMGUI} ${SF_GPU} ${SF_RES}
+add_library(spektrafilm MODULE ${SF_HOST} ${SF_IMGUI} ${SF_GPU} ${SF_RES}
   "${SF_GPU_GEN}/SpektraGeneratedProfileCurves.cpp" res/plugin.def)
 
 target_include_directories(spektrafilm PRIVATE
@@ -322,12 +309,8 @@ target_include_directories(spektrafilm PRIVATE
   "${IMGUI_DIR}/backends"
   "${GEN}"
   "${SF_GPU_GEN}"
-  "${CORE}/third_party/darktable"
   "${CORE}/sim_port"
-  "${CORE}/shims"
   "${CORE}/shims/portability"
-  "${CORE}/shims/portability/glib-2.0"
-  "${CORE}/shims/portability/json-glib"
   "${CORE}/third_party/vulkan-headers/include"
   "${CORE}/gpu")
 
@@ -361,12 +344,6 @@ target_compile_definitions(spektrafilm PRIVATE
   # compiled without linked Vulkan prototypes. Inert for TUs that do not
   # include the Vulkan headers.
   IMGUI_IMPL_VULKAN_NO_PROTOTYPES
-  # Phase 4 cutover: the shipping builds render through the Vulkan renderer and
-  # drive the GUI from Vulkan. filter_loop.c switches its final render to the
-  # GPU seam under this gate; the Linux byte-parity harness compiles
-  # filter_loop.c without it and stays on the CPU chain (decision D2: no
-  # shipping CPU fallback, the CPU engine remains the dev oracle).
-  SPEKTRAFILM_GPU_RENDER
   NOMINMAX)
 
 # The parameter-dialog backend is Dear ImGui + Vulkan (no runtime switch; the
@@ -374,15 +351,12 @@ target_compile_definitions(spektrafilm PRIVATE
 # Vulkan device can be created, sf_gui.c reports the failure and cancels.
 
 # No warning suppressions on any route, and /W3 is MSVC's default level: whatever
-# the compiler reports is printed and counted in the build report. What it reports
-# today is one -Wunknown-pragmas / C4068 notice per translation unit that includes
-# the vendored grain.h -- five of them in the plugin (spektra_core.c, spektra_sim.c,
-# sp_chain.c, sf_parallel.c and the ImGui dialog) -- for its `#pragma STDC
-# FP_CONTRACT` (and the `#pragma omp` / `#pragma GCC optimize` in spektra_core.c):
-# directives GCC and MSVC do not implement. That code is kept unmodified, so the
-# notices stay in the report instead of being silenced there. Nothing else is
-# expected; a new code in the report means new diagnostics, and build.ps1 breaks
-# them out per code.
+# the compiler reports is printed and counted in the build report. The baseline is
+# now zero: the five -Wunknown-pragmas / C4068 notices the vendored grain.h used
+# to earn (one per TU that included it: spektra_core.c, spektra_sim.c, sp_chain.c,
+# sf_parallel.c and the ImGui dialog) went away with the CPU render path, which
+# was the only thing that pulled in grain.h. Nothing is expected in the report; a
+# new code means new diagnostics, and build.ps1 breaks them out per code.
 set(SF_GCC_WARN -Wall)
 
 if(MSVC)

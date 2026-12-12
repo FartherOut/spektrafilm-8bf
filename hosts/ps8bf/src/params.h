@@ -3,9 +3,9 @@
  *
  * The block lives in the host's parameters Handle (FilterRecord::parameters)
  * so Photoshop/Affinity can remember settings between invocations and across
- * sessions. Its flat key set is the shared parameter surface (see
- * sp_params.c); the dialog edits it, and the filter loop turns it into an
- * sp_chain_params_t.
+ * sessions. Its flat key set is the shared parameter surface; the dialog edits
+ * it, and the filter loop projects it onto the Vulkan renderer's RenderParams
+ * (sf_gpu_params.cpp).
  *
  * Do not add fields to the middle of the struct: bump
  * SF_PARAMS_BLOCK_VERSION instead and keep the read path compatible with
@@ -21,8 +21,6 @@
 
 #include <stdint.h>
 
-#include "sp_chain.h"
-
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -34,9 +32,15 @@ extern "C" {
 /* Highest halation ceiling the surface accepts, um. The GUI's "Sigma max um"
  * slider stops here and sf_params_validate() rejects anything above it, so the
  * two cannot drift apart: the ceiling is what bounds the halation stage's cost
- * (see SP_HALATION_FIRST_SIGMA_UM in sp_chain.h), and 1000 um is already far
+ * (see SF_HALATION_FIRST_SIGMA_UM below), and 1000 um is already far
  * past any film's own first-bounce radius. */
 #define SF_HALATION_SIGMA_MAX_CAP_UM 1000.0
+
+/* The stock's own first-bounce halation radius, um. The GUI's halation cap and
+ * sf_params_validate() both fall back to this when the user's "Sigma max um"
+ * carries its -1 sentinel, so the two cannot drift apart. Mirrors the Vulkan
+ * renderer's own default (halationFirstSigmaUmR/G/B in RenderParams). */
+#define SF_HALATION_FIRST_SIGMA_UM 65.0
 
 /* The spatial-stage radius multipliers (scatter, halation, camera and print
  * diffusion) all take this range: 0 turns the stage off, 1 is the film's own
@@ -188,8 +192,8 @@ typedef struct sf_params_block
   double print_highlight_shape;   /* print shoulder bias, -1..1 (0 = off) */
 
   /* Film format (OFX filmFormat). 0 = "Custom" (use pixel_um directly); else an
-   * index into the gauge table in sp_chain.h (sp_film_format_mm), from which
-   * the chain derives the film pixel size and scales the grain. */
+   * index into the host-side gauge table (sf_film_format_mm), from which the
+   * renderer derives the film pixel size and scales the grain. */
   int32_t film_format;
 
   /* RGB -> film raw spectral upsampling method (sf_rgb_to_raw_method_t:
@@ -207,12 +211,12 @@ typedef struct sf_params_block
   float enlarger_offset_x_pct;   /* -50..50, 0.0 = no horizontal pan */
   float enlarger_offset_y_pct;   /* -50..50, 0.0 = no vertical pan */
 
-  /* Auto-exposure correction (sp_chain_params_t::auto_exposure_ev): the host
-   * meters the frame before the dialog and writes the EV here; sp_chain.c adds
-   * it to the film exposure at filter start. It is recomputed and overwritten
-   * every invocation, so persisting it is idempotent. It occupies what was tail
-   * padding, so the block size is unchanged and a block written by an older
-   * build (zeroed padding) reads as "no correction". */
+  /* Auto-exposure correction: the host meters the frame before the dialog and
+   * writes the EV here; the renderer adds it to the film exposure at filter
+   * start. It is recomputed and overwritten every invocation, so persisting it
+   * is idempotent. It occupies what was tail padding, so the block size is
+   * unchanged and a block written by an older build (zeroed padding) reads as
+   * "no correction". */
   double auto_exposure_ev;
 
   /* Effects family (E1: Film Gate + Vignette). Both default off, so an
@@ -305,17 +309,41 @@ typedef struct sf_params_block
   uint8_t reserved[8];
 } sf_params_block;
 
-/* Fill *b with the shared defaults (sp_params_defaults, film/paper indices
- * resolved from pack_list.h). */
+/* Fill *b with the shared defaults (film/paper indices resolved from
+ * pack_list.h). */
 void sf_params_init(sf_params_block *b);
 
 /* Sanity-check a block read from a handle. Returns 0 when the block is
  * usable (matching magic+version and sane indices). */
 int sf_params_validate(const sf_params_block *b);
 
-/* Project the block onto an sp_chain_params_t (film/paper become profile
- * stems from pack_list.h). */
-void sf_params_to_chain(const sf_params_block *b, sp_chain_params_t *out);
+/* --- host-side gauge and sigma helpers ------------------------------------
+ * The GUI and the validator need a few numbers the Vulkan renderer computes
+ * internally (the film-format gauge, the diffusion family's widest Gaussian).
+ * These are the host's own copies, sf_-prefixed, so the host does not depend on
+ * the retired CPU engine's headers. The renderer keeps its own copies for
+ * rendering; the values are identical (see the mirror comments in params.c). */
+
+/* Number of film-format entries in the gauge table (including "Custom"). */
+int sf_film_format_count(void);
+
+/* Label for a film-format index (0..sf_film_format_count()-1). */
+const char *sf_film_format_label(int index);
+
+/* Physical long edge of a film format, in mm. 0 for "Custom" (use pixel_um
+ * directly). */
+double sf_film_format_mm(int index);
+
+/* Pixel pitch, in um, for a film format's long edge over a document's long
+ * edge in pixels. Returns 0 when format_mm is 0 ("Custom") or the long edge is
+ * not positive. */
+double sf_pixel_um_for_format(double format_mm, double long_edge_px);
+
+/* The widest Gaussian either diffusion path will build for a family, in um, at
+ * the family's own halo/bloom lambda and spread (times sqrt(3) for the third
+ * recursive pass). family is the host's diffusion_family index (0..3), aligned
+ * with the renderer's DiffusionFilterFamily enum. */
+double sf_diffusion_widest_sigma_um(int family);
 
 #ifdef __cplusplus
 }

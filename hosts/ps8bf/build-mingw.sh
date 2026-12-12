@@ -93,26 +93,18 @@ python3 "$core/gpu/tools/gen_gpu_assets.py" \
 
 INC="-I$here/pi -I$here/src -I$here/res -I$gen -I$gpu_gen
      -I$here/third_party/imgui -I$here/third_party/imgui/backends
-     -I$core/third_party/darktable -I$core/sim_port -I$core/shims
-     -I$core/shims/portability -I$core/shims/portability/glib-2.0
-     -I$core/shims/portability/json-glib
+     -I$core/sim_port -I$core/shims/portability
      -I$core/third_party/vulkan-headers/include -I$core/gpu"
 
 # --- sources ----------------------------------------------------------------
-# NOTE: on Windows the real CRT supplies the printf/strtod family. stdio_asset.c
-# *is* linked so the engine's file reads resolve against the RCDATA pack
-# (assets_win.c). It provides sf_asset_* and the engine TUs below get the CRT
-# names mapped onto them (ASSET_DEFS); host TUs keep the real CRT stdio.
+# The CPU render path is retired: the Vulkan GPU renderer is the source of
+# truth, so the engine TUs (spektra_core.c, spektra_sim.c, sp_chain.c,
+# sp_params.c and the darktable shims) are no longer compiled, and the asset
+# shim that routed their file reads through the RCDATA pack goes with them. The
+# one sim_port TU that stays is sp_color.c: host-side colour management (input
+# transfer curves + primaries matrices), self-contained (only math.h).
 SRC="
- $core/third_party/darktable/spektra_core.c
- $core/third_party/darktable/spektra_sim.c
- $core/shims/dt_stubs.c
- $core/shims/portability/glib_mini.c
- $core/shims/portability/json_mini.c
- $core/shims/portability/stdio_asset.c
- $core/sim_port/sp_chain.c
  $core/sim_port/sp_color.c
- $core/sim_port/sp_params.c
  $here/src/plugin_main.c
  $here/src/params.c
  $here/src/preset.c
@@ -120,7 +112,6 @@ SRC="
  $here/src/pix_convert.c
  $here/src/filter_loop.c
  $here/src/sf_gui.c
- $here/src/sf_parallel.c
  $here/src/sf_preview.c
  $here/src/assets_win.c
  $core/gpu/sf_vulkan.c
@@ -158,12 +149,6 @@ IMGUI_DEFS="-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS -DIMGUI_DISABLE_DEMO_WINDOWS \
             -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS -DIMGUI_IMPL_VULKAN_NO_PROTOTYPES \
             -DNOMINMAX"
 
-# Engine TUs (under spektra-core) read the embedded pack through the sf_asset_*
-# shim; map the CRT stdio names onto them for those files only, so host TUs
-# (filter_loop.c's transcript log, the GUI dialog) keep the real CRT stdio.
-ASSET_DEFS="-Dfopen=sf_asset_fopen -Dfread=sf_asset_fread -Dfclose=sf_asset_fclose \
-            -Dfeof=sf_asset_feof -Dftell=sf_asset_ftell -Dfseek=sf_asset_fseek"
-
 # --- resources --------------------------------------------------------------
 $RC "$here/res/resource.rc" -O coff -o "$out/resource.o" -I"$here/res"
 $RC "$gen/pack.rc"          -O coff -o "$out/pack.o"
@@ -180,18 +165,12 @@ $RC "$gen/gpu_assets.rc"    -O coff -o "$out/gpu_assets.o"
 # -static keeps the C++ runtime (libstdc++/libgcc/libwinpthread) out of the
 # import table, matching the intent of the shipping /MT build.
 CXX=x86_64-w64-mingw32-g++
-# No suppressions: whatever -Wall reports is printed. The recurring notices are
-# the #pragma omp / GCC optimize / STDC FP_CONTRACT directives in the vendored
-# darktable headers (one -Wunknown-pragmas line per file that includes grain.h);
-# that code is kept unmodified, so the notice stays in the report.
+# No suppressions: whatever -Wall reports is printed. The baseline is now zero:
+# the -Wunknown-pragmas notices the vendored grain.h used to earn (one per TU
+# that included it) went away with the CPU render path, which was the only thing
+# that pulled in grain.h.
 WARNFLAGS="-Wall"
-# Phase 4 cutover: the shipping builds render through the Vulkan renderer and
-# drive the GUI from Vulkan. filter_loop.c switches its final render to the GPU
-# seam under SPEKTRAFILM_GPU_RENDER; the Linux byte-parity harness compiles
-# filter_loop.c without it and stays on the CPU chain (decision D2). Defined for
-# every TU here so the gate matches the CMake shipping build.
-GPU_DEFS="-DSPEKTRAFILM_GPU_RENDER"
-CXXFLAGS="-m64 -O2 -std=gnu++17 $WARNFLAGS -fno-exceptions -fno-rtti $IMGUI_DEFS $GPU_DEFS"
+CXXFLAGS="-m64 -O2 -std=gnu++17 $WARNFLAGS -fno-exceptions -fno-rtti $IMGUI_DEFS"
 
 # A compile's diagnostics go to a log so they can be shown for failures *and*
 # for warnings: printing them only when the compile fails lets a build quietly
@@ -215,12 +194,10 @@ for f in $SRC; do
   o="$out/$(basename "${f%.c}").o"
   extra=""
   case "$f" in
-    # GPU framework: the Vulkan loader backstop (sf_vulkan.h also defines it),
-    # and no asset shim — it reads no embedded pack.
+    # GPU framework: the Vulkan loader backstop (sf_vulkan.h also defines it).
     "$core"/gpu/*) extra="-DVK_NO_PROTOTYPES" ;;
-    "$core"/*)     extra="$ASSET_DEFS" ;;
   esac
-  if ! $CC -m64 -O2 -std=gnu11 $WARNFLAGS $GPU_DEFS $extra $INC -c "$f" -o "$o" 2>"$out/compile.log"; then
+  if ! $CC -m64 -O2 -std=gnu11 $WARNFLAGS $extra $INC -c "$f" -o "$o" 2>"$out/compile.log"; then
     echo "FAILED: $f"; cat "$out/compile.log"; exit 1
   fi
   show_diagnostics "$f" "$out/compile.log"

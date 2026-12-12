@@ -13,7 +13,7 @@
 
 /* Read the document ICC profile the host handed us (working space first, then
  * the image profile, matching the render's start path) and resolve it into the
- * matrix/white/transfer the engine consumes, plus a human-readable name. */
+ * matrix/white/transfer the renderer consumes, plus a human-readable name. */
 void sf_detect_document_profile(FilterRecordPtr fr, sf_detect_result *out)
 {
   const void *pdata = NULL;

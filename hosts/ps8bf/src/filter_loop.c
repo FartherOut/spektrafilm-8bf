@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* filter_loop.c — implementation (see filter_loop.h).
  *
- * The vertical slice processes the entire selection as ONE tile. The engine's
+ * The vertical slice processes the entire selection as ONE tile. The renderer's
  * DIR-coupler blur is a full-frame spatial pass, so tiling it without padding
- * would seam; requesting the whole rect keeps the result reference-identical.
+ * would seam; requesting the whole rect keeps the result seamless.
  * ROI/tiled rendering with blur-radius padding is a later pass (ROADMAP §6),
  * and for that the host's bufferSpace64 is the budget to check.
  *
@@ -18,70 +18,35 @@
 #include "filter_loop.h"
 #include "params.h"
 #include "icc_profile.h"
-#include <math.h>
-static float sf_measure_auto_exposure_ev(const float *src, int w, int h, int transfer, int method);
 #include "pix_convert.h"
-#include "sp_chain.h"
-#include "sp_color.h"
 #include "sf_gpu_render.h"
 
 typedef struct sf_loop_ctx
 {
   int active;
   int done; /* the current invocation's tile has been rendered */
-  sp_chain_t *chain;
-#ifdef SPEKTRAFILM_GPU_RENDER
-  /* The settings the GPU render will use. The shipping builds render through
-   * the Vulkan renderer (sf_gpu_render.cpp), which reads this block directly;
-   * no CPU chain is built. The Linux byte-parity harness compiles this file
-   * without SPEKTRAFILM_GPU_RENDER and stays on the CPU chain. */
+  /* The settings the GPU render will use. The render goes through the Vulkan
+   * renderer (sf_gpu_render.cpp), which reads this block directly. */
   sf_params_block pb;
-#endif
 } sf_loop_ctx;
 
 static sf_loop_ctx g_ctx;
 static char g_err[192];
 
-#ifndef SPEKTRAFILM_GPU_RENDER
-/* Map the chain's stage-boundary progress to the host's progressProc and let
- * the host's abortProc cancel a long render. Runs between pipeline stages (see
- * sp_chain_set_progress); returns non-zero to abort. The GPU renderer exposes
- * no progress/abort callbacks, so this CPU-path helper is not compiled there. */
-static int sf_progress_bridge(void *ctx, int done, int total)
-{
-  FilterRecordPtr fr = (FilterRecordPtr)ctx;
-  if(!fr) return 0;
-  if(fr->progressProc) fr->progressProc(done, total);
-  if(fr->abortProc && fr->abortProc()) return 1;
-  return 0;
-}
-#endif
-
-/* Render through the shared chain with the host's progress/abort wired in.
- * Returns 0 on success, the chain's code otherwise (3 = host aborted).
+/* Render through the Vulkan renderer. Returns 0 on success, non-zero otherwise.
  *
- * Under SPEKTRAFILM_GPU_RENDER the final render goes through the Vulkan
- * renderer instead (sf_gpu_render.cpp). The renderer exposes no progress or
- * abort callbacks, so the GPU path reports no intermediate progress and cannot
- * be cancelled mid-render; a queued cancel is still honoured before the render
- * starts (the abortProc checks at the call sites and in sf_filter_start). */
+ * The renderer exposes no progress or abort callbacks, so the render reports no
+ * intermediate progress and cannot be cancelled mid-render; a queued cancel is
+ * still honoured before the render starts (the abortProc checks at the call
+ * sites and in sf_filter_start). */
 static int sf_rf_render(FilterRecordPtr fr, float *fl, int w, int h)
 {
-#ifdef SPEKTRAFILM_GPU_RENDER
   (void)fr;
   return sf_gpu_render_frame(fl, w, h, &g_ctx.pb) != 0;
-#else
-  int rc;
-  sp_chain_set_progress(g_ctx.chain, sf_progress_bridge, fr);
-  rc = sp_chain_render(g_ctx.chain, fl, fl, w, h, 3);
-  sp_chain_set_progress(g_ctx.chain, NULL, NULL);
-  return rc;
-#endif
 }
 
-/* Optional parameter dialog (see filter_loop.h). The Linux harness leaves it
- * NULL, so the selector bodies render straight through and stay byte-identical
- * to the refrender oracle. */
+/* Optional parameter dialog (see filter_loop.h). When it is NULL the selector
+ * bodies render straight through with no dialog. */
 static sf_dialog_hook g_dialog;
 static void *g_dialog_ctx;
 static int g_dialog_shown;
@@ -265,24 +230,6 @@ void sf_filter_selection_rect(FilterRecordPtr fr, VRect *r)
   r->right  = fr->filterRect.right;
 }
 
-#ifndef SPEKTRAFILM_GPU_RENDER
-/* The film-format stage needs the full image's long edge to turn a gauge in mm
- * into a film pixel size; this one-tile filter processes the whole selection at
- * once, so the selection rect is the image. It configures the CPU chain's
- * parameters, which the GPU render path does not build, so it is not compiled
- * there. */
-static void sf_set_long_edge(FilterRecordPtr fr, sp_chain_params_t *cp)
-{
-  VRect sel;
-  double w, h;
-  sf_filter_selection_rect(fr, &sel);
-  w = (double)(sel.right - sel.left);
-  h = (double)(sel.bottom - sel.top);
-  cp->image_long_edge_px = (w > h) ? w : h;
-  if(!(cp->image_long_edge_px > 0.0)) cp->image_long_edge_px = 0.0;
-}
-#endif
-
 /* Empty both request rects so the host stops calling Continue. */
 static void sf_finish_tile(FilterRecordPtr fr)
 {
@@ -294,8 +241,6 @@ static void sf_finish_tile(FilterRecordPtr fr)
 
 void sf_filter_reset(void)
 {
-  if(g_ctx.chain) sp_chain_destroy(g_ctx.chain);
-  g_ctx.chain = NULL;
   g_ctx.active = 0;
   g_ctx.done = 0;
   g_dialog_shown = 0;
@@ -331,16 +276,11 @@ static int sf_fr_read_params(FilterRecordPtr fr, sf_params_block *out)
 
 /* Show the (optional) dialog once per invocation, now that the frame is in
  * hand. The host's Win32 side wires this to the modal parameter dialog and
- * writes any edits back into the parameters handle; the harness leaves it NULL
- * and renders straight through. If the dialog returns OK the settings may have
- * changed, so the chain is rebuilt before the render. */
+ * writes any edits back into the parameters handle. If the dialog returns OK the
+ * settings may have changed, so the render reads the updated block. */
 static OSErr sf_show_dialog(FilterRecordPtr fr, const float *src, int w, int h)
 {
   sf_params_block pb;
-#ifndef SPEKTRAFILM_GPU_RENDER
-  sp_chain_params_t cp;
-  char *err = NULL;
-#endif
 
   if(g_dialog_shown || !g_dialog) return noErr;
   g_dialog_shown = 1;
@@ -352,37 +292,13 @@ static OSErr sf_show_dialog(FilterRecordPtr fr, const float *src, int w, int h)
   g_dialog_wanted = 0;
 
   sf_fr_read_params(fr, &pb);
-  /* Meter into the dedicated auto-exposure correction (sp_chain.c applies it),
-   * rather than folding it into exposure_ev: on OK the dialog copies this block
-   * back to the host, so bumping exposure_ev would compound every invocation
-   * (drift) and would also be persisted as if the user had set it. */
-  pb.auto_exposure_ev = 0.0;
-  if(pb.auto_exposure)
-  {
-    const float _ae = sf_measure_auto_exposure_ev(src, w, h, pb.input_transfer, pb.auto_exposure_method);
-    pb.auto_exposure_ev = (double)_ae;
-  }
   if(!g_dialog(g_dialog_ctx, fr, &pb, src, w, h))
     return userCanceledErr;
 
-#ifdef SPEKTRAFILM_GPU_RENDER
-  /* The GPU render reads the settings block directly (sf_gpu_render.cpp); no
-   * CPU chain is built. The renderer measures its own auto-exposure EV, so the
-   * block's auto_exposure_ev is not consumed on this path. */
+  /* The render reads the settings block directly (sf_gpu_render.cpp). The
+   * renderer measures its own auto-exposure EV, so the block's
+   * auto_exposure_ev is not consumed on this path. */
   g_ctx.pb = pb;
-#else
-  if(g_ctx.chain) { sp_chain_destroy(g_ctx.chain); g_ctx.chain = NULL; }
-  sf_params_to_chain(&pb, &cp);
-  sf_set_long_edge(fr, &cp);
-  g_ctx.chain = sp_chain_create(&cp, &err);
-  if(!g_ctx.chain)
-  {
-    sf_set_err(err ? err : "spektrafilm: could not build the render chain.");
-    free(err);
-    return filterBadParameters;
-  }
-  free(err);
-#endif
   return noErr;
 }
 
@@ -507,77 +423,6 @@ static int sf_scatter_output(FilterRecordPtr fr, const VRect *sel,
   return 0;
 }
 
-
-static int _sf_cmp_double(const void *a, const void *b)
-{
-  const double x = *(const double *)a, y = *(const double *)b;
-  return (x > y) - (x < y);
-}
-
-static float sf_measure_auto_exposure_ev(const float *src, int w, int h, int transfer, int method)
-{
-  int pw = w, ph = h;
-  const int longEdge = (w > h ? w : h);
-  if(longEdge > 256 && longEdge > 0)
-  {
-    const double scale = 256.0 / (double)longEdge;
-    pw = (int)(w * scale); if(pw < 1) pw = 1;
-    ph = (int)(h * scale); if(ph < 1) ph = 1;
-  }
-  const size_t count = (size_t)pw * ph;
-  double *ys = (double *)malloc(count * sizeof(double));
-  if(!ys) return 0.0f;
-  for(int y = 0; y < ph; y++)
-  for(int x = 0; x < pw; x++)
-  {
-    const int sx = (int)((long long)x * w / pw);
-    const int sy = (int)((long long)y * h / ph);
-    const float *p = src + ((size_t)sy * (size_t)w + (size_t)sx) * 3;
-    float r = p[0], g = p[1], b = p[2];
-    r = sp_transfer_decode(transfer, r);
-    g = sp_transfer_decode(transfer, g);
-    b = sp_transfer_decode(transfer, b);
-    const float yv = 0.2126f * r + 0.7152f * g + 0.0722f * b;
-    ys[y * pw + x] = yv;
-  }
-  double meteredY = 0.0;
-  if(method == 1)
-  {
-    qsort(ys, count, sizeof(double), _sf_cmp_double);
-    if(count % 2u == 1u)
-      meteredY = ys[count / 2u];
-    else
-      meteredY = 0.5 * (ys[count / 2u - 1u] + ys[count / 2u]);
-  }
-  if(method == 0)
-  {
-    double normX = (double)pw / (double)(pw > ph ? pw : ph);
-    double normY = (double)ph / (double)(pw > ph ? pw : ph);
-    double weightedSum = 0.0, weightSum = 0.0;
-    size_t index = 0;
-    for(int y = 0; y < ph; y++)
-    {
-      const double yf = ((double)y / (double)ph - 0.5) * normY;
-      for(int x = 0; x < pw; x++, index++)
-      {
-        const double xf = ((double)x / (double)pw - 0.5) * normX;
-        const double weight = exp(-(xf*xf + yf*yf) / (2.0 * 0.2*0.2));
-        weightedSum += ys[index] * weight;
-        weightSum += weight;
-      }
-    }
-    meteredY = (weightSum > 1e-30 ? weightedSum / weightSum : 0.0);
-  }
-  free(ys);
-  if(!(meteredY > 0.0)) return 0.0f;
-  double exposure = meteredY / 0.184;
-  if(!(exposure > 0.0) || !isfinite(exposure)) return 0.0f;
-  double ev = -log2(exposure);
-  if(ev < -8.0) ev=-8.0;
-  if(ev > 8.0) ev=8.0;
-  return (float)(isfinite(ev) ? ev : 0.0);
-}
-
 /* Drive a whole invocation through AdvanceStateProc when the host supplied no
  * pixel buffer on Continue (see the block comment above). */
 static OSErr sf_pull_run(FilterRecordPtr fr)
@@ -628,38 +473,6 @@ static OSErr sf_pull_run(FilterRecordPtr fr)
     return filterBadParameters;
   }
 
-#ifndef SPEKTRAFILM_GPU_RENDER
-  /* Auto exposure: measure the (still encoded) frame before the GUI so the
-     interactive and replay paths share one chain even when no dialog renders.
-     The GPU path skips this: the Vulkan renderer measures its own auto-exposure
-     EV (sf_gpu_params.cpp deliberately does not map auto_exposure_ev). */
-  {
-    sf_params_block pb = {0};
-    sf_fr_read_params(fr, &pb);
-    pb.auto_exposure_ev = 0.0; /* recomputed below (and each invocation) */
-    if(pb.auto_exposure)
-    {
-      const float _ae = sf_measure_auto_exposure_ev(fl, w, h, pb.input_transfer, pb.auto_exposure_method);
-      pb.auto_exposure_ev = (double)_ae;
-      if(g_ctx.chain) { sp_chain_destroy(g_ctx.chain); g_ctx.chain = NULL; }
-      sp_chain_params_t cp;
-      char *err = NULL;
-      sf_params_to_chain(&pb, &cp);
-      sf_set_long_edge(fr, &cp);
-      g_ctx.chain = sp_chain_create(&cp, &err);
-      if(!g_ctx.chain)
-      {
-        sf_set_err(err ? err : "spektrafilm: could not build the render chain.");
-        if(err) free(err);
-        free(raw); free(fl);
-        sf_finish_tile(fr);
-        return filterBadParameters;
-      }
-      if(err) free(err);
-    }
-  }
-#endif
-
   e = sf_show_dialog(fr, fl, w, h);
   if(e != noErr)
   {
@@ -701,10 +514,6 @@ static OSErr sf_pull_run(FilterRecordPtr fr)
 OSErr sf_filter_start(FilterRecordPtr fr)
 {
   sf_params_block pb;
-#ifndef SPEKTRAFILM_GPU_RENDER
-  sp_chain_params_t cp;
-  char *err = NULL;
-#endif
   int planes;
 
   sf_set_err("");
@@ -786,30 +595,13 @@ OSErr sf_filter_start(FilterRecordPtr fr)
       }
     }
   }
-#ifdef SPEKTRAFILM_GPU_RENDER
-  /* The GPU render reads the settings block directly (sf_gpu_render.cpp); no
-   * CPU chain is built. The block has already been through the ICC handling
-   * above, so it is exactly what the renderer will consume. */
+  /* The render reads the settings block directly (sf_gpu_render.cpp). The block
+   * has already been through the ICC handling above, so it is exactly what the
+   * renderer will consume. */
   g_ctx.pb = pb;
-#else
-  sf_params_to_chain(&pb, &cp);
-  sf_set_long_edge(fr, &cp);
-#endif
 
-  /* Building the chain loads the pack and bakes the LUTs (tens of ms); honour
-   * a queued cancel before that work rather than after. */
+  /* Honour a queued cancel before the render rather than after. */
   if(fr->abortProc && fr->abortProc()) return userCanceledErr;
-
-#ifndef SPEKTRAFILM_GPU_RENDER
-  g_ctx.chain = sp_chain_create(&cp, &err);
-  if(!g_ctx.chain)
-  {
-    sf_set_err(err ? err : "spektrafilm: could not build the render chain.");
-    if(err) free(err);
-    return filterBadParameters;
-  }
-  if(err) free(err);
-#endif
 
   /* One tile: the entire selection. Opt into 32-bit coordinates when the host
    * offers them (gmic-8bf, a known-good 8bf plug-in, does the same) and write
@@ -904,8 +696,8 @@ OSErr sf_filter_continue(FilterRecordPtr fr)
   }
 
   /* The render is one atomic full-frame pass (the coupler blur seams if cut),
-   * so a cancel can only land before it starts or at a stage boundary we report
-   * through sf_progress_bridge. */
+   * and the renderer exposes no progress or abort callbacks, so a cancel can
+   * only land before it starts. */
   if(fr->abortProc && fr->abortProc())
   {
     sf_finish_tile(fr);

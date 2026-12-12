@@ -6,7 +6,7 @@
 #include "params.h"
 
 #include "pack_list.h"
-#include "sp_params.h"
+#include "sp_color.h"
 
 static int sf_params_find(const char *const *list, int n, const char *stem)
 {
@@ -17,58 +17,135 @@ static int sf_params_find(const char *const *list, int n, const char *stem)
   return -1;
 }
 
+/* --- host-side gauge and sigma helpers (see params.h) ---------------------
+ * The GUI and the validator need a few numbers the Vulkan renderer computes
+ * internally. These are the host's own copies so the host does not depend on
+ * the retired CPU engine's headers. The renderer keeps its own copies for
+ * rendering; the values are identical (the mirror comments name the renderer
+ * source for each). */
+
+/* The OFX FilmFormat surface, in mm (SpektraFilmPlugin.cpp filmFormatMm, and
+ * the renderer's filmFormatLongEdgeMm in SpektraVulkanRenderer.cpp): each entry
+ * is the physical long edge of that format's frame. Index 0 is the host's own
+ * "Custom": use pixel_um directly. Mirrors the renderer's FilmFormat enum
+ * (SpektraParameters.h), whose indices 0..7 are the eight non-Custom gauges. */
+typedef struct
+{
+  const char *label;
+  double mm;
+} sf_film_format_t;
+
+static const sf_film_format_t SF_FILM_FORMATS[] = {
+    {"Custom", 0.0},   {"8mm", 4.8},          {"Super 8", 5.79},
+    {"16mm", 10.26},   {"Super 16", 12.52},   {"35mm (stills)", 35.0},
+    {"Super 35", 24.89}, {"65mm", 52.48},     {"70mm / IMAX", 70.41},
+};
+#define SF_FILM_FORMAT_COUNT ((int)(sizeof SF_FILM_FORMATS / sizeof SF_FILM_FORMATS[0]))
+
+int sf_film_format_count(void)
+{
+  return SF_FILM_FORMAT_COUNT;
+}
+
+const char *sf_film_format_label(int index)
+{
+  if(index < 0 || index >= SF_FILM_FORMAT_COUNT) return "";
+  return SF_FILM_FORMATS[index].label;
+}
+
+double sf_film_format_mm(int index)
+{
+  if(index < 0 || index >= SF_FILM_FORMAT_COUNT) return 0.0;
+  return SF_FILM_FORMATS[index].mm;
+}
+
+double sf_pixel_um_for_format(double format_mm, double long_edge_px)
+{
+  if(format_mm <= 0.0 || long_edge_px <= 0.0) return 0.0;
+  return format_mm * 1000.0 / long_edge_px;
+}
+
+/* The widest Gaussian either diffusion path will build for a family, in um.
+ * Mirrors the renderer's diffusionShape() in SpektraVulkanRenderer.cpp: the
+ * halo and bloom lambda/spread per family, times sqrt(3) for the third
+ * recursive pass. Only the halo/bloom lambda+spread matter here (the core group
+ * is never the widest); the values are identical to the renderer's. */
+typedef struct
+{
+  double halo_lambda_um;
+  double halo_spread;
+  double bloom_lambda_um;
+  double bloom_spread;
+} sf_diffusion_shape_t;
+
+static const sf_diffusion_shape_t SF_DIFFUSION_SHAPES[] = {
+    {  50.0, 2.0,  260.0, 2.5 }, /* 0 Glimmerglass */
+    {  95.0, 2.0,  380.0, 2.5 }, /* 1 Black Pro-Mist (the app default) */
+    { 150.0, 2.0,  650.0, 2.5 }, /* 2 Pro-Mist */
+    { 200.0, 2.0, 1000.0, 2.5 }, /* 3 CineBloom */
+};
+#define SF_DIFFUSION_SHAPE_COUNT ((int)(sizeof SF_DIFFUSION_SHAPES / sizeof SF_DIFFUSION_SHAPES[0]))
+
+double sf_diffusion_widest_sigma_um(int family)
+{
+  const sf_diffusion_shape_t *s;
+  double widest;
+  if(family < 0 || family >= SF_DIFFUSION_SHAPE_COUNT) family = 1; /* Black Pro-Mist */
+  s = &SF_DIFFUSION_SHAPES[family];
+  widest = s->halo_lambda_um * (s->halo_spread > 1.0 ? s->halo_spread : 1.0);
+  {
+    double b = s->bloom_lambda_um * (s->bloom_spread > 1.0 ? s->bloom_spread : 1.0);
+    if(b > widest) widest = b;
+  }
+  return widest * 1.7320508075688772; /* sqrt(3) */
+}
+
 void sf_params_init(sf_params_block *b)
 {
-  sp_chain_params_t cp;
   if(!b) return;
   memset(b, 0, sizeof *b);
   b->magic = SF_PARAMS_BLOCK_MAGIC;
   b->version = SF_PARAMS_BLOCK_VERSION;
 
-  /* The factory look: Kodak Ektar 100 on Kodak Ektacolor Edge. The shared
-   * defaults in sp_params_defaults() carry the same pair for refrender and the
-   * harness, and the end-to-end test compares the two, so change them
-   * together. */
+  /* The factory look: Kodak Ektar 100 on Kodak Ektacolor Edge. */
   b->film_index = sf_params_find(SF_FILMS, SF_FILMS_COUNT, "kodak_ektar_100");
   if(b->film_index < 0) b->film_index = 0;
   b->paper_index = sf_params_find(SF_PAPERS, SF_PAPERS_COUNT,
                                   "kodak_ektacolor_edge");
   if(b->paper_index < 0) b->paper_index = 0;
 
-  sp_params_defaults(&cp);
-  b->scan_film = cp.scan_film;
-  b->process_mode = cp.process_mode;
-  b->scan_negative_invert = cp.scan_negative_invert;
-  b->print_timing = cp.print_timing;
-  b->printer_lights_gang = cp.printer_lights_gang;
-  b->printer_light_calibration = cp.printer_light_calibration;
-  b->printer_lights_r = cp.printer_lights_r;
-  b->printer_lights_g = cp.printer_lights_g;
-  b->printer_lights_b = cp.printer_lights_b;
-  b->camera_uv_filter_enabled = cp.camera_uv_filter_enabled;
-  b->camera_uv_cut_nm = cp.camera_uv_cut_nm;
-  b->camera_ir_filter_enabled = cp.camera_ir_filter_enabled;
-  b->camera_ir_cut_nm = cp.camera_ir_cut_nm;
-  b->exposure_ev = cp.exposure_ev;
-  b->print_exposure = cp.print_exposure;
-  b->print_auto_exposure = cp.print_auto_exposure;
-  b->couplers_active = cp.couplers_active;
-  b->coupler_diffusion_um = cp.coupler_diffusion_um;
-  b->coupler_amount = cp.coupler_amount;
-  b->coupler_inhibition_samelayer = cp.coupler_inhibition_samelayer;
-  b->coupler_inhibition_interlayer = cp.coupler_inhibition_interlayer;
-  b->lut_steps = cp.lut_steps;
-  b->pixel_um = cp.pixel_um;
+  /* Inlined defaults (were sp_params_defaults in the retired CPU engine). The
+   * stage enablers default off so an unedited block renders the Phase-1 slice;
+   * the sub-parameters carry the reference's own values so flipping one on lands
+   * at the reference look. */
+  b->scan_film = 0;
+  b->process_mode = 0;
+  b->scan_negative_invert = 0;
+  b->print_timing = 0;
+  b->printer_lights_gang = 0;
+  b->printer_light_calibration = 1;
+  b->printer_lights_r = b->printer_lights_g = b->printer_lights_b = 0.0f;
+  b->camera_uv_filter_enabled = 0;
+  b->camera_uv_cut_nm = 410.0f;
+  b->camera_ir_filter_enabled = 0;
+  b->camera_ir_cut_nm = 675.0f;
+  b->exposure_ev = 0.0;
+  b->print_exposure = 1.0;
+  b->print_auto_exposure = 0;
+  b->couplers_active = 1;
+  b->coupler_diffusion_um = -1.0; /* from pack */
+  b->coupler_amount = 1.0;
+  b->coupler_inhibition_samelayer = 1.0;
+  b->coupler_inhibition_interlayer = 1.0;
+  b->lut_steps = 17;
+  b->pixel_um = 4.0;
   b->film_format = 0; /* Custom: use pixel_um directly */
-  b->input_space = cp.input_space;
-  b->input_transfer = cp.input_transfer;
+  b->input_space = 0;
+  b->input_transfer = SP_TRANSFER_SRGB;
   /* On by default. Assuming sRGB for a document that carries another profile is
    * the commonest way the input gets misread, and the fallback is safe: with no
    * usable profile the two manual menus above stay in force, so this can only
-   * improve the answer, never break one. Host-only field, so this is the one
-   * place the host block deliberately differs from sp_params_defaults(), which
-   * has no equivalent; sf_params_to_chain() never projects it, so the
-   * byte-identical comparison against refrender is unaffected. */
+   * improve the answer, never break one. */
   b->input_profile_auto = 1;
   b->input_custom_xyz_valid = 0;
   for(int i=0;i<9;i++) b->input_custom_rgb_to_xyz[i]= (i%4==0)?1.0:0.0; // identity-ish
@@ -80,96 +157,99 @@ void sf_params_init(sf_params_block *b)
   b->auto_exposure_method = 0;
   b->auto_exposure_ev = 0.0;
 
-  b->boost_ev = cp.boost_ev;
-  b->boost_range = cp.boost_range;
-  b->protect_ev = cp.protect_ev;
-  b->diffusion_on = cp.diffusion_on;
-  b->diffusion_family = cp.diffusion_family;
-  b->diffusion_strength = cp.diffusion_strength;
-  b->diffusion_scale = cp.diffusion_scale;
-  b->diffusion_warmth = cp.diffusion_warmth;
-  b->diffusion_core_intensity = cp.diffusion_core_intensity;
-  b->diffusion_core_size = cp.diffusion_core_size;
-  b->diffusion_halo_intensity = cp.diffusion_halo_intensity;
-  b->diffusion_halo_size = cp.diffusion_halo_size;
-  b->diffusion_bloom_intensity = cp.diffusion_bloom_intensity;
-  b->diffusion_bloom_size = cp.diffusion_bloom_size;
-  b->halation_on = cp.halation_on;
-  b->scatter_amount = cp.scatter_amount;
-  b->scatter_scale = cp.scatter_scale;
-  b->halation_amount = cp.halation_amount;
-  b->halation_scale = cp.halation_scale;
-  b->grain_on = cp.grain_on;
-  b->grain_amount = cp.grain_amount;
-  b->grain_saturation = cp.grain_saturation;
-  b->grain_seed = cp.grain_seed;
-  b->grain_micro_structure_scale = cp.grain_micro_structure_scale;
-  b->grain_micro_structure_sigma_nm = cp.grain_micro_structure_sigma_nm;
-  b->grain_blur = cp.grain_blur;
-  b->grain_granularity = cp.grain_granularity;
-  b->grain_uniformity = cp.grain_uniformity;
-  b->grain_sublayer_scale = cp.grain_sublayer_scale;
-  b->grain_density_min = cp.grain_density_min;
-  b->grain_dye_cloud = cp.grain_dye_cloud;
-  b->grain_usm_sigma = cp.grain_usm_sigma;
-  b->grain_usm_amount = cp.grain_usm_amount;
-  b->grain_model = cp.grain_model;
-  b->grain_sublayers_enabled = cp.grain_sublayers_enabled;
-  b->grain_sublayer_count = cp.grain_sublayer_count;
-  memcpy(b->grain_particle_scale, cp.grain_particle_scale, sizeof b->grain_particle_scale);
-  memcpy(b->grain_particle_scale_layer, cp.grain_particle_scale_layer,
-         sizeof b->grain_particle_scale_layer);
-  memcpy(b->grain_uniformity_rgb, cp.grain_uniformity_rgb, sizeof b->grain_uniformity_rgb);
-  memcpy(b->grain_density_min_rgb, cp.grain_density_min_rgb, sizeof b->grain_density_min_rgb);
-  b->grain_final_blur_um = cp.grain_final_blur_um;
-  b->grain_dye_cloud_um = cp.grain_dye_cloud_um;
-  b->print_diffusion_on = cp.print_diffusion_on;
-  b->print_diffusion_family = cp.print_diffusion_family;
-  b->print_diffusion_strength = cp.print_diffusion_strength;
-  b->print_diffusion_scale = cp.print_diffusion_scale;
-  b->print_diffusion_warmth = cp.print_diffusion_warmth;
-  b->print_diffusion_core_intensity = cp.print_diffusion_core_intensity;
-  b->print_diffusion_core_size = cp.print_diffusion_core_size;
-  b->print_diffusion_halo_intensity = cp.print_diffusion_halo_intensity;
-  b->print_diffusion_halo_size = cp.print_diffusion_halo_size;
-  b->print_diffusion_bloom_intensity = cp.print_diffusion_bloom_intensity;
-  b->print_diffusion_bloom_size = cp.print_diffusion_bloom_size;
-  b->scan_blur = cp.scan_blur;
-  b->scan_usm_sigma = cp.scan_usm_sigma;
-  b->scan_usm_amount = cp.scan_usm_amount;
-  b->glare_percent = cp.glare_percent;
-  b->scan_glare_roughness = cp.scan_glare_roughness;
-  b->scan_glare_blur = cp.scan_glare_blur;
+  b->boost_ev = 0.0f;
+  b->boost_range = 0.0f;
+  b->protect_ev = 0.0f;
+  b->diffusion_on = 0;
+  b->diffusion_family = 1; /* Black Pro-Mist */
+  b->diffusion_strength = 1.0f;
+  b->diffusion_scale = 1.0f;
+  b->diffusion_warmth = 0.0f;
+  b->diffusion_core_intensity = 1.0f; b->diffusion_core_size = 1.0f;
+  b->diffusion_halo_intensity = 1.0f; b->diffusion_halo_size = 1.0f;
+  b->diffusion_bloom_intensity = 1.0f; b->diffusion_bloom_size = 1.0f;
+  b->halation_on = 0;
+  b->scatter_amount = 1.0f;
+  b->scatter_scale = 1.0f;
+  b->halation_amount = 1.0f;
+  b->halation_scale = 1.0f;
+  b->grain_on = 0;
+  b->grain_amount = 1.0f;
+  b->grain_saturation = 1.0f;
+  b->grain_seed = 0;
+  b->grain_micro_structure_scale = 1.0f;
+  b->grain_micro_structure_sigma_nm = 30.0f;
+  b->grain_blur = 1.0f;
+  b->grain_granularity = 1.0f;
+  b->grain_uniformity = 1.0f;
+  b->grain_sublayer_scale = 1.0f;
+  b->grain_density_min = 1.0f;
+  b->grain_dye_cloud = 1.0f;
+  b->grain_usm_sigma = 0.7f;
+  b->grain_usm_amount = 1.5f;
+  b->grain_model = 1; /* production */
+  b->grain_sublayers_enabled = 1; /* layered */
+  b->grain_sublayer_count = 0; /* stock */
+  {
+    int i;
+    for(i = 0; i < 3; i++)
+    {
+      b->grain_particle_scale[i] = 1.0f;
+      b->grain_particle_scale_layer[i] = 1.0f;
+      b->grain_uniformity_rgb[i] = 1.0f;
+      b->grain_density_min_rgb[i] = 1.0f;
+    }
+  }
+  b->grain_final_blur_um = -1.0f;
+  b->grain_dye_cloud_um = -1.0f;
+  b->print_diffusion_on = 0;
+  b->print_diffusion_family = 1; /* Black Pro-Mist */
+  b->print_diffusion_strength = 1.0f;
+  b->print_diffusion_scale = 1.0f;
+  b->print_diffusion_warmth = 0.0f;
+  b->print_diffusion_core_intensity = 1.0f; b->print_diffusion_core_size = 1.0f;
+  b->print_diffusion_halo_intensity = 1.0f; b->print_diffusion_halo_size = 1.0f;
+  b->print_diffusion_bloom_intensity = 1.0f; b->print_diffusion_bloom_size = 1.0f;
+  b->scan_blur = 0.0f;
+  b->scan_usm_sigma = 0.0f;
+  b->scan_usm_amount = 0.0f;
+  b->glare_percent = 0.0f;
+  b->scan_glare_roughness = 0.7f;
+  b->scan_glare_blur = 0.5f;
 
-  memcpy(b->dir_gamma_same, cp.dir_gamma_same, sizeof b->dir_gamma_same);
-  memcpy(b->dir_gamma_r_gb, cp.dir_gamma_r_gb, sizeof b->dir_gamma_r_gb);
-  memcpy(b->dir_gamma_g_rb, cp.dir_gamma_g_rb, sizeof b->dir_gamma_g_rb);
-  memcpy(b->dir_gamma_b_rg, cp.dir_gamma_b_rg, sizeof b->dir_gamma_b_rg);
-  b->filter_m_shift = cp.filter_m_shift;
-  b->filter_y_shift = cp.filter_y_shift;
-  b->filter_c_shift = cp.filter_c_shift;
-  b->preflash_exposure = cp.preflash_exposure;
-  b->preflash_m_shift = cp.preflash_m_shift;
-  b->preflash_y_shift = cp.preflash_y_shift;
-  memcpy(b->halation_strength, cp.halation_strength, sizeof b->halation_strength);
-  memcpy(b->halation_first_sigma_um, cp.halation_first_sigma_um,
-         sizeof b->halation_first_sigma_um);
-  b->halation_sigma_max_um = cp.halation_sigma_max_um;
-  b->scan_black_correction = cp.scan_black_correction;
-  b->scan_white_correction = cp.scan_white_correction;
-  b->scan_black_level = cp.scan_black_level;
-  b->scan_white_level = cp.scan_white_level;
-  b->film_push_pull_stops = cp.film_push_pull_stops;
-  b->film_push_pull_mode = cp.film_push_pull_mode;
-  b->negative_bleach_bypass_amount = cp.negative_bleach_bypass_amount;
-  b->negative_leuco_cyan_coupling = cp.negative_leuco_cyan_coupling;
-  b->print_bleach_bypass_amount = cp.print_bleach_bypass_amount;
-  b->film_gamma = cp.film_gamma;
-  b->print_gamma = cp.print_gamma;
-  b->print_push_pull_stops = cp.print_push_pull_stops;
-  b->print_shadow_shape = cp.print_shadow_shape;
-  b->print_highlight_shape = cp.print_highlight_shape;
-  b->rgb_to_raw_method = cp.rgb_to_raw_method;
+  /* DIR chroma gammas are 0 = "keep the stock's own fitted coefficients"; the
+   * print filtration and preflash are neutral at 0; the halation weights are -1
+   * = "keep the stock's own"; the scanner black/white point matches the
+   * renderer's own defaults (both corrections on, 0.01/0.98). */
+  b->dir_gamma_same[0] = b->dir_gamma_same[1] = b->dir_gamma_same[2] = 0.0;
+  b->dir_gamma_r_gb[0] = b->dir_gamma_r_gb[1] = 0.0;
+  b->dir_gamma_g_rb[0] = b->dir_gamma_g_rb[1] = 0.0;
+  b->dir_gamma_b_rg[0] = b->dir_gamma_b_rg[1] = 0.0;
+  b->filter_m_shift = 0.0;
+  b->filter_y_shift = 0.0;
+  b->filter_c_shift = 0.0;
+  b->preflash_exposure = 0.0;
+  b->preflash_m_shift = 0.0;
+  b->preflash_y_shift = 0.0;
+  b->halation_strength[0] = b->halation_strength[1] = b->halation_strength[2] = -1.0;
+  b->halation_first_sigma_um[0] = b->halation_first_sigma_um[1] =
+      b->halation_first_sigma_um[2] = -1.0;
+  b->halation_sigma_max_um = -1.0;
+  b->scan_black_correction = 1;
+  b->scan_white_correction = 1;
+  b->scan_black_level = 0.01;
+  b->scan_white_level = 0.98;
+  b->film_push_pull_stops = 0.0;
+  b->film_push_pull_mode = 0;
+  b->negative_bleach_bypass_amount = 0.0f;
+  b->negative_leuco_cyan_coupling = 0.0f;
+  b->print_bleach_bypass_amount = 0.0f;
+  b->film_gamma = 1.0;
+  b->print_gamma = 1.0;
+  b->print_push_pull_stops = 0.0;
+  b->print_shadow_shape = 0.0;
+  b->print_highlight_shape = 0.0;
+  b->rgb_to_raw_method = 2; /* Hanatos2026, the reference default */
   /* Film plane enlarger: 1.0 scale and 0.0 offset are the no-ops. */
   b->enlarger_scale = 1.0f;
   b->enlarger_offset_x_pct = 0.0f;
@@ -278,7 +358,7 @@ int sf_params_validate(const sf_params_block *b)
   if(b->lut_steps < 0 || b->lut_steps == 1 || b->lut_steps > 33) return 8;
   if(!(b->pixel_um >= 0.5 && b->pixel_um <= 40.0) || !isfinite(b->pixel_um))
     return 9;
-  if(b->film_format < 0 || b->film_format >= sp_film_format_count()) return 16;
+  if(b->film_format < 0 || b->film_format >= sf_film_format_count()) return 16;
   if(b->input_space < 0 || b->input_space >= sp_color_space_count()) return 10;
   if(b->input_transfer < SP_TRANSFER_SRGB || b->input_transfer >= SP_TRANSFER_COUNT)
     return 15;
@@ -393,11 +473,11 @@ int sf_params_validate(const sf_params_block *b)
        b->halation_sigma_max_um <= SF_HALATION_SIGMA_MAX_CAP_UM))
     return 41;
   /* Per-channel halation first-bounce radius: < 0 = "the stock's own", else a
-   * radius the CPU port can clamp to (the independent ceiling). */
+   * radius the renderer can clamp to (the independent ceiling). */
   {
     int k;
     double cap = (b->halation_sigma_max_um >= 0.0) ? b->halation_sigma_max_um
-                                                   : SP_HALATION_FIRST_SIGMA_UM;
+                                                   : SF_HALATION_FIRST_SIGMA_UM;
     for(k = 0; k < 3; k++)
       if(b->halation_first_sigma_um[k] >= 0.0 && b->halation_first_sigma_um[k] > cap)
         return 40;
@@ -579,145 +659,4 @@ int sf_params_validate(const sf_params_block *b)
   if(!(b->chromatic_aberration_mix >= 0.0f && b->chromatic_aberration_mix <= 1.0f) ||
      !isfinite(b->chromatic_aberration_mix)) return 107;
   return 0;
-}
-
-void sf_params_to_chain(const sf_params_block *b, sp_chain_params_t *out)
-{
-  if(!out) return;
-  sp_params_defaults(out); /* baseline */
-
-  out->pack_dir = "pack"; /* embedded asset namespace */
-  out->film = SF_FILMS[b->film_index];
-  out->paper = SF_PAPERS[b->paper_index >= 0 && b->paper_index < SF_PAPERS_COUNT
-                            ? b->paper_index
-                            : 0];
-  out->scan_film = (b->process_mode == 0) ? (b->scan_film ? 1 : 0) : 1;
-  out->process_mode = b->process_mode;
-  out->scan_negative_invert = b->scan_negative_invert;
-  out->print_timing = b->print_timing;
-  out->printer_lights_gang = b->printer_lights_gang;
-  out->printer_light_calibration = b->printer_light_calibration;
-  out->printer_lights_r = (float)b->printer_lights_r;
-  out->printer_lights_g = (float)b->printer_lights_g;
-  out->printer_lights_b = (float)b->printer_lights_b;
-  out->camera_uv_filter_enabled = b->camera_uv_filter_enabled;
-  out->camera_uv_cut_nm = (float)b->camera_uv_cut_nm;
-  out->camera_ir_filter_enabled = b->camera_ir_filter_enabled;
-  out->camera_ir_cut_nm = (float)b->camera_ir_cut_nm;
-  out->exposure_ev = b->exposure_ev;
-  /* The meter correction is only meaningful while auto exposure is enabled; a
-   * stale value from a previous frame (or a disabled toggle) must not leak into
-   * the chain. */
-  out->auto_exposure_ev = b->auto_exposure ? b->auto_exposure_ev : 0.0;
-  out->print_exposure = b->print_exposure;
-  out->print_auto_exposure = b->print_auto_exposure ? 1 : 0;
-  out->couplers_active = b->couplers_active ? 1 : 0;
-  out->coupler_diffusion_um = b->coupler_diffusion_um;
-  out->coupler_amount = b->coupler_amount;
-  out->coupler_inhibition_samelayer = b->coupler_inhibition_samelayer;
-  out->coupler_inhibition_interlayer = b->coupler_inhibition_interlayer;
-  out->lut_steps = b->lut_steps;
-  out->pixel_um = b->pixel_um;
-  out->film_format_mm = sp_film_format_mm(b->film_format);
-  out->rgb_to_raw_method = b->rgb_to_raw_method;
-  out->input_space = b->input_space;
-  out->input_transfer = b->input_transfer;
-  out->input_custom_xyz_valid = b->input_custom_xyz_valid;
-  for(int i=0;i<9;i++) out->input_custom_rgb_to_xyz[i] = b->input_custom_rgb_to_xyz[i];
-  out->input_custom_white_xy[0] = b->input_custom_white_xy[0];
-  out->input_custom_white_xy[1] = b->input_custom_white_xy[1];
-
-  out->boost_ev = b->boost_ev;
-  out->boost_range = b->boost_range;
-  out->protect_ev = b->protect_ev;
-  out->diffusion_on = b->diffusion_on;
-  out->diffusion_family = b->diffusion_family;
-  out->diffusion_strength = b->diffusion_strength;
-  out->diffusion_scale = b->diffusion_scale;
-  out->diffusion_warmth = b->diffusion_warmth;
-  out->diffusion_core_intensity = b->diffusion_core_intensity;
-  out->diffusion_core_size = b->diffusion_core_size;
-  out->diffusion_halo_intensity = b->diffusion_halo_intensity;
-  out->diffusion_halo_size = b->diffusion_halo_size;
-  out->diffusion_bloom_intensity = b->diffusion_bloom_intensity;
-  out->diffusion_bloom_size = b->diffusion_bloom_size;
-  out->halation_on = b->halation_on;
-  out->scatter_amount = b->scatter_amount;
-  out->scatter_scale = b->scatter_scale;
-  out->halation_amount = b->halation_amount;
-  out->halation_scale = b->halation_scale;
-  out->grain_on = b->grain_on;
-  out->grain_amount = b->grain_amount;
-  out->grain_saturation = b->grain_saturation;
-  out->grain_seed = b->grain_seed;
-  out->grain_micro_structure_scale = b->grain_micro_structure_scale;
-  out->grain_micro_structure_sigma_nm = b->grain_micro_structure_sigma_nm;
-  out->grain_blur = b->grain_blur;
-  out->grain_granularity = b->grain_granularity;
-  out->grain_uniformity = b->grain_uniformity;
-  out->grain_sublayer_scale = b->grain_sublayer_scale;
-  out->grain_density_min = b->grain_density_min;
-  out->grain_dye_cloud = b->grain_dye_cloud;
-  out->grain_usm_sigma = b->grain_usm_sigma;
-  out->grain_usm_amount = b->grain_usm_amount;
-  out->grain_model = b->grain_model;
-  out->grain_sublayers_enabled = b->grain_sublayers_enabled;
-  out->grain_sublayer_count = b->grain_sublayer_count;
-  for(int i = 0; i < 3; i++)
-  {
-    out->grain_particle_scale[i] = b->grain_particle_scale[i];
-    out->grain_particle_scale_layer[i] = b->grain_particle_scale_layer[i];
-    out->grain_uniformity_rgb[i] = b->grain_uniformity_rgb[i];
-    out->grain_density_min_rgb[i] = b->grain_density_min_rgb[i];
-  }
-  out->grain_final_blur_um = b->grain_final_blur_um;
-  out->grain_dye_cloud_um = b->grain_dye_cloud_um;
-  out->print_diffusion_on = b->print_diffusion_on;
-  out->print_diffusion_family = b->print_diffusion_family;
-  out->print_diffusion_strength = b->print_diffusion_strength;
-  out->print_diffusion_scale = b->print_diffusion_scale;
-  out->print_diffusion_warmth = b->print_diffusion_warmth;
-  out->print_diffusion_core_intensity = b->print_diffusion_core_intensity;
-  out->print_diffusion_core_size = b->print_diffusion_core_size;
-  out->print_diffusion_halo_intensity = b->print_diffusion_halo_intensity;
-  out->print_diffusion_halo_size = b->print_diffusion_halo_size;
-  out->print_diffusion_bloom_intensity = b->print_diffusion_bloom_intensity;
-  out->print_diffusion_bloom_size = b->print_diffusion_bloom_size;
-  out->scan_blur = b->scan_blur;
-  out->scan_usm_sigma = b->scan_usm_sigma;
-  out->scan_usm_amount = b->scan_usm_amount;
-  out->glare_percent = b->glare_percent;
-  out->scan_glare_roughness = b->scan_glare_roughness;
-  out->scan_glare_blur = b->scan_glare_blur;
-
-  memcpy(out->dir_gamma_same, b->dir_gamma_same, sizeof out->dir_gamma_same);
-  memcpy(out->dir_gamma_r_gb, b->dir_gamma_r_gb, sizeof out->dir_gamma_r_gb);
-  memcpy(out->dir_gamma_g_rb, b->dir_gamma_g_rb, sizeof out->dir_gamma_g_rb);
-  memcpy(out->dir_gamma_b_rg, b->dir_gamma_b_rg, sizeof out->dir_gamma_b_rg);
-  out->filter_m_shift = b->filter_m_shift;
-  out->filter_y_shift = b->filter_y_shift;
-  out->filter_c_shift = b->filter_c_shift;
-  out->print_push_pull_stops = b->print_push_pull_stops;
-  out->print_shadow_shape = b->print_shadow_shape;
-  out->print_highlight_shape = b->print_highlight_shape;
-  out->preflash_exposure = b->preflash_exposure;
-  out->preflash_m_shift = b->preflash_m_shift;
-  out->preflash_y_shift = b->preflash_y_shift;
-  memcpy(out->halation_strength, b->halation_strength, sizeof out->halation_strength);
-  memcpy(out->halation_first_sigma_um, b->halation_first_sigma_um,
-         sizeof out->halation_first_sigma_um);
-  out->halation_sigma_max_um = b->halation_sigma_max_um;
-  out->scan_black_correction = b->scan_black_correction;
-  out->scan_white_correction = b->scan_white_correction;
-  out->scan_black_level = b->scan_black_level;
-  out->scan_white_level = b->scan_white_level;
-  out->scan_mtf50_lpmm = b->scan_mtf50_lpmm;
-  out->scan_usm_radius_um = b->scan_usm_radius_um;
-  out->film_push_pull_stops = b->film_push_pull_stops;
-  out->film_push_pull_mode = b->film_push_pull_mode;
-  out->negative_bleach_bypass_amount = b->negative_bleach_bypass_amount;
-  out->negative_leuco_cyan_coupling = b->negative_leuco_cyan_coupling;
-  out->print_bleach_bypass_amount = b->print_bleach_bypass_amount;
-  out->film_gamma = b->film_gamma;
-  out->print_gamma = b->print_gamma;
 }

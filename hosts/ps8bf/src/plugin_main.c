@@ -20,17 +20,15 @@
 
 #include "assets_win.h"
 #include "sf_gui.h"
-#include "sf_parallel.h"
 #include "sf_gpu_resources.h"
 #include "version.h"
 #include "build_date.h"
 
-/* Engine scratch sp_chain_render allocates per image pixel: raw, corr, cmy,
- * lraw, pcmy and the blur working copy (7 interleaved buffers x 3 floats) plus
- * the coupler scratch plane w1 (1 float) = 22 floats = 88 B/px; each blur call
- * transiently allocates one more w*h plane (+4 B/px). filter_loop holds its
- * float tile (3 floats = 12 B/px) on top. Rounded up to 128. Declared to the
- * host in Prepare (see sf_prepare) so it can free the space before Start. */
+/* Conservative ceiling on the working set the filter may need per image pixel.
+ * The Vulkan renderer manages its own device memory, so the host-side working
+ * set is filter_loop's float tile (3 floats = 12 B/px); 128 leaves generous
+ * headroom. Declared to the host in Prepare (see sf_prepare) so it can free the
+ * space before Start. */
 #define SF_WORK_BYTES_PER_PIXEL 128
 
 /* selectors are called on the host's UI thread; a single filter invocation at
@@ -239,7 +237,6 @@ DLLExport void PASCAL PluginMain(const int16 selector, FilterRecordPtr fr,
 
   if(!result) return;
 
-  sf_parallel_install(); /* honour SPEKTRAFILM_THREADS; safe to call repeatedly */
   sf_filter_set_dialog_hook(sf_dialog_bridge, NULL); /* dialog runs in Continue */
 
   sf_filter_log_begin();

@@ -1,10 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* assets_win.c — sf_asset_lookup() backed by Win32 RCDATA resources.
  *
- * Pairs with the portable stdio_asset.c shim (linked on Windows too): the
- * engine's g_fopen -> fopen resolves against sf_asset_lookup(), which here
- * walks the generated resource table (asset_ids.h) and returns the locked
- * resource bytes. Read-only, zero heap.
+ * The GPU resource provider resolves embedded resources through
+ * sf_asset_lookup(), which here walks the generated resource tables and
+ * returns the locked resource bytes. Read-only, zero heap.
  */
 #include <windows.h>
 #include <string.h>
@@ -17,8 +16,8 @@ static HINSTANCE g_hinst = NULL;
 
 void sf_asset_set_hinstance(HINSTANCE hinst) { g_hinst = hinst; }
 
-/* On Windows the resource table (SF_ASSET_RES) is the source of truth, so the
- * public table is empty. stdio_asset.c only ever calls sf_asset_lookup(). */
+/* On Windows the resource tables are the source of truth, so the public
+ * table is empty. Consumers only ever call sf_asset_lookup(). */
 const sf_asset_t sf_assets[1] = { { NULL, NULL, 0 } };
 const int sf_assets_n = 0;
 

@@ -220,9 +220,10 @@ if ($msbuildLog -and (Test-Path -LiteralPath $msbuildLog)) {
     # MSBuild's file log repeats every diagnostic in its end-of-build summary,
     # so count only the live event stream and stop at the "Build succeeded."
     # banner. Deduplicating instead would also collapse genuinely repeated
-    # diagnostics -- the identical C4068s the vendored grain.h earns in every
-    # translation unit that includes it (five today) read alike once the "N>"
-    # event prefix is stripped, and would count as one.
+    # diagnostics -- identical warnings read alike once the "N>" event prefix is
+    # stripped, and would count as one. (The baseline is now zero: the C4068s the
+    # vendored grain.h used to earn -- one per TU that included it, five in total
+    # -- went away with the CPU render path, the only thing that pulled in grain.h.)
     $lines = @(Get-Content -LiteralPath $msbuildLog)
     $cut = @($lines | Select-String -Pattern '^Build (succeeded|failed|stopped)' |
         Select-Object -First 1)

@@ -50,7 +50,6 @@
 #include "sf_gui.h"
 #include "sf_preview.h"
 #include "sp_color.h"
-#include "spektra_core.h" /* sf_diffusion_widest_sigma_um, for the preview cost note */
 #include "version.h"
 #include "build_date.h"
 #include "params.h"
@@ -238,24 +237,15 @@ static void sf_imgui_render_preview(sf_imgui_ctx *c, int w, int h)
 
   if(c->src && c->sw > 0 && c->sh > 0)
   {
-#ifdef SPEKTRAFILM_GPU_RENDER
     if(c->view_fit)
       rgb = sf_gpu_preview_render_fit(c->src, c->sw, c->sh, &b, w, h, &err);
     else
       rgb = sf_gpu_preview_render_image(c->src, c->sw, c->sh, &b, w, h, &err);
-#else
-    if(c->view_fit)
-      rgb = sf_preview_render_fit(c->src, c->sw, c->sh, &b, w, h, &err);
-    else
-      rgb = sf_preview_render_image(c->src, c->sw, c->sh, &b, w, h, &err);
-#endif
     if(!rgb && err) { free(err); err = NULL; }
   }
   if(!rgb)
-    rgb = sf_preview_render(&b, w, h, &err);
-  if(!rgb)
   {
-    /* Surface the concrete render failure (the CPU renderer's error string) so
+    /* Surface the concrete render failure (the renderer's error string) so
      * a blank preview is diagnosable from the transcript, not just the pane.
      * free(NULL) is safe, so this also covers the success path's cleanup. */
     sf_filter_log_write("gui: preview render failed at %dx%d (%s)", w, h,
@@ -440,9 +430,9 @@ static void sf_imgui_preview_pane(sf_imgui_ctx *c)
  * laid out in collapsible groups and mapping one-for-one onto sf_params_block.
  *
  * Every numeric control is a slider with an editable buddy input box; a middle
- * or right click on the slider resets it to the engine's neutral default (the
- * value sf_params_init / sp_params_defaults produces), so the reset restores a
- * byte-identical no-op. Ranges are the upstream OFX parameter ranges, widened
+ * or right click on the slider resets it to the neutral default (the value
+ * sf_params_init produces), so the reset restores a no-op. Ranges are the
+ * upstream OFX parameter ranges, widened
  * only where the .8bf's own sentinel/default lies outside them (e.g. the -1
  * "use the stock's own" halation/diffusion fields); the film/print exposure
  * ranges follow the .8bf's own validated surface. Group order mirrors the OFX
@@ -458,7 +448,8 @@ static const char *const SF_PRINT_TIMING_LABELS[] = {
 };
 #define SF_PRINT_TIMING_COUNT 2
 
-/* Diffusion families, index-aligned with sp_diffusion_family_t (sp_chain.h):
+/* Diffusion families, index-aligned with the host-side SF_DIFFUSION_SHAPES
+ * table (params.c), which mirrors the renderer's diffusion shapes:
  * 0 Glimmerglass, 1 Black Pro-Mist, 2 Pro-Mist, 3 CineBloom. */
 static const char *const SF_DIFF_LABELS[] = {
   "Glimmerglass", "Black Pro-Mist", "Pro-Mist", "CineBloom"
@@ -940,13 +931,13 @@ static void sf_apply_halation_profile(sf_params_block *b, int idx)
 /* The ceiling the per-channel first-bounce radii are held to: the user's own
  * "Sigma max um" while it carries a radius, the stock ceiling while it carries
  * its -1 sentinel. One expression for the three places that need it — the
- * slider's end, sf_params_validate()'s rejection and the chain's clamp, which
- * all agree through SP_HALATION_FIRST_SIGMA_UM. */
+ * slider's end, sf_params_validate()'s rejection and the renderer's clamp, which
+ * all agree through SF_HALATION_FIRST_SIGMA_UM. */
 static double sf_halation_cap_um(const sf_params_block *b)
 {
   const double mx = b->halation_sigma_max_um;
-  const double cap = (mx >= 0.0) ? mx : SP_HALATION_FIRST_SIGMA_UM;
-  return (cap > 0.0) ? cap : SP_HALATION_FIRST_SIGMA_UM;
+  const double cap = (mx >= 0.0) ? mx : SF_HALATION_FIRST_SIGMA_UM;
+  return (cap > 0.0) ? cap : SF_HALATION_FIRST_SIGMA_UM;
 }
 
 /* Fold any first-bounce radius above that ceiling down to it; non-zero if
@@ -975,13 +966,13 @@ static int sf_halation_reconcile(sf_params_block *b)
 
 /* The pitch the render will actually use, in micrometres: a film format's own
  * (gauge over the document's long edge) when one is chosen, the manual field
- * otherwise. Mirrors sp_chain_create()'s resolution so a width the pane works
- * out is the width the stage gets; with no document behind it, the chain's own
+ * otherwise. Mirrors the renderer's resolution so a width the pane works out is
+ * the width the stage gets; with no document behind it, the renderer's own
  * fallback. */
 static double sf_effective_pixel_um(const sf_params_block *b, int sw, int sh)
 {
   const long le = (sw > sh) ? sw : sh;
-  const double um = sp_pixel_um_for_format(sp_film_format_mm((int)b->film_format),
+  const double um = sf_pixel_um_for_format(sf_film_format_mm((int)b->film_format),
                                            (double)le);
   if(um > 0.0) return um;
   return (b->pixel_um > 0.0) ? b->pixel_um : 4.0;
@@ -1034,8 +1025,8 @@ static void sf_apply_halation_colour(sf_params_block *b, float r, float g, float
 /* The settings pane: the full parameter surface in collapsible groups. */
 /* ------------------------------------------------------------- presets -- */
 /* Saved looks live in %APPDATA%\spektrafilm\presets\<name>.json. The JSON
- * itself comes from preset.c, which the Linux harness exercises; only the
- * disk and clipboard live here. Everything reached is KERNEL32 (environment,
+ * itself comes from preset.c; only the disk and clipboard live here.
+ * Everything reached is KERNEL32 (environment,
  * directories, files, FindFirstFile, clipboard memory) or USER32 (clipboard),
  * so the shipping import table stays inside the allow-list (decision D8). */
 
@@ -1479,7 +1470,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     sf_row_check("Invert scanned negative", &b->scan_negative_invert,
                  "Invert the scanned negative output. Default off.", &changed);
     /* Auto-detect owns the primaries: while a document profile has been resolved
-     * the engine reads that matrix and never consults this menu (sp_chain.c).
+     * the renderer reads that matrix and never consults this menu.
      * Greyed out, the menu would still display its own value, which for an Apple
      * RGB or ROMM document is a claim about the document that is simply not true,
      * so the row names the gamut actually in force instead. A read-only row also
@@ -1499,10 +1490,10 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                        "Auto-detect input profile is off, or when the document "
                        "carries no usable profile. Default sRGB.", &changed);
     /* Display-referred curves only (sRGB .. Gamma 2.6, sp_input_transfer_t
-     * 0..5). The log/scene-referred entries stay in the engine enum for the
-     * CPU path and saved presets, but an Affinity pixel layer is always
-     * display-referred, so they are not offered here; a saved log curve is
-     * folded to sRGB once per frame, before either pane is drawn. */
+     * 0..5). The log/scene-referred entries stay in the transfer enum for
+     * saved presets, but an Affinity pixel layer is always display-referred,
+     * so they are not offered here; a saved log curve is folded to sRGB once
+     * per frame, before either pane is drawn. */
     sf_row_combo_dyn("Input transfer", &b->input_transfer,
                      (int)SP_TRANSFER_G26 + 1, sp_transfer_label,
                      "How the host's samples map to scene-linear light (sRGB, "
@@ -1621,10 +1612,10 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                    "grain and halation defaults.", &changed);
       b->film_index = (int16_t)v;
     }
-    sf_row_combo_dyn("Film format", &b->film_format, sp_film_format_count(),
-                     sp_film_format_label,
+    sf_row_combo_dyn("Film format", &b->film_format, sf_film_format_count(),
+                     sf_film_format_label,
                      "Film format (gauge): the physical long edge of the film "
-                     "frame. The engine derives the per-pixel size from it so "
+                     "frame. The renderer derives the per-pixel size from it so "
                      "the spatial stages (grain, halation, diffusion, "
                      "detail/MTF) scale with the format. 35mm (stills) is the "
                      "36 x 24 stills frame; Super 35 is the cinema 35 mm "
@@ -1956,7 +1947,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
       double first = 0.0;
       for(i = 0; i < 3; i++)
         if(b->halation_first_sigma_um[i] > first) first = b->halation_first_sigma_um[i];
-      if(first <= 0.0) first = SP_HALATION_FIRST_SIGMA_UM;
+      if(first <= 0.0) first = SF_HALATION_FIRST_SIGMA_UM;
       if(first > sf_halation_cap_um(b)) first = sf_halation_cap_um(b);
       sf_slow_preview_note(first * (double)b->halation_scale * 1.7320508 /
                                sf_effective_pixel_um(b, c->sw, c->sh),
@@ -2036,8 +2027,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "%.3f", "Bloom size. Default 1,000.", &changed);
 
     /* The widest Gaussian either diffusion path will build, at its own scale and
-     * size multipliers. The bank's radii come from the engine, not from a copy
-     * of the family tables here, so a new family cannot make this line lie. */
+     * size multipliers. The radii come from the host-side family table in
+     * params.c, which mirrors the renderer's diffusion shapes, so a new family
+     * has to be added there too before this line can lie. */
     {
       double cam = 0.0, prn = 0.0;
       if(b->diffusion_on)
@@ -2410,8 +2402,8 @@ static void sf_imgui_build(sf_imgui_ctx *c)
    * the Colour Management group). A block or preset saved before that change can
    * still carry a log/scene-referred curve; fold it to sRGB here, once per frame
    * before either pane, so the first preview and the combo both see the folded
-   * value even while a group is collapsed. The engine enum keeps the log curves
-   * so the CPU path and saved presets stay loadable. */
+   * value even while a group is collapsed. The transfer enum keeps the log
+   * curves so saved presets stay loadable. */
   if(c->work.input_transfer < SP_TRANSFER_SRGB ||
      c->work.input_transfer > SP_TRANSFER_G26)
     c->work.input_transfer = SP_TRANSFER_SRGB;

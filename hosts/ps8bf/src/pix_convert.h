@@ -1,22 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* pix_convert.h — host sample <-> float conversion for the .8bf filter loop.
  *
- * The engine (sp_chain / spektra_sim) works on interleaved f32 RGB, channels
- * 0..2, values read as scene-linear. The host hands us 8- or 16-bit samples.
+ * The renderer works on interleaved f32 RGB, channels 0..2, values read as
+ * scene-linear. The host hands us 8- or 16-bit samples.
  *
  * These functions do a plain scale (v / 255 or v / SF_SAMPLE_MAX_16) — a
  * normalised code value, not linear light. The encode/decode to linear happens
- * once, inside sp_chain_render, selected by sp_chain_params_t.input_transfer
- * (sRGB by default). Keeping it there means the plugin, the live preview and
- * the Linux reference all share the same transfer, so the parity oracle holds.
- * The scale has to be written as a division for that oracle to hold: scaling
- * 8-bit input by the reciprocal (1.0f / 255.0f) is 1 ulp off for half the
- * codes, which the engine amplifies enough to move a rendered pixel by a
- * level.
+ * once, inside the renderer, selected by the input transfer (sRGB by default).
+ * Keeping it there means the plugin and the live preview share the same
+ * transfer. The scale has to be written as a division: scaling 8-bit input by
+ * the reciprocal (1.0f / 255.0f) is 1 ulp off for half the codes, which the
+ * renderer amplifies enough to move a rendered pixel by a level.
  *
- * Output quantisation rounds half-up (refrender-identical). An ordered Bayer
- * dither is available under SF_QUANT_DITHER but is OFF by default so the
- * output stays byte-comparable to the reference.
+ * Output quantisation rounds half-up. An ordered Bayer dither is available
+ * under SF_QUANT_DITHER but is OFF by default so the output stays clean.
  */
 #pragma once
 

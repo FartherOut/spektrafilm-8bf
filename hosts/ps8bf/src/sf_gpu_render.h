@@ -9,11 +9,9 @@
  * block onto RenderParams (sf_gpu_params), renders, and collapses the result
  * back to RGB in place.
  *
- * The seam is compiled and called only by the shipping builds, which define
- * SPEKTRAFILM_GPU_RENDER. The Linux byte-parity harness compiles filter_loop.c
- * without the macro and stays on the CPU chain, so the refrender contract is
- * untouched (decision D2: the CPU engine is the oracle, not a shipping render
- * path). */
+ * The CPU render path is retired: the Vulkan renderer is the source of truth,
+ * so this seam is the only render path and there is no CPU fallback (a non-zero
+ * return means the host reports the error and does not render). */
 #pragma once
 
 #include "params.h"

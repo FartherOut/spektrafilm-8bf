@@ -8,8 +8,7 @@
  *
  *   - Any field added to sf_params_block must be added to sf_pfields[] below
  *     (and to the excluded list if it is not part of a look). A field left out
- *     silently keeps the engine default when a preset is loaded — the harness
- *     round-trip test perturbs a wide sample so most such slips show up there.
+ *     silently keeps the default when a preset is loaded.
  *   - Numbers are printed in the shortest decimal form that reads back
  *     bit-exact, so a load never perturbs a value and the render stays
  *     byte-identical. Both directions are locale-proof: the C runtime formats

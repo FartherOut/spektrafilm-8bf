@@ -8,8 +8,8 @@
  * to RGB. All the colour and parameter logic lives in sf_gpu_params and the
  * renderer itself; nothing here re-implements any of it.
  *
- * Compiled only by the shipping builds (SPEKTRAFILM_GPU_RENDER); the Linux
- * byte-parity harness never sees this translation unit. */
+ * This is the only render path: the CPU engine is retired, so there is no
+ * byte-parity harness and no CPU fallback. */
 #include "sf_gpu_render.h"
 
 #include "sf_gpu_params.h"
