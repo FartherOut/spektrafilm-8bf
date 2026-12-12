@@ -213,11 +213,14 @@ near-verbatim port of its compute renderer. The bridge is compiled into the
 cutover). Both are GPL-3.0-or-later derivative works of this section's
 upstream.
 
-The Windows source bundle (`tools/package-for-windows.sh`) does convey part of
-it: the 28 archive JSON files, because a build must be able to derive the pack
-without cloning upstream first. Data we convey is still a covered work, so the
-bundle carries the upstream `LICENSE.txt` at its own path, and the required-file
-check in that script refuses to write a bundle without it.
+The Windows source bundle (`tools/package-for-windows.sh`) conveys the vendored
+spektrafilm data — this section's upstream data, now vendored into the tree
+instead of read from a submodule — because the build reads it to generate the
+profile-curve tables. Data we convey is still a covered work, so the bundle
+carries the project's `LICENSE` and `THIRD-PARTY-NOTICES.md` alongside the
+vendored data's own `README.md` (`spektra-core/gpu/data/spektrafilm/README.md`),
+which records its provenance and licence era; the required-file check in that
+script refuses to write a bundle without the two root notice files.
 
 Its `Legal/` directory holds three notices that are worth distinguishing, because
 two of them do **not** apply to what this project builds:
