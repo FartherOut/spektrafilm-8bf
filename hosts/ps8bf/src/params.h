@@ -73,7 +73,7 @@ typedef struct sf_params_block
   uint32_t magic;           /* SF_PARAMS_BLOCK_MAGIC */
   int32_t version;          /* SF_PARAMS_BLOCK_VERSION */
 
-  int16_t film_index;       /* index into SF_FILMS[] (pack_list.h) */
+  int16_t film_index;       /* index into SF_FILMS[] (stock_lists.h) */
   int16_t paper_index;      /* index into SF_PAPERS[] */
   int32_t scan_film;        /* 0 negative process, 1 scan (develop only) */
   int32_t process_mode;     /* 0 PrintSimulation, 1 ScanNegative, 2 ProcessNegative */
@@ -91,7 +91,7 @@ typedef struct sf_params_block
   int32_t print_auto_exposure; /* 1 = re-normalise mid-grey (subtle exposure);
                                   0 = full uncompensated exposure (default) */
   int32_t couplers_active;  /* 1 = DIR coupler diffusion on */
-  double coupler_diffusion_um; /* < 0 = take core size from the pack */
+  double coupler_diffusion_um; /* < 0 = take the stock's own core size */
   int32_t lut_steps;        /* 0 = exact spectral; >=2 = runtime 3D tables */
   double pixel_um;          /* image pixel size on film (blur scale) */
   int32_t input_space;      /* input gamut index (sp_color.h; 0 = sRGB) */
@@ -310,7 +310,7 @@ typedef struct sf_params_block
 } sf_params_block;
 
 /* Fill *b with the shared defaults (film/paper indices resolved from
- * pack_list.h). */
+ * stock_lists.h). */
 void sf_params_init(sf_params_block *b);
 
 /* Sanity-check a block read from a handle. Returns 0 when the block is

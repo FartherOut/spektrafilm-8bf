@@ -2,14 +2,13 @@
 /* assets_win.c — sf_asset_lookup() backed by Win32 RCDATA resources.
  *
  * The GPU resource provider resolves embedded resources through
- * sf_asset_lookup(), which here walks the generated resource tables and
+ * sf_asset_lookup(), which here walks the generated resource table and
  * returns the locked resource bytes. Read-only, zero heap.
  */
 #include <windows.h>
 #include <string.h>
 
 #include "assets.h"
-#include "asset_ids.h"
 #include "gpu_asset_ids.h"
 
 static HINSTANCE g_hinst = NULL;
@@ -27,14 +26,12 @@ const unsigned char *sf_asset_lookup(const char *path, size_t *len)
   if(len) *len = 0;
   if(!g_hinst || !path) return NULL;
 
-  /* Data pack (SF_ASSET_RES, ids 3000+) then the Vulkan renderer's embedded
-   * resources (SF_GPU_ASSET_RES, ids 4000+). The two tables are disjoint by
-   * path prefix ("pack/..." vs "gpu/..."), so the second loop only runs when
-   * the first misses. */
-  for(i = 0; i < SF_ASSET_RES_N + SF_GPU_ASSET_RES_N; i++)
+  /* The Vulkan renderer's embedded resources (SF_GPU_ASSET_RES, ids 4000+).
+   * The data pack's table (SF_ASSET_RES, ids 3000+) is retired with the CPU
+   * render path (item 16, step B2); the GPU table is the only one left. */
+  for(i = 0; i < SF_GPU_ASSET_RES_N; i++)
   {
-    const sf_asset_res_t *e = (i < SF_ASSET_RES_N)
-      ? &SF_ASSET_RES[i] : &SF_GPU_ASSET_RES[i - SF_ASSET_RES_N];
+    const sf_asset_res_t *e = &SF_GPU_ASSET_RES[i];
     if(strcmp(path, e->path) == 0)
     {
       HRSRC hr = FindResourceA(g_hinst, MAKEINTRESOURCEA(e->id),

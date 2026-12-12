@@ -12,12 +12,12 @@
 #include <cmath>
 #include <cstring>
 
-/* The host's alphabetical pack lists (SF_FILMS / SF_PAPERS) and the renderer's
+/* The host's alphabetical stock lists (SF_FILMS / SF_PAPERS) and the renderer's
  * OFX legacy-order lists (kSpektraOfxFilmStocks / kSpektraOfxPaperStocks). The
  * bridge maps a host index to a renderer index by stock name; both tables are
- * generated (tools/gen_assets.py and spektra-core/gpu/tools/
+ * generated (spektra-core/gpu/tools/gen_stock_lists.py and
  * gen_ofx_stock_order.py) so neither is a hardcoded copy that could drift. */
-#include "pack_list.h"
+#include "stock_lists.h"
 #include "sf_ofx_stock_order.h"
 
 namespace {
@@ -89,8 +89,10 @@ ColorSpace sf_gpu_color_space(int gamut, int transfer)
 }
 
 /* Map a host stock index to the renderer's index by stock name. Returns
- * *fallback* (the renderer's default) when the index is out of range or the
- * stock has no OFX counterpart (the host-only stocks). */
+ * *fallback* (the caller's current value) when the index is out of range or
+ * the name is not found. The host and renderer lists hold the same stocks, so
+ * a name miss only happens for a stale index or a list that has drifted; the
+ * fallback keeps the render safe. */
 int sf_gpu_stock_index(int host_index, int host_count,
                        const char *const *host_stocks,
                        const char *const *ofx_stocks, int ofx_count,
@@ -102,7 +104,7 @@ int sf_gpu_stock_index(int host_index, int host_count,
   for(int i = 0; i < ofx_count; i++)
     if(std::strcmp(name, ofx_stocks[i]) == 0)
       return i;
-  return fallback; /* host-only stock: no OFX counterpart */
+  return fallback; /* name not in the renderer list: stale index or drift */
 }
 
 } // namespace
@@ -134,8 +136,8 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   else
     out->process = static_cast<ProcessMode>(b->process_mode);
   out->scanNegativeInvert = b->scan_negative_invert != 0;
-  /* Map by stock name; the renderer's default (film 2 / paper 3) is the
-   * fallback for host-only stocks and out-of-range indices. */
+  /* Map by stock name; an out-of-range index keeps the caller's current value
+   * (the RenderParams default), so the render stays safe. */
   out->film = sf_gpu_stock_index(b->film_index, SF_FILMS_COUNT, SF_FILMS,
                                  kSpektraOfxFilmStocks, kSpektraOfxFilmStockCount,
                                  out->film);
@@ -233,7 +235,7 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   /* The renderer gates DIR on dirCouplersAmount > 0; the host gates it with
    * couplers_active. */
   out->dirCouplersAmount = b->couplers_active ? static_cast<float>(b->coupler_amount) : 0.0f;
-  /* coupler_diffusion_um < 0 is the "take the core size from the pack"
+  /* coupler_diffusion_um < 0 is the "take the stock's own core size"
    * sentinel; keep the renderer default (20 um). */
   if(b->coupler_diffusion_um >= 0.0)
     out->dirCouplersDiffusionUm = static_cast<float>(b->coupler_diffusion_um);

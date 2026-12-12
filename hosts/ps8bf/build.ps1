@@ -13,7 +13,7 @@
 #   .\build.ps1 -Generator Ninja -Configuration Debug
 #
 # Produces: hosts\ps8bf\dist\spektrafilm.8bf  (imports kernel32/user32/gdi32,
-# statically linked CRT, PiPL + RCDATA pack embedded).
+# statically linked CRT, PiPL + GPU RCDATA embedded).
 #
 # Output policy: the standard report of every tool, in full, on the console.
 # Nothing is swallowed (no -Quiet, no captured stderr, no /nologo-style
@@ -95,7 +95,7 @@ if (-not $Generator) {
 
 if (-not (Get-Command python -ErrorAction SilentlyContinue) -and
     -not (Get-Command python3 -ErrorAction SilentlyContinue)) {
-    throw "Python 3 not found on PATH (needed to generate the embedded pack)."
+    throw "Python 3 not found on PATH (needed to generate the stock lists and profile-curve tables)."
 }
 
 # --- configure + build ------------------------------------------------------
@@ -103,16 +103,10 @@ $repo = (Resolve-Path (Join-Path $here "..\..")).Path
 New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
 $build = (Resolve-Path $BuildDir).Path
 
-# The embedded pack is derived, never hand-edited: the pinned darktable-
-# spektrafilm submodule pack plus the archived Hanatos2025 bandpass from the OFX
-# tree. sync_pack.py is the only writer of spektra-core\data\pack, and it fails
-# the build when an upstream tree is missing instead of falling back to the
-# pristine pack - that fallback built fine and silently changed how the 20 film
-# profiles that ship a bandpass render. It runs without --quiet, so the console
-# says which pack was derived and what was merged into it.
+# Locate the Python interpreter for the build report. CMake finds its own
+# interpreter and checks the numpy/scipy/colour-science imports for the
+# stock-list and profile-curve generators (see CMakeLists.txt).
 $py = if (Get-Command python -ErrorAction SilentlyContinue) { "python" } else { "python3" }
-& $py (Join-Path $repo "tools\sync_pack.py")
-if ($LASTEXITCODE -ne 0) { throw "pack sync failed (tools\sync_pack.py)" }
 
 $genArgs = @("-S", ".", "-B", $BuildDir, "-G", $Generator,
              "-DCMAKE_BUILD_TYPE=$Configuration")
@@ -190,7 +184,7 @@ if ($unexpected.Count -gt 0) {
 
 # --- notices ----------------------------------------------------------------
 # Two of the licences in play ask that notices travel with the copy: GPLv3
-# section 5 (keep notices intact, ship the licence text) and the data pack's
+# section 5 (keep notices intact, ship the licence text) and the vendored data's
 # CC BY-SA 4.0 attribution clause, which names "an app's About screen" as one of
 # the places the credit belongs. The About dialog carries the short form; these
 # two files are the long form, so the folder someone installs from documents
@@ -245,15 +239,6 @@ if ($msbuildLog -and (Test-Path -LiteralPath $msbuildLog)) {
     }
 }
 
-# Provenance of the embedded pack, from the stamp sync_pack.py wrote.
-$stampPath = Join-Path $repo "spektra-core\data\pack.stamp"
-$packLine = "(no pack.stamp found)"
-if (Test-Path -LiteralPath $stampPath) {
-    $s = Get-Content -Raw -LiteralPath $stampPath | ConvertFrom-Json
-    $packLine = "$($s.src_files) files, $($s.band_profiles) bandpass profiles, " +
-                "src pack $($s.src.Substring(0,12)), bands $($s.bands.Substring(0,12))"
-}
-
 $clVersion = if (Get-Command cl.exe -ErrorAction SilentlyContinue) {
     (Get-Item (Get-Command cl.exe).Source).VersionInfo.FileVersion
 } else { "(cl.exe not on PATH)" }
@@ -268,7 +253,6 @@ Write-Host ("  {0,-12} {1}" -f "config",    "$Configuration -> $build")
 Write-Host ("  {0,-12} {1}" -f "cmake",     "$cmakeVersion")
 Write-Host ("  {0,-12} {1}" -f "compiler",  "cl.exe $clVersion")
 Write-Host ("  {0,-12} {1}" -f "python",    "$pyVersion ($py)")
-Write-Host ("  {0,-12} {1}" -f "pack",      $packLine)
 $warnColor = if ($warnLine -like "0*") { "Green" } else { "Yellow" }
 Write-Host ("  {0,-12} {1}" -f "warnings",  $warnLine) -ForegroundColor $warnColor
 Write-Host ("  {0,-12} {1}" -f "errors",    $errCount)

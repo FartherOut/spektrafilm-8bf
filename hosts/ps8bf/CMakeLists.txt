@@ -15,7 +15,8 @@
 #   cmake --build build
 # Or just run build.ps1, which does the above and stages dist/spektrafilm.8bf.
 #
-# Requires Python 3 (generates the embedded pack resources and the PiPL).
+# Requires Python 3 (generates the stock lists, profile-curve tables, embedded
+# GPU resources and the PiPL).
 cmake_minimum_required(VERSION 3.20)
 # The project is spektrafilm-8bf (named after the repository, the way
 # spektrafilm-ofx and spektrafilm-rs are named after theirs). The build *target*
@@ -30,14 +31,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 get_filename_component(REPO "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(CORE     "${REPO}/spektra-core")
-# The data pack the binary embeds is derived, never hand-edited: the pinned
-# darktable-spektrafilm submodule pack plus the archived Hanatos2025 bandpass
-# from the OFX tree, materialised by tools/sync_pack.py into
-# spektra-core/data/pack (git-ignored, and a plain directory tree, so the build
-# copies cleanly across filesystems and OSes). There is deliberately no fallback
-# to the pristine submodule pack: that configures and builds without complaint
-# and silently changes how the 20 film profiles that ship a bandpass render.
-set(PACKDIR  "${CORE}/data/pack")
 set(GEN      "${CMAKE_CURRENT_BINARY_DIR}/gen")
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
@@ -64,30 +57,23 @@ if(NOT SF_GPU_PY_DEPS_RC EQUAL 0)
     "Python error:\n${SF_GPU_PY_DEPS_ERR}")
 endif()
 
-file(GLOB SF_PACK_SRCS "${CORE}/third_party/darktable-spektrafilm/packs/*/pack.json")
-# Deliberately uncaptured: what the derivation did is part of the build report,
-# so it streams into the build output instead of being held for the failure path.
-execute_process(
-  COMMAND ${Python3_EXECUTABLE} "${REPO}/tools/sync_pack.py"
-  RESULT_VARIABLE SF_SYNC_RC)
-if(NOT SF_SYNC_RC EQUAL 0)
-  message(FATAL_ERROR "tools/sync_pack.py could not derive the data pack (see its output above)")
-endif()
-
-# --- generated: embedded data pack (RCDATA) + asset id table + PiPL ---------
+# --- generated: host film/paper stock lists ----------------------------------
+# The host's parameter surface (params.c, preset.c), the GUI's stock combo boxes
+# and the parameter bridge (sf_gpu_params.cpp) index the host's film and paper
+# lists by integer. gen_stock_lists.py generates them from the vendored
+# spektrafilm data, so the dropdown offers exactly the stocks the GPU renderer
+# can render (the same 20 films / 8 papers the profile-curve tables are built
+# from). Pure standard library, so it needs no numpy/scipy/colour-science.
+file(GLOB SF_STOCK_PROFILE_DATA CONFIGURE_DEPENDS
+     "${CORE}/gpu/data/spektrafilm/profiles/*.json")
 add_custom_command(
-  OUTPUT "${GEN}/asset_ids.h" "${GEN}/pack.rc" "${GEN}/pack_list.h"
+  OUTPUT "${GEN}/stock_lists.h"
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${GEN}"
-  # Re-sync before generating: a no-op while the stamp holds, and it re-derives
-  # the pack when the submodule moves without needing a fresh configure.
-  COMMAND ${Python3_EXECUTABLE} "${REPO}/tools/sync_pack.py"
-  COMMAND ${Python3_EXECUTABLE} "${REPO}/tools/gen_assets.py" --win
-          "${PACKDIR}" "${GEN}"
-  DEPENDS "${REPO}/tools/gen_assets.py" "${REPO}/tools/sync_pack.py"
-          "${REPO}/tools/merge_bandpass_hanatos2025.py" ${SF_PACK_SRCS}
-  COMMENT "gen_assets --win: embedded data pack")
-add_custom_target(sf_assets DEPENDS "${GEN}/asset_ids.h" "${GEN}/pack.rc"
-                  "${GEN}/pack_list.h")
+  COMMAND ${Python3_EXECUTABLE} "${CORE}/gpu/tools/gen_stock_lists.py"
+          "${GEN}/stock_lists.h"
+  DEPENDS "${CORE}/gpu/tools/gen_stock_lists.py" ${SF_STOCK_PROFILE_DATA}
+  COMMENT "gen_stock_lists: host film/paper stock lists")
+add_custom_target(sf_stock_lists DEPENDS "${GEN}/stock_lists.h")
 
 add_custom_command(
   OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/res/pipl.bin"
@@ -100,11 +86,12 @@ add_custom_target(sf_pipl DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/pipl.bin")
 # --- generated: renderer stock indexing order (parameter bridge) --------------
 # The Vulkan renderer indexes its generated profile tables by an integer film
 # and paper in the OFX legacy order (ofx_stock_lists.py, 20 films / 8 papers);
-# the host's parameter surface indexes the pack's alphabetical SF_FILMS /
-# SF_PAPERS lists (22 films / 9 papers). The parameter bridge (sf_gpu_params.cpp)
-# maps a host index to a renderer index by stock *name*, and this header is its
-# single source of truth for the renderer's order. Pure standard library, so it
-# needs no numpy/scipy/colour-science (unlike the profile-curve generator).
+# the host's parameter surface indexes the alphabetical SF_FILMS / SF_PAPERS
+# lists (stock_lists.h, 20 films / 8 papers). The parameter bridge
+# (sf_gpu_params.cpp) maps a host index to a renderer index by stock *name*,
+# and this header is its single source of truth for the renderer's order. Pure
+# standard library, so it needs no numpy/scipy/colour-science (unlike the
+# profile-curve generator).
 add_custom_command(
   OUTPUT "${GEN}/sf_ofx_stock_order.h"
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${GEN}"
@@ -179,7 +166,7 @@ add_custom_target(sf_gpu_profile_curves DEPENDS
 # README), so this build needs no shader compiler. The Arctic and Hanatos LUTs
 # are generated by the profile-curve generator above from the vendored data.
 # gen_gpu_assets.py emits the resource-id table and the .rc; the ids start at
-# 4000, clear of the data pack's 3000-range.
+# 4000 (the data pack's 3000-range table is retired with the CPU render path).
 file(GLOB SF_GPU_SHADER_SPV "${CORE}/gpu/resources/shaders/*.comp.spv")
 add_custom_command(
   OUTPUT "${GEN}/gpu_asset_ids.h" "${GEN}/gpu_assets.rc"
@@ -290,7 +277,6 @@ set(SF_IMGUI
   "${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp")
 set(SF_RES
   res/resource.rc
-  "${GEN}/pack.rc"
   "${GEN}/gpu_assets.rc")
 
 # A MODULE library with no prefix and a .8bf suffix => spektrafilm.8bf. The
@@ -314,7 +300,7 @@ target_include_directories(spektrafilm PRIVATE
   "${CORE}/third_party/vulkan-headers/include"
   "${CORE}/gpu")
 
-add_dependencies(spektrafilm sf_assets sf_pipl sf_ofx_stock_order sf_gpu_assets
+add_dependencies(spektrafilm sf_stock_lists sf_pipl sf_ofx_stock_order sf_gpu_assets
   sf_gpu_profile_curves)
 
 set_target_properties(spektrafilm PROPERTIES

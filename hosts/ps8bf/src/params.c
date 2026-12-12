@@ -5,7 +5,7 @@
 
 #include "params.h"
 
-#include "pack_list.h"
+#include "stock_lists.h"
 #include "sp_color.h"
 
 static int sf_params_find(const char *const *list, int n, const char *stem)
@@ -376,7 +376,7 @@ int sf_params_validate(const sf_params_block *b)
   /* RGB -> raw method enum (0 Hanatos2025, 1 Mallett2019, 2 Hanatos2026,
    * 3 Arctic2026). */
   if(b->rgb_to_raw_method < 0 || b->rgb_to_raw_method > 3) return 17;
-  /* -1.0 is the "use the pack's diffusion" sentinel; anything else must be > 0. */
+  /* -1.0 is the "use the stock's own diffusion" sentinel; anything else must be > 0. */
   if(b->coupler_diffusion_um != -1.0 &&
      !(b->coupler_diffusion_um > 0.0 && isfinite(b->coupler_diffusion_um)))
     return 11;

@@ -53,7 +53,7 @@
 #include "version.h"
 #include "build_date.h"
 #include "params.h"
-#include "pack_list.h"
+#include "stock_lists.h"
 #include "preset.h"
 #include "sf_tooltips.h" /* ported OFX tooltip table: group-header hover hints */
 #include "filter_loop.h" /* sf_filter_log_write: record which GUI path ran */
@@ -1675,7 +1675,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "interaction. Default on.", &changed);
     sf_row_d("Diffusion um", &b->coupler_diffusion_um, -1.0f, 100.0f, -1.0f, "%.2f",
              "Lateral diffusion distance of the released inhibitor, in "
-             "micrometres. -1 uses the stock's own (the pack's core size). "
+             "micrometres. -1 uses the stock's own core size. "
              "Default -1.", &changed);
     /* validate() wants exactly -1 (stock) or a strictly positive radius; fold
      * the seam at 0 back into the sentinel / the smallest positive value. Only

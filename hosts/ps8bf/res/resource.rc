@@ -12,9 +12,10 @@
  * accepted by MS rc.exe, llvm-rc and windres; the quoted form ("PiPL") is
  * NOT accepted by llvm-rc, so we keep the bare form.
  *
- * The data pack (spectra_lut.f32, profiles/ *.json, pack.json) is appended by
- * the build as RCDATA resources - see res/pack.rc, produced by
- * `tools/gen_assets.py --win`.
+ * The Vulkan renderer's embedded resources (SPIR-V shader modules, the
+ * output-gamut LUT and the two spectra LUTs) are appended by the build as
+ * RCDATA resources - see gpu_assets.rc, produced by
+ * spektra-core/gpu/tools/gen_gpu_assets.py.
  *
  * The parameter UI is Dear ImGui + Direct3D 11 (src/sf_gui_imgui.cpp): it is
  * drawn at runtime and needs no dialog-template resource. Groups/labels follow

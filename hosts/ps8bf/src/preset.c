@@ -30,7 +30,7 @@
 
 #include "preset.h"
 
-#include "pack_list.h"
+#include "stock_lists.h"
 #include "pc_json.h"
 
 /* ----------------------------------------------------------------- types -- */
@@ -659,7 +659,7 @@ int sf_preset_write(const sf_params_block *b, const char *name,
   if(sf_app(buf, cap, &p, "  \"name\": %s,\n", q)) return -1;
   if(sf_app(buf, cap, &p, "  \"params\": {\n")) return -1;
 
-  /* Stems, not indices: a preset must not break when the pack gains a film. */
+  /* Stems, not indices: a preset must not break when the stock list gains a film. */
   if(b->film_index >= 0 && b->film_index < SF_FILMS_COUNT)
   {
     if(sf_qstr(q, sizeof q, SF_FILMS[b->film_index]) < 0) return -1;

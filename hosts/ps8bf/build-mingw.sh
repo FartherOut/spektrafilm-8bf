@@ -26,16 +26,11 @@ mkdir -p "$out" "$gen"
 CC=x86_64-w64-mingw32-gcc
 RC=x86_64-w64-mingw32-windres
 
-# --- generate embedded assets + PiPL ---------------------------------------
-# The embedded pack is derived, never hand-edited: the pinned submodule pack
-# plus the archived Hanatos2025 bandpass. sync_pack.py is the only writer of
-# data/pack, and it stops the build when an upstream tree is missing instead of
-# falling back to the pristine pack — that fallback built fine and silently
-# changed how the 20 film profiles that ship a bandpass render.
-python3 "$repo/tools/sync_pack.py"
-pack="$core/data/pack"
-
-python3 "$repo/tools/gen_assets.py" --win "$pack" "$gen"
+# --- generate host stock lists + PiPL ---------------------------------------
+# The host's film/paper stock lists are generated from the vendored spektrafilm
+# data (the same profiles the GPU profile-curve tables are built from), so the
+# dropdown offers exactly the stocks the GPU renderer can render. Pure stdlib.
+python3 "$core/gpu/tools/gen_stock_lists.py" "$gen/stock_lists.h"
 python3 "$here/tools/gen_pipl.py" "$here/res/pipl.bin"
 # The renderer's film/paper indexing order (OFX legacy order), the single source
 # of truth for the parameter bridge's name-based stock mapping. Pure stdlib.
@@ -83,7 +78,7 @@ SPEKTRAFILM_DATA_DIR="$ofx_data" "$py" "$core/gpu/tools/generate_profile_curves.
 # (generated once on the Linux dev machine; see that directory's README); the
 # Arctic and Hanatos LUTs are generated above, so this step needs no shader
 # compiler. gen_gpu_assets.py emits the resource-id table + the .rc; ids start
-# at 4000, clear of the pack's 3000-range.
+# at 4000 (the data pack's 3000-range table is retired with the CPU render path).
 python3 "$core/gpu/tools/gen_gpu_assets.py" \
   --shaders "$core/gpu/resources/shaders" \
   --gamut "$core/gpu/resources/SpektraOutputGamutCompression.f32" \
@@ -151,7 +146,6 @@ IMGUI_DEFS="-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS -DIMGUI_DISABLE_DEMO_WINDOWS \
 
 # --- resources --------------------------------------------------------------
 $RC "$here/res/resource.rc" -O coff -o "$out/resource.o" -I"$here/res"
-$RC "$gen/pack.rc"          -O coff -o "$out/pack.o"
 $RC "$gen/gpu_assets.rc"    -O coff -o "$out/gpu_assets.o"
 
 # --- compile + link ---------------------------------------------------------
@@ -225,23 +219,16 @@ done
 
 rm -f "$out/compile.log"
 $CXX -m64 -shared -static -o "$out/spektrafilm.8bf" \
-    $cc_obj $cxx_obj "$out/resource.o" "$out/pack.o" "$out/gpu_assets.o" \
+    $cc_obj $cxx_obj "$out/resource.o" "$out/gpu_assets.o" \
     "$here/res/plugin.def" \
     -luser32 -lgdi32
 
 # --- report ------------------------------------------------------------------
-# What went in and what came out, every build: the derived pack's provenance, the
-# diagnostics count, and the artifact's identity. sha256 names *this file*, not
-# this run: the linker stamps a TimeDateStamp into the PE header, so two builds of
-# identical sources hash differently. Compare the counts and sizes between runs,
-# and the hash between two copies of one artifact.
-pack_info=$(python3 - "$core/data/pack.stamp" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1]))
-print(f"{d['src_files']} files, {d['band_profiles']} bandpass profiles, "
-      f"src pack {d['src'][:12]}, bands {d['bands'][:12]}")
-PY
-)
+# What went in and what came out, every build: the diagnostics count, and the
+# artifact's identity. sha256 names *this file*, not this run: the linker stamps
+# a TimeDateStamp into the PE header, so two builds of identical sources hash
+# differently. Compare the counts and sizes between runs, and the hash between
+# two copies of one artifact.
 warn_by=""
 if [ -s "$warn_codes" ]; then
   warn_by=$(sort "$warn_codes" | uniq -c |
@@ -251,9 +238,8 @@ echo
 echo "== build report =="
 printf "  %-12s %s\n" "compiler"   "$($CC --version | head -1)"
 printf "  %-12s %s\n" "C++"        "$($CXX --version | head -1)"
-printf "  %-12s %s\n" "sources"    "$n_c C, $n_cxx C++ (+ 3 generated resources)"
+printf "  %-12s %s\n" "sources"    "$n_c C, $n_cxx C++ (+ PiPL + GPU RCDATA)"
 printf "  %-12s %s\n" "warnings"   "$warn_total${warn_by:+  ($warn_by)}"
-printf "  %-12s %s\n" "pack"       "$pack_info"
 printf "  %-12s %s (%s bytes)\n" "artifact" "$out/spektrafilm.8bf" \
        "$(stat -c%s "$out/spektrafilm.8bf")"
 printf "  %-12s %s\n" "sha256 file" "$(sha256sum "$out/spektrafilm.8bf" | cut -d' ' -f1)"

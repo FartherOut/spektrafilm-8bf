@@ -9,8 +9,8 @@
  *  - Round-trip exactness. Encode a block, decode it again, and you get a
  *    bit-identical block — loading a preset never nudges a value, so the
  *    render stays byte-identical to what the dialog showed.
- *  - Portability. Film/paper are stored as pack stems ("film":
- *    "kodak_portra_400") rather than indices, so a preset survives the pack
+ *  - Portability. Film/paper are stored as stock stems ("film":
+ *    "kodak_portra_400") rather than indices, so a preset survives the stock list
  *    being reordered or extended; keys this build does not know are ignored,
  *    so a preset written by a newer build still loads.
  *
