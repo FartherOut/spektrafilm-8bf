@@ -8,9 +8,10 @@
 # against a real Vulkan ICD:
 #
 #   1. regenerate the profile-curve tables and the two float32 LUTs from the
-#      pinned OFX submodule's data (tools/regenerate_profile_curves.sh);
-#   2. compile the GLSL 450 compute shaders to SPIR-V with glslc: the ten from
-#      the submodule plus our own effects shader;
+#      vendored spektrafilm data (tools/regenerate_profile_curves.sh);
+#   2. compile the GLSL 450 compute shaders to SPIR-V with glslc: the fourteen
+#      under spektra-core/gpu/shaders/ (the ten vendored OFX shaders plus our
+#      own four effects shaders);
 #   3. assemble the resource directory the renderer's findResourcePath expects
 #      (shaders/*.comp.spv plus the two .f32 LUTs at the root);
 #   4. compile the dynamic loader (C), the renderer, the generated profile
@@ -40,28 +41,18 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 gpu="$here/.."
 repo="$(cd "$gpu/../.." && pwd)"
-ofx="$repo/upstream/spektrafilm-ofx"
 build="$repo/build/gpu"
 obj="$build/obj"
 mode="${1:-full}"
-
-if [ ! -d "$ofx/shaders/vulkan" ] || [ ! -d "$ofx/Resources/data/profiles" ]; then
-  echo "run_render_test: OFX submodule not found at $ofx" >&2
-  echo "Run: git submodule update --init upstream/spektrafilm-ofx" >&2
-  exit 1
-fi
 
 mkdir -p "$obj" "$build/shaders"
 
 # 1. profile curves + LUTs (deterministic; see regenerate_profile_curves.sh).
 "$gpu/tools/regenerate_profile_curves.sh" "$build" >/dev/null
 
-# 2. compile the compute shaders to SPIR-V: the ten vendored OFX shaders plus
-#    our own effects shader (spektra-core/gpu/shaders/).
-for src in "$ofx"/shaders/vulkan/*.comp; do
-  name="$(basename "$src" .comp)"
-  glslc -fshader-stage=compute "$src" -o "$build/shaders/$name.comp.spv"
-done
+# 2. compile the compute shaders to SPIR-V: all fourteen live under
+#    spektra-core/gpu/shaders/ (the ten vendored OFX shaders plus our own four
+#    effects shaders), so one loop covers them.
 for src in "$gpu"/shaders/*.comp; do
   name="$(basename "$src" .comp)"
   glslc -fshader-stage=compute "$src" -o "$build/shaders/$name.comp.spv"

@@ -10,7 +10,7 @@ shader compiler and no scientific Python stack.
 
 | File | Renderer request | Source |
 |------|------------------|--------|
-| `shaders/<Name>.comp.spv` (ten) | `shaders/<Name>.comp.spv` | compiled from `upstream/spektrafilm-ofx/shaders/vulkan/<Name>.comp` |
+| `shaders/<Name>.comp.spv` (ten) | `shaders/<Name>.comp.spv` | compiled from `spektra-core/gpu/shaders/<Name>.comp` (vendored from the OFX tree) |
 | `shaders/SpektraEffects.comp.spv`, `shaders/SpektraDistortion.comp.spv`, `shaders/SpektraBokeh.comp.spv`, `shaders/SpektraChromaticAberration.comp.spv` | `shaders/<Name>.comp.spv` | compiled from `spektra-core/gpu/shaders/<Name>.comp` (our own) |
 | `SpektraOutputGamutCompression.f32` | `SpektraOutputGamutCompression.f32` | `spektra-core/gpu/tools/generate_profile_curves.py` |
 
@@ -27,19 +27,21 @@ its prerequisite list short: Visual Studio, CMake and a plain Python 3. The
 SPIR-V shader modules would otherwise need `glslc` at build time, and the
 output-gamut LUT would otherwise need the full profile-curve generator
 (numpy, scipy, colour-science) on the build machine. Both artefacts are
-deterministic and derived from the *pinned* OFX submodule, so they are
-generated once here and committed; the build embeds them verbatim.
+deterministic and derived from the vendored shader sources and the vendored
+spektrafilm data, so they are generated once here and committed; the build
+embeds them verbatim.
 
 ## Regeneration
 
 Run these on a machine with the toolchain (the Linux development machine has
-it). Regenerate whenever the OFX submodule pin moves, or the vendored
-generator changes, then commit the result.
+it). Regenerate whenever the vendored shader sources or the vendored generator
+change, then commit the result.
 
-Shaders (glslc, the same invocation the headless render test uses):
+Shaders (glslc, the same invocation the headless render test uses; all fourteen
+GLSL sources live under `spektra-core/gpu/shaders/`):
 
 ```sh
-for src in upstream/spektrafilm-ofx/shaders/vulkan/*.comp; do
+for src in spektra-core/gpu/shaders/*.comp; do
   name="$(basename "$src" .comp)"
   glslc -fshader-stage=compute "$src" -o "spektra-core/gpu/resources/shaders/$name.comp.spv"
 done
@@ -61,8 +63,9 @@ deterministic for a given version and input).
 
 ## Provenance and licence
 
-The ten GLSL compute shaders are derived from `chaert-s/spektrafilm-ofx`
-(pinned at `86476afc`), GPL-3.0-or-later; the compiled SPIR-V modules are
-derivative works under the same licence. The output-gamut LUT is produced by
-the vendored generator (`generate_profile_curves.py`, also derived from the
-OFX tree). See `THIRD-PARTY-NOTICES.md` section 4 for the full attribution.
+The ten GLSL compute shaders are vendored at `spektra-core/gpu/shaders/` and
+derived from `chaert-s/spektrafilm-ofx` (pinned at `86476afc`),
+GPL-3.0-or-later; the compiled SPIR-V modules are derivative works under the
+same licence. The output-gamut LUT is produced by the vendored generator
+(`generate_profile_curves.py`, also derived from the OFX tree). See
+`THIRD-PARTY-NOTICES.md` section 4 for the full attribution.

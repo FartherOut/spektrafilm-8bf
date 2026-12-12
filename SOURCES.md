@@ -233,6 +233,22 @@ The `standards/` folder (SMPTE ST 2065-2 APD printer-timing CSVs) that the OFX
 tree also carries is deliberately not vendored (decision D7); the generator
 degrades gracefully without it.
 
-The build still reads this data from the pinned OFX submodule; repointing the
-generators at the vendored copy (and dropping the submodule) is the next step of
-the restructuring (`docs/DEVELOPMENT_PLAN.md` item 16).
+The generators now read this data from the vendored copy (repointed as part of
+the restructuring, `docs/DEVELOPMENT_PLAN.md` item 16); dropping the OFX
+submodule is a later step of the same restructuring.
+
+## Vendored GPU shaders (the ten OFX compute shaders)
+
+The Vulkan renderer's ten core compute shaders are vendored at
+`spektra-core/gpu/shaders/`, alongside our own four effects shaders, copied
+file-by-file from the spektrafilm OFX plug-in's `shaders/vulkan/` tree
+(<https://github.com/chaert-s/spektrafilm-ofx>, GPL-3.0, Aedan Diez), pinned at
+`86476afc`. They are byte-for-byte identical to the submodule's GLSL.
+
+The headless render test (`spektra-core/gpu/test/run_render_test.sh`) compiles
+all fourteen GLSL sources under `spektra-core/gpu/shaders/` to SPIR-V with
+`glslc`; the shipping build embeds the committed SPIR-V modules under
+`spektra-core/gpu/resources/shaders/`, which are byte-identical to that output.
+The compiled modules are derivative works under the OFX tree's GPL-3.0-or-later;
+see [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) section 4 for the full
+attribution.
