@@ -14,11 +14,13 @@ shader compiler and no scientific Python stack.
 | `shaders/SpektraEffects.comp.spv`, `shaders/SpektraDistortion.comp.spv`, `shaders/SpektraBokeh.comp.spv`, `shaders/SpektraChromaticAberration.comp.spv` | `shaders/<Name>.comp.spv` | compiled from `spektra-core/gpu/shaders/<Name>.comp` (our own) |
 | `SpektraOutputGamutCompression.f32` | `SpektraOutputGamutCompression.f32` | `spektra-core/gpu/tools/generate_profile_curves.py` |
 
-The spectra LUT (`SpektraHanatos2025Spectra.f32`) is deliberately **not** here:
-per decision D4 the data pack's `pack/spectra_lut.f32` asset is bit-identical
-to the generator's spectra LUT, so the embedded provider maps the renderer's
-request onto the pack asset and strips the SFS2 header at read time. That
-saves about 11.9 MB in the shipped binary.
+The spectra LUTs (`SpektraArctic2026Spectra.f32`,
+`SpektraHanatos2025Spectra.f32`) are deliberately **not** here: they are
+generated at build time by `generate_profile_curves.py` from the vendored data
+(into the build tree, never committed), and `gen_gpu_assets.py` embeds them
+directly as their own assets. The earlier scheme that served the Hanatos LUT
+from the data pack's `pack/spectra_lut.f32` asset (decision D4) is retired with
+the data pack.
 
 ## Why these are committed
 

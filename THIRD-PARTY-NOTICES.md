@@ -12,43 +12,59 @@ already met. It is meant to travel with the plug-in, so the shipping build
 
 Two licences actually shape a distribution:
 
-- **darktable's GPL-3.0-or-later** for the engine: notices stay attached to the
-  files, and the whole work stays under the same licence.
-- **CC BY-SA 4.0** for the film/paper data pack: attribution must travel with
-  every copy and every derivative, in any format, and the licence names "an app's
-  About screen" as a place it belongs. Our pack is a *modified* derivative, so
-  the modification note travels too.
+- **GPL-3.0** for the GPU renderer and parameter bridge, which are derivative
+  works of the spektrafilm OFX plug-in: notices stay attached to the files, and
+  the whole work stays under the same licence.
+- **Andrea Volpato's film data**, vendored unmodified: the profiles are a
+  GPL v3.0-era snapshot and the spectral LUT is additionally carried
+  bit-identically by the CC BY-SA 4.0 darktable pack. Attribution — the author's
+  name, the canonical source URL and the licence notice — must travel with every
+  copy and every derivative, in any format; the author's preamble names "an app's
+  About screen" as a place it belongs. The data is unmodified, so no modification
+  note applies.
 
-Everything else is permissive (MIT, BSD-2-Clause, Apache-2.0, public domain) or
-consulted at maintenance time without being compiled or shipped.
+The darktable `spektra` tree this project began from is still in the repository
+but is no longer compiled — the CPU render path was retired, and whether to
+remove the tree is a separate, deferred decision. Everything else is permissive
+(MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, public domain) or consulted at
+maintenance time without being compiled or shipped.
 
 ## What ships inside `spektrafilm.8bf`
 
 | Component | Licence | Where it lives | What it requires, and where it is satisfied |
 |---|---|---|---|
-| darktable `spektra` stage and support code | GPL-3.0-or-later | `spektra-core/third_party/darktable/` | Own notices kept verbatim in each file; this file names the tree. [§1](#1-darktable-the-spektra-stage--gpl-30-or-later) |
-| spektrafilm film/paper data pack | CC BY-SA 4.0 + author's preamble | derived into `spektra-core/data/pack`, embedded as resources | Author, source URL, licence and modification note on both About surfaces. [§2](#2-the-data-pack--cc-by-sa-40--authors-preamble) |
-| Dear ImGui 1.93 (full release tree vendored, two backend files patched; built from core + Win32 / DX11 backends) | MIT | `hosts/ps8bf/third_party/imgui/` | `LICENSE.txt` kept unmodified; full text reproduced here. [§6](#6-dear-imgui-193--mit) |
+| GPU renderer + parameter bridge (derivative works of the spektrafilm OFX plug-in) | GPL-3.0-or-later | `spektra-core/gpu/`, `hosts/ps8bf/src/sf_gpu_params.cpp` | Own notices kept; this file names the upstream. [§4](#4-spektrafilm-ofx--gpl-30) |
+| spektrafilm film/paper data (vendored unmodified) | GPL v3.0-era snapshot; the spectral LUT is additionally CC BY-SA 4.0 | `spektra-core/gpu/data/spektrafilm/`, embedded as build-generated resources | Author, source URL and licence notice on the About dialog; no modification note, the data is unmodified. [§2b](#2b-the-vendored-gpu-data--andrea-volpatos-spektrafilm-data) |
+| Arctic2026 spectral upsampling LUT | CC BY-SA 4.0 | `spektra-core/gpu/data/arctic2026beta04/` | Author, source URL and licence notice; the build-time conversion is a format change. [§2a](#2a-the-arctic2026-spectral-upsampling-lut--cc-by-sa-40) |
+| Dear ImGui 1.93 (full release tree vendored, two backend files patched; built from core + Win32 / Vulkan backends) | MIT | `hosts/ps8bf/third_party/imgui/` | `LICENSE.txt` kept unmodified; full text reproduced here. [§6](#6-dear-imgui-193--mit) |
 | `imstb_rectpack.h`, `imstb_textedit.h`, `imstb_truetype.h` (inside ImGui) | public domain / MIT, dual | same tree | Header of each file states both grants; nothing further required. [§6](#6-dear-imgui-193--mit) |
-| Mallett 2019 sRGB reflectance basis table | numbers are published data; the header we ship is GPL-3.0-or-later | `spektra-core/third_party/darktable/spektra_mallett_basis.h` | Banner records where the table was taken from. [§5](#5-spektrafilm-rs--gpl-30-reference-only) |
+| Mallett 2019 sRGB reflectance basis | numbers are published data (Mallett & Yuksel 2019) | generated at build time from colour-science into the profile-curve tables; the retired `spektra_mallett_basis.h` is no longer compiled | The published numbers are cited; colour-science is a build-time tool, not shipped. [§5](#5-spektrafilm-rs--gpl-30-reference-only), [§12](#12-colour-science--bsd-3-clause-build-time-only) |
 | Khronos Vulkan-Headers (C headers only, v1.4.370) | Apache-2.0 OR MIT; this project uses the Apache-2.0 option | `spektra-core/third_party/vulkan-headers/` | `LICENSE.md` and both full texts kept unmodified in `LICENSES/`; headers byte-for-byte upstream. [§9](#9-khronos-vulkan-headers--apache-20-or-mit) |
 | `.8bf` interface declarations | ours; no Adobe licence involved | `hosts/ps8bf/pi/` | Nothing to pass on — no Adobe file is in the tree. [§7](#7-the-8bf-interface-no-adobe-code) |
 
-Not in the binary, but in the repository: the pinned submodule
-[`upstream/spektrafilm-ofx`](https://github.com/chaert-s/spektrafilm-ofx)
-(GPL-3.0), read at pack-derivation time for its archived bandpass [§4](#4-spektrafilm-ofx--gpl-30),
-and the git-ignored reference clones fetched by `tools/fetch-sources.sh` [§3](#3-spektrafilm-andrea-volpato--gpl-30),
-[§5](#5-spektrafilm-rs--gpl-30-reference-only), [§8](#8-vkdt--johannes-hanika--bsd-2-clause-reference-only).
-The Effects-family references [§11](#11-effects-family-references-consulted-not-shipped)
-are consulted at research time and are in neither the repository nor the binary.
+Not in the binary, but in the repository: the darktable `spektra` tree
+(`spektra-core/third_party/darktable/`), which is no longer compiled
+[§1](#1-darktable-the-spektra-stage--gpl-30-or-later), and the git-ignored
+reference clones fetched by `tools/fetch-sources.sh`
+[§3](#3-spektrafilm-andrea-volpato--gpl-30), [§5](#5-spektrafilm-rs--gpl-30-reference-only),
+[§8](#8-vkdt--johannes-hanika--bsd-2-clause-reference-only). The spektrafilm OFX
+submodule has been dropped; its data and compute shaders are vendored into the
+tree and embedded in the binary [§4](#4-spektrafilm-ofx--gpl-30). The Effects-family
+references [§11](#11-effects-family-references-consulted-not-shipped) are consulted
+at research time and are in neither the repository nor the binary.
 
 ## 1. darktable: the `spektra` stage — GPL-3.0-or-later
 
-The engine is the `spektra` spectral film-simulation stage from
-[darktable](https://github.com/darktable-org/darktable), ported file-by-file into
-`spektra-core/third_party/darktable/` (`spektrafilm.c`, `spektra_core.{c,h}`,
-`spektra_sim.{c,h}`, `grain.h`, `imagebuf.c`, `gaussian.{c,h}`), plus the small
-shims under `spektra-core/shims/` that replace darktable's host coupling.
+The CPU render path this project originally shipped was the `spektra` spectral
+film-simulation stage from [darktable](https://github.com/darktable-org/darktable),
+vendored file-by-file into `spektra-core/third_party/darktable/`
+(`spektrafilm.c`, `spektra_core.{c,h}`, `spektra_sim.{c,h}`, `grain.h`,
+`imagebuf.c`, `gaussian.{c,h}`), plus the small shims under `spektra-core/shims/`
+that replace darktable's host coupling. That CPU path is retired — the Vulkan GPU
+renderer is the only render path now — so nothing in this tree is compiled into
+the `.8bf` any more. Whether to remove the tree is a separate, deferred decision;
+until then it stays in the repository (and in the Windows source bundle), and its
+notices travel with it.
 
 Each vendored file keeps darktable's own notice verbatim (only the copyright
 years differ from file to file — 2012-2026, 2016-2025, 2026):
@@ -66,45 +82,30 @@ than GPL-3.0-only.
 
 `spektra-core/shims/dt_stubs.c` additionally holds `dt_gaussian_kernel_1d` and
 `dt_gaussian_yvv_coeffs` copied **verbatim** from darktable's
-`src/common/gaussian.c` (master @ `8c64bf7ca9a8`) so the CPU blur stays
+`src/common/gaussian.c` (master @ `8c64bf7ca9a8`) so the CPU blur stayed
 bit-identical to darktable's; those two functions remain © the darktable
-developers, and the file's header says so.
+developers, and the file's header says so. This file is no longer compiled
+either.
 
-## 2. The data pack — CC BY-SA 4.0 + author's preamble
+## 2. The film data
 
-The film and paper profiles embedded in the binary come from
+The film and paper profiles the renderer consumes are Andrea Volpato's
+spektrafilm data. They were originally taken from the
 [darktable-org/darktable-spektrafilm](https://github.com/darktable-org/darktable-spektrafilm)
-(pinned submodule, `packs/0.3.3`), which repackages Andrea Volpato's spektrafilm
-profiles unmodified. The licence text is kept byte-for-byte at
-`spektra-core/third_party/darktable-spektrafilm/LICENSE` — its author asks that
-the file not be changed — and it requires that every copy and derivative preserve
-the author's name, the canonical source URL, the licence notice, and a note of
-what was modified and by whom.
+pack (a pinned submodule, `packs/0.3.3`), which repackaged them unmodified; that
+pack and its derivation step are retired (the restructuring,
+`docs/DEVELOPMENT_PLAN.md` item 16). The data is now vendored unmodified at
+`spektra-core/gpu/data/spektrafilm/`, and the build generates the GPU assets from
+it at configure time. [§2b](#2b-the-vendored-gpu-data--andrea-volpatos-spektrafilm-data)
+records the provenance and the licence situation;
+[§2a](#2a-the-arctic2026-spectral-upsampling-lut--cc-by-sa-40) covers the
+separate Arctic2026 LUT.
 
-The attribution, in the form the licence suggests:
-
-```
-Derived from spektrafilm by Andrea Volpato
-https://github.com/andreavolpato/spektrafilm
-Licensed CC BY-SA 4.0
-Modified by this project: the archived Hanatos2025 bandpass carried by the
-spektrafilm OFX plug-in's profile archive is folded into the film
-sensitivities of 20 profiles (tools/merge_bandpass_hanatos2025.py, run by
-tools/sync_pack.py). Everything else is the unmodified 0.3.3 pack.
-```
-
-Both About surfaces show this: the dialog's License section (reached from its
-About button), and the host-invoked About, which is the plug-in's answer to
-`filterSelectorAbout` for hosts that ask a plug-in about itself instead of opening
-its dialog.
-The share-alike condition is satisfied by the same grant — the pack stays
-CC BY-SA 4.0 and the plug-in that embeds it is GPL-3.0-or-later, which the pack's
-preamble anticipates for tools built on top of it.
-
-The author's preamble also asks, beyond the legal floor, that the name
-"spektrafilm" not be used as branding for a derived product. This project is named
-after the engine it implements and says so on the About screen; the plug-in is not
-presented as an official spektrafilm product.
+The author's preamble — the CC BY-SA 4.0 text Andrea ships with his current
+profiles — also asks, beyond the legal floor, that the name "spektrafilm" not be
+used as branding for a derived product. This project is named after the engine it
+implements and says so on the About screen; the plug-in is not presented as an
+official spektrafilm product.
 
 ### 2a. The Arctic2026 spectral upsampling LUT — CC BY-SA 4.0
 
@@ -114,11 +115,11 @@ spectral upsampling LUT (beta04) from the `experimental` branch of
 (`src/spektrafilm/data/luts/spectral_upsampling/arctic2026beta04_reflectance_xy_tc.npy`
 and its `.toml` manifest). The data is (c) Andrea Volpato, licensed CC BY-SA 4.0
 under the upstream project's terms ("spektrafilm profiles, LUTs, and direct
-derivatives by Andrea Volpato"), the same licence as the data pack above. It is
-vendored unmodified at `spektra-core/gpu/data/arctic2026beta04/` (with a
-provenance README) and converted to float32 at build time; the conversion is a
-format change, not a derivative work in the licence sense, and the share-alike
-condition is satisfied by the same GPL-3.0-or-later grant as the pack.
+derivatives by Andrea Volpato"). It is vendored unmodified at
+`spektra-core/gpu/data/arctic2026beta04/` (with a provenance README) and
+converted to float32 at build time; the conversion is a format change, not a
+derivative work in the licence sense, and the share-alike condition is satisfied
+by this project's GPL-3.0-or-later grant.
 
 ### 2b. The vendored GPU data — Andrea Volpato's spektrafilm data
 
@@ -145,7 +146,7 @@ license of profiles") both changed the licence and refit the curve data, so it
 does not cover these earlier files. The top-level profiles' own metadata states
 "licensed under GNU GPL v3.0", which is accurate for the version they are. The
 spectral LUT's content is additionally carried bit-identically by the CC BY-SA 4.0
-darktable pack ([§2](#2-the-data-pack--cc-by-sa-40--authors-preamble)), so it is
+darktable pack ([§2](#2-the-film-data)), so it is
 consistent with that licence too.
 
 The attribution obligation is the same under any of these licences: Andrea Volpato
@@ -168,8 +169,8 @@ data), not an exported LUT, so that licence does not reach it.
 ## 3. spektrafilm (Andrea Volpato) — GPL-3.0
 
 <https://github.com/andreavolpato/spektrafilm> — the original Python research
-implementation and the profile-generation foundation the data pack descends from.
-Consulted as a reference implementation (git-ignored clone,
+implementation and the profile-generation foundation the vendored film data
+descends from. Consulted as a reference implementation (git-ignored clone,
 `tools/fetch-sources.sh`); no code from it is compiled into the plug-in.
 
 Its `LICENSE` is the plain GPLv3 text; its `CITATION.cff` declares
@@ -199,19 +200,20 @@ it, so it is recorded here rather than taking a line in the dialog. See
 
 ## 4. spektrafilm OFX — GPL-3.0
 
-<https://github.com/chaert-s/spektrafilm-ofx>, pinned as a submodule at
-`upstream/spektrafilm-ofx` (`86476afc`). We read its
-`Resources/data/profiles/archive` at pack-derivation time to fold the archived
-`bandpass_hanatos2025` into the pack, and use its parameter surface and tooltips
-as the reference for our own dialog. The GPU simulation path (phase 2 of
+<https://github.com/chaert-s/spektrafilm-ofx> (GPL-3.0, Aedan Diez), which
+redistributes Andrea Volpato's spektrafilm data and ships a Vulkan compute
+renderer. It was once pinned as a submodule at `upstream/spektrafilm-ofx`
+(`86476afc`); the submodule is now dropped. What we took from it is vendored into
+the tree instead: its `Resources/data` tree (the film data, §2b) and its ten
+`shaders/vulkan/*.comp` compute shaders (vendored byte-for-byte at
+`spektra-core/gpu/shaders/`). We also use its parameter surface and tooltips as
+the reference for our own dialog. The GPU simulation path (phase 2 of
 `docs/VULKAN_GPU_PLAN.md`) is derived from it as well: the parameter bridge
 (`hosts/ps8bf/src/sf_gpu_params.cpp`) follows its `RenderParams` field set,
 `ColorSpace` enumeration and sentinel conventions, and the Vulkan renderer
 (`spektra-core/gpu/SpektraVulkanRenderer.cpp` and its headers) is a
-near-verbatim port of its compute renderer. The bridge is compiled into the
-`.8bf`; the renderer joins it when the GPU render path is wired in (phase 4
-cutover). Both are GPL-3.0-or-later derivative works of this section's
-upstream.
+near-verbatim port of its compute renderer. Both are compiled into the `.8bf` and
+are GPL-3.0-or-later derivative works of this section's upstream.
 
 The Windows source bundle (`tools/package-for-windows.sh`) conveys the vendored
 spektrafilm data — this section's upstream data, now vendored into the tree
@@ -246,25 +248,29 @@ two of them do **not** apply to what this project builds:
 GPL-3.0. It is consulted at maintenance time, not compiled or shipped. One thing
 it does supply is provenance: `crates/spektrafilm-core/src/mallett.rs`
 (`MALLETT2019_BASIS`) is the table `tools/gen_mallett_basis.py` bakes into
-`spektra-core/third_party/darktable/spektra_mallett_basis.h`, which *is* compiled
-in. The generated header's banner records that chain, and the underlying numbers
-are the published Mallett (2019) sRGB reflectance basis.
+`spektra-core/third_party/darktable/spektra_mallett_basis.h`. That header is no
+longer compiled — its only consumer was the retired CPU engine — and the Mallett
+basis the GPU path uses is generated at build time from the colour-science
+library instead (§12). The underlying numbers are the published Mallett (2019)
+sRGB reflectance basis either way.
 
 ## 6. Dear ImGui 1.93 — MIT
 
 The parameter dialog is [Dear ImGui](https://github.com/ocornut/imgui) with the
-Win32 and Direct3D 11 backends, vendored under `hosts/ps8bf/third_party/imgui/`
+Win32 and Vulkan backends, vendored under `hosts/ps8bf/third_party/imgui/`
 and compiled into the plug-in (`imgui.cpp`, `imgui_draw.cpp`, `imgui_tables.cpp`,
 `imgui_widgets.cpp`, `backends/imgui_impl_win32.cpp`,
-`backends/imgui_impl_dx11.cpp`). Those six are what the plug-in is built from:
-the preprocessor opens fourteen files in that tree and nothing else in it is
-compiled or linked. What is *vendored* is wider — the complete v1.93.0 release
-tree, 304 files at upstream commit `c1aaac65`, kept whole so it can be diffed
-against an upstream release and upgraded by copying a tree rather than
-reconstructing a file list (`SOURCES.md` splits which files are which). Two of
-those files are modified here, both backends and both to keep GPU and desktop
-composition DLLs out of the static import table; they carry a
-`[SPEKTRAFILM PATCH]` comment at the change and `SOURCES.md` gives each reason.
+`backends/imgui_impl_vulkan.cpp`). Those six are what the plug-in is built from;
+nothing else in the tree is compiled or linked. What is *vendored* is wider — the
+complete v1.93.0 release tree, 304 files at upstream commit `c1aaac65`, kept
+whole so it can be diffed against an upstream release and upgraded by copying a
+tree rather than reconstructing a file list (`SOURCES.md` splits which files are
+which). Two files in the tree carry a `[SPEKTRAFILM PATCH]` comment — the Win32
+backend, compiled, and the Direct3D 11 backend, no longer compiled but kept so
+the vendor matches an upstream release file-for-file — both originally to keep
+desktop composition DLLs out of the static import table; `SOURCES.md` gives each
+reason. The Vulkan backend resolves its entry points through the dynamic loader
+(`IMGUI_IMPL_VULKAN_NO_PROTOTYPES`), so no Vulkan import library is linked.
 MIT is GPL-compatible, so linking it into a GPL-3.0-or-later work is permitted,
 and MIT permits modifying the code; its obligation is to keep the copyright and
 permission notice in all copies of the tree, which `LICENSE.txt` does
@@ -321,13 +327,13 @@ of the layout. See the ABI section of
 
 ## 8. vkdt / Johannes Hanika — BSD-2-Clause (reference only)
 
-The film sensitivities in the data pack follow the Hanatos 2025 spectral
+The film sensitivities in the vendored data follow the Hanatos 2025 spectral
 irradiation model from [Johannes Hanika's vkdt](https://github.com/hanatos/vkdt)
 (`src/pipe/modules/filmsim/`), which is BSD-2-Clause,
 "copyright 2019 johannes hanika". We consult that tree at maintenance time
 (`tools/fetch-sources.sh`) and compile nothing from it, so its redistribution
-condition is not triggered; the model is acknowledged here and in the data pack's
-own provenance because the look depends on it.
+condition is not triggered; the model is acknowledged here and in the vendored
+data's own provenance README because the look depends on it.
 
 Worth spelling out, because vkdt's own readme warns that parts of it are GPL-3
 and that its LGPL and public-domain parts should be handled with care: the
@@ -336,7 +342,7 @@ BSD grant covers a file "if not clearly marked otherwise in the respective sourc
 files". No file under `src/pipe/modules/filmsim/` carries a per-file notice, so
 the BSD default covers the whole module we read; the only licence wording inside
 it is in `readme.md` and `mklut-profiles.py`, and both concern the CC BY-SA 4.0
-spektrafilm profile data that [§2](#2-the-data-pack--cc-by-sa-40--authors-preamble)
+spektrafilm profile data that [§2](#2-the-film-data)
 already covers. The parts of vkdt under another grant (`rawspeed` and `ffmpeg`
 under LGPLv2, `nuklear` public domain) sit in other directories, are not read by
 this project, and are not linked by the binary, whose only static imports are
@@ -379,11 +385,11 @@ Stated because they are easy to assume from the surrounding ecosystem:
   Dear ImGui's own `docs/`, where upstream offers it as a route to language
   bindings we do not take.
 - **No Adobe SDK**, in any form [§7](#7-the-8bf-interface-no-adobe-code).
-- **No OFX host layer, no OpenCL.** The `.8bf` still renders on the CPU engine;
-  the Vulkan framework (dynamic loader + device, phase 1 of
-  `docs/VULKAN_GPU_PLAN.md`) is compiled in but not yet on the render path.
-  Direct3D 11 is used only to draw the dialog, and it is loaded at runtime rather
-  than linked.
+- **No OFX host layer, no OpenCL, no Direct3D.** The `.8bf` renders on the Vulkan
+  GPU renderer, and the dialog is drawn by Dear ImGui's Vulkan backend. Vulkan is
+  reached at runtime through a dynamic loader (`spektra-core/gpu/sf_vulkan.c`), so
+  no Vulkan import library is linked. The CPU engine and the Direct3D 11 dialog
+  backend are retired.
 
 ## 11. Effects-family references (consulted, not shipped)
 
@@ -417,11 +423,36 @@ iterative raw-sensel correction and the purzos radial split are reference-only)
 are recorded in the Lens Distortion, Bokeh and Chromatic Aberration sections of
 the references document.
 
+## 12. colour-science — BSD-3-Clause (build-time only)
+
+The profile-curve generator (`spektra-core/gpu/tools/generate_profile_curves.py`)
+is built on the [colour-science](https://github.com/colour-science/colour) Python
+library (BSD 3-Clause, Copyright 2013 Colour Developers). It uses colour-science
+for the spectral machinery the profiles need: the CIE 1931 standard observer,
+illuminants and light sources, blackbody spectra, the log encoding/decoding curves
+for the camera log formats, the colour-space conversions and chromatic adaptation,
+and the Mallett 2019 sRGB reflectance basis
+(`colour.recovery.MSDS_BASIS_FUNCTIONS_sRGB_MALLETT2019`). The build requires
+numpy and scipy alongside it; CMake checks that all three import at configure
+time, with no committed fallback and no version pin.
+
+colour-science is a build-time tool only: it runs on the build machine and is
+never linked into, copied into or shipped with the `.8bf`. Its BSD 3-Clause
+redistribution conditions are therefore not triggered at ship time.
+
+The Mallett 2019 basis numbers themselves are published data, not colour-science
+intellectual property: Ian Mallett and Cem Yuksel, "Spectral Primary Decomposition
+for Rendering with sRGB Reflectance", Eurographics Symposium on Rendering, 2019,
+<https://doi.org/10.2312/SR.20191216>. The GPU path computes the basis from
+colour-science at build time and embeds the result in the generated profile-curve
+tables; the renderer reads those tables, so nothing in the shipping binary depends
+on colour-science or on the retired `spektra_mallett_basis.h`.
+
 ## Keeping this file honest
 
 When a dependency is added, vendored, updated or dropped, change this file in the
-same commit, and re-check the two About surfaces in
-`hosts/ps8bf/src/sf_gui_imgui.cpp` and `hosts/ps8bf/src/plugin_main.c`: the pack
+same commit, and re-check the About modal in `hosts/ps8bf/src/sf_gui_imgui.cpp`
+(the host's `filterSelectorAbout` is deliberately just a pointer to it): the data
 attribution in particular is a licence condition, not a courtesy. The same
 applies to the provenance ledger in [`SOURCES.md`](SOURCES.md): when a phase
 that uses external sources is complete, its entries in both files are updated in

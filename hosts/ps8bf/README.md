@@ -231,12 +231,14 @@ This project's own code is **GPL-3.0-or-later** ([`LICENSE`](../../LICENSE));
 every file it writes carries that as an SPDX line. What the plug-in embeds or
 derives from, and what each of those licences asks to have reproduced, is
 collected in [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md): the
-darktable `spektra` stage the engine is ported from (GPL-3.0-or-later), the film
-and paper data pack (CC BY-SA 4.0, © Andrea Volpato — whose attribution and
-modification note the About dialog shows, because its licence names an app's
-About screen as a place they belong), and Dear ImGui (MIT, vendored under
-`third_party/imgui`). `build.ps1` stages `LICENSE` and `THIRD-PARTY-NOTICES.md`
-into `dist\` next to the `.8bf`, so the notices travel with the binary.
+Vulkan GPU renderer and parameter bridge, derivative works of the spektrafilm
+OFX plug-in (GPL-3.0-or-later); the film and paper data, vendored unmodified
+(© Andrea Volpato — a GPL v3.0-era snapshot, the spectral LUT additionally
+CC BY-SA 4.0; the About modal shows his attribution, because his licence names
+an app's About screen as a place it belongs); and Dear ImGui (MIT, vendored
+under `third_party/imgui`). `build.ps1` stages `LICENSE` and
+`THIRD-PARTY-NOTICES.md` into `dist\` next to the `.8bf`, so the notices travel
+with the binary.
 
 ## Parameter dialog
 

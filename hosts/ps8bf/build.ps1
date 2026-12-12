@@ -184,11 +184,13 @@ if ($unexpected.Count -gt 0) {
 
 # --- notices ----------------------------------------------------------------
 # Two of the licences in play ask that notices travel with the copy: GPLv3
-# section 5 (keep notices intact, ship the licence text) and the vendored data's
-# CC BY-SA 4.0 attribution clause, which names "an app's About screen" as one of
-# the places the credit belongs. The About dialog carries the short form; these
-# two files are the long form, so the folder someone installs from documents
-# itself. Missing here means the artifact was built from a tree that lost them.
+# section 5 (keep notices intact, ship the licence text) and the vendored film
+# data's attribution requirement. The data's licence (CC BY-SA 4.0, with the
+# author's preamble) asks that the credit be preserved, and that preamble names
+# "an app's About screen" as one of the places the credit belongs. The About
+# dialog carries the short form; these two files are the long form, so the
+# folder someone installs from documents itself. Missing here means the artifact
+# was built from a tree that lost them.
 $notices = @()
 foreach ($doc in @("LICENSE", "THIRD-PARTY-NOTICES.md")) {
     $src = Join-Path $repo $doc

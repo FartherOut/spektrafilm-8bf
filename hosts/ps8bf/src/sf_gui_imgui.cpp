@@ -2277,7 +2277,7 @@ static void sf_imgui_about_modal(bool *p_open)
   char build[160], presets[160];
   float text_w, win_w, max_w;
 
-  snprintf(build, sizeof build, "Build %s  ·  Dear ImGui %s on Direct3D 11",
+  snprintf(build, sizeof build, "Build %s  ·  Dear ImGui %s on Vulkan",
            sf_build_date_iso(), IMGUI_VERSION);
   snprintf(presets, sizeof presets, "Presets: %%APPDATA%%\\spektrafilm\\presets\\");
 
@@ -2341,15 +2341,15 @@ static void sf_imgui_about_modal(bool *p_open)
     ImGui::TextUnformatted("GPL-3.0-or-later");
     ImGui::TextWrapped("LICENSE and THIRD-PARTY-NOTICES.md carry the full text "
                        "and notices.");
-    /* The pack's licence names what must travel with every copy and derivative,
-     * "an app's About screen" included: the author, the canonical source, the
-     * licence notice, and for modified files a note that they were modified and
-     * by whom. Ours is modified — sync_pack.py folds the archived bandpass into
-     * 20 film profiles — so the note belongs here, not only in the sources. The
-     * canonical source is the URL under Acknowledgements. */
-    ImGui::TextWrapped("Data pack: spektrafilm by Andrea Volpato, CC BY-SA 4.0. "
-                       "Modified by this project: the archived OFX bandpass "
-                       "merged into 20 film profiles.");
+    /* The film data is Andrea Volpato's spektrafilm data, vendored unmodified,
+     * so there is no modification note. The profiles are a GPL v3.0-era
+     * snapshot and the spectral LUT is additionally CC BY-SA 4.0; the full
+     * licence situation is in THIRD-PARTY-NOTICES.md. The author asks to be
+     * credited by name and by the canonical source URL, which the
+     * Acknowledgements above give. */
+    ImGui::TextWrapped("Film data: spektrafilm by Andrea Volpato, included "
+                       "unmodified. The profiles are a GPL v3.0-era snapshot; "
+                       "the spectral LUT is additionally CC BY-SA 4.0.");
     ImGui::TextWrapped("Our own declaration of the documented .8bf binary "
                        "layout: no Adobe SDK, no Adobe code.");
     ImGui::PopTextWrapPos();

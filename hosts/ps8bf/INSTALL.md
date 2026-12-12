@@ -15,13 +15,15 @@ From `hosts/ps8bf` on a Windows machine with Visual Studio 2026 or 2022
 
 The script produces `dist\spektrafilm.8bf`, together with `LICENSE` and
 `THIRD-PARTY-NOTICES.md` so the licences travel with the binary. Before it
-compiles anything it derives the embedded data pack (`tools\sync_pack.py`) from
-two pinned upstream trees — `spektra-core\third_party\darktable-spektrafilm\packs`
-and `upstream\spektrafilm-ofx\Resources\data\profiles\archive` — so a fresh clone
-needs `git submodule update --init` first. A bundle made with
-`tools/package-for-windows.sh` on the Linux side carries both as plain files, and
-is verified to build from as it is written. The MinGW cross-build
-(`build-mingw.sh`) is for development only and is not the shipped binary.
+compiles anything it generates the GPU assets (the profile-curve tables, the
+spectra LUTs and the stock lists) from the vendored film data under
+`spektra-core\gpu\data\spektrafilm\`, so a fresh clone needs nothing beyond the
+toolchain. Python 3 with numpy, scipy and colour-science is required; CMake
+checks those imports at configure time. A bundle made with
+`tools/package-for-windows.sh` on the Linux side carries the vendored data as
+plain files, and is verified to build from as it is written. The MinGW
+cross-build (`build-mingw.sh`) is for development only and is not the shipped
+binary.
 
 ## 2. Install into Affinity Photo
 
@@ -70,7 +72,8 @@ the whole `spektrafilm` folder.
 - Windows 10/11, 64-bit.
 - Affinity Photo v2 or v3 (or any host that loads 64-bit Photoshop-compatible
   `.8bf` filters: Photoshop, IrfanView, XnView, GIMP with PSPI).
-- No .NET, no Visual C++ Redistributable, no GPU required — the render is CPU-only.
+- No .NET, no Visual C++ Redistributable. A Vulkan-capable GPU is required —
+  the render runs on the GPU.
 
 ## 6. Licence
 
@@ -82,15 +85,15 @@ root of this repository, and `build.ps1` copies it into `dist\` next to the
 Everything the plug-in embeds or derives from, and what each of those licences
 asks for, is listed in
 [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md) (also staged into
-`dist\`): the darktable `spektra` stage the engine comes from
-(GPL-3.0-or-later), the film and paper data pack (CC BY-SA 4.0, © Andrea
-Volpato — its attribution and modification note are shown in the About dialog),
-Dear ImGui (MIT, vendored under `third_party/imgui`), and the upstream
-repositories whose terms apply:
+`dist\`): the Vulkan GPU renderer and parameter bridge, derivative works of the
+spektrafilm OFX plug-in (GPL-3.0-or-later), the film and paper data, vendored
+unmodified (© Andrea Volpato — a GPL v3.0-era snapshot, the spectral LUT
+additionally CC BY-SA 4.0; the About modal shows his attribution), Dear ImGui
+(MIT, vendored under `third_party/imgui`), and the upstream repositories whose
+terms apply:
 
 - https://github.com/chaert-s/spektrafilm-ofx
 - https://github.com/andreavolpato/spektrafilm
-- https://github.com/darktable-org/darktable-spektrafilm
 
 The `.8bf` plug-in interface is a published binary layout, not source: the host
 fills in a `FilterRecord` struct and calls our exported `PluginMain` with a

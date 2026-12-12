@@ -1,6 +1,6 @@
 # Conventions
 
-Status: **current-state, 2026-11-09.** The rules a contributor (human or
+Status: **current-state, 2026-12-12.** The rules a contributor (human or
 agent) must follow, and the release process. If you are catching yourself up
 on this project: read `docs/README.md`, then this file, before changing
 anything.
@@ -55,12 +55,12 @@ anything.
 
 ## Compiler warnings
 
-Fix causes, never suppress. The baseline is exactly **five `warning C4068` /
-`-Wunknown-pragmas`** from the vendored `grain.h` pragmas in the five
-translation units that include it. The vendored engine stays unmodified, so
-those five stay in the report; **any other code means new diagnostics -
-investigate, do not silence**. `build.ps1` breaks counts out per code so a
-new class cannot hide among old ones.
+Fix causes, never suppress. The baseline is exactly **zero warnings, zero
+errors**. The five `warning C4068` / `-Wunknown-pragmas` the vendored
+`grain.h` pragmas used to earn went away with the CPU render path, the only
+thing that pulled in `grain.h`; **any diagnostic means new code - investigate,
+do not silence**. `build.ps1` breaks counts out per code so a new class
+cannot hide among old ones.
 
 The one deliberate exception, stated so it cannot spread: `pi/pifilter.h`
 wraps the `FilterRecord` declaration in a scoped
@@ -76,23 +76,28 @@ the disable covers that declaration only and cannot leak.
   evidence, not a restatement of the diff. Messages are ASCII.
 - `CHANGELOG.md` follows Keep a Changelog + SemVer; user-visible changes get
   an entry under `[Unreleased]` as part of the change, not at release time.
-- Moving a submodule pin: `git submodule update --remote <path>` and commit
-  the gitlink; nothing else has to notice, because the embedded pack is
-  re-derived from the pin on the next build. Explain *why* the new pin in the
-  commit body.
+- Refreshing vendored data: replace the tree under `spektra-core/gpu/data/`
+  from upstream, and record the new provenance in `SOURCES.md` and
+  `THIRD-PARTY-NOTICES.md` in the same commit. Explain *why* the data changed
+  in the commit body. There are no submodules left to move.
 
-## Data and submodules
+## Data
 
-- `spektra-core/data/pack` is **derived and git-ignored**. `tools/sync_pack.py`
-  is its only writer; never hand-edit or commit anything under it, and never
-  add a fallback to the pristine pack (that fallback once built fine while
-  silently changing 20 film profiles' renders).
-- Anything the **build reads** is a pinned submodule
-  (`spektra-core/third_party/darktable-spektrafilm`,
-  `upstream/spektrafilm-ofx`). Anything **reference-only** lives in the
-  git-ignored `upstream/` via `tools/fetch-sources.sh` and stays unpinned -
-  except `spektrafilm-rs`, pinned to the tag `gen_mallett_basis.py --check`
-  compares against, so a moving default branch cannot fake drift.
+- Anything the **build reads** is vendored into the tree: the film and paper
+  profiles at `spektra-core/gpu/data/spektrafilm/` and the Arctic2026 LUT at
+  `spektra-core/gpu/data/arctic2026beta04/`, both committed as-is with a
+  provenance README. Never hand-edit them; a new stock is picked up
+  automatically once its profile JSON is in the tree. The build generates the
+  GPU assets from the data at configure time
+  (`generate_profile_curves.py`, `gen_gpu_assets.py`, `gen_stock_lists.py`);
+  the generated files land in the build tree and are never committed.
+- The darktable `spektra` tree (`spektra-core/third_party/darktable/`) is
+  vendored but **not compiled** - the CPU render path is retired. Whether to
+  remove it is a separate, deferred decision.
+- Anything **reference-only** lives in the git-ignored `upstream/` via
+  `tools/fetch-sources.sh` and stays unpinned - except `spektrafilm-rs`,
+  pinned to the tag `gen_mallett_basis.py --check` compares against, so a
+  moving default branch cannot fake drift.
 
 ## Licensing and wording
 
@@ -102,17 +107,16 @@ the disable covers that declaration only and cannot leak.
   not - nothing Adobe is vendored, linked or needed). Full rationale:
   "About the .8bf ABI" in `hosts/ps8bf/README.md`.
 - No mentions of "agx-emulsion" (a retired upstream naming); describe the
-  engine as the ported darktable `spektra` stage.
+  engine as the Vulkan GPU renderer derived from the spektrafilm OFX plug-in.
 - Notices travel with every copy: `build.ps1` stages `LICENSE` and
-  `THIRD-PARTY-NOTICES.md` into `dist\`, and the About dialog carries the
-  data-pack attribution **with its modification note** (the pack is modified:
-  the archived OFX bandpass merged into 20 film profiles - CC BY-SA requires
-  saying so where the attribution is shown).
+  `THIRD-PARTY-NOTICES.md` into `dist\`, and the About modal carries the film
+  data attribution (author, canonical source URL, licence notice). The data is
+  vendored unmodified, so no modification note applies.
 
 ## GUI
 
-- **Preview must match the final render** - same `sp_chain`, same parameters.
-  A preview-only approximation is a bug.
+- **Preview must match the final render** - same GPU renderer, same
+  parameters. A preview-only approximation is a bug.
 - **No key applies the dialog.** Applying is a click on OK, Cancel or the
   title-bar X: OK and Cancel take `ImGuiItemFlags_NoNav`, so neither Enter nor
   Space can reach them, and the global key handler only cancels on Esc. Esc
@@ -183,15 +187,15 @@ say what is pending and what the user should look at.
 identity; keep `res/resource.rc` (`FILEVERSION`/`PRODUCTVERSION`, "keep in
 sync" comment), the README and the CHANGELOG heading in step with it. The
 build stamp is `__DATE__ " " __TIME__` unless overridden with
-`-DSF_BUILD_STAMP=...` for a reproducible shipping build; the About surfaces
-show only the ISO date.
+`-DSF_BUILD_STAMP=...` for a reproducible shipping build; the About modal
+shows only the ISO date.
 
 **Pre-release checklist.**
 
 1. Both Linux gates green.
-2. `build.ps1` on Windows: report shows the five-warning baseline, 0 errors,
-   imports `KERNEL32/USER32/GDI32` only, pack line matches the expected
-   stamp hashes; `dist\` holds the `.8bf` plus both notice files.
+2. `build.ps1` on Windows: report shows the zero-warning baseline, 0 errors,
+   imports `KERNEL32/USER32/GDI32` only; `dist\` holds the `.8bf` plus both
+   notice files.
 3. In-host checklist from `hosts/ps8bf/INSTALL.md` on Affinity Photo (menu
    entry once, dialog, preview-equals-render, persistence).
 4. CHANGELOG: `[Unreleased]` folded into a dated version section.
@@ -199,8 +203,8 @@ show only the ISO date.
 6. Tag `vX.Y.Z` on that commit.
 
 **Transfer to the Windows machine**: `tools/package-for-windows.sh` builds
-the source bundle (tracked tree + the two pinned upstream trees flattened
-in); the Windows side builds from it, which also proves the derivation route.
+the source bundle (the plain tracked tree, vendored data included); the
+Windows side builds from it, which also proves the vendored-data build route.
 
 **Publication state (2026-11-09).** v0.1.0 publishes to GitHub as
 `FartherOut/spektrafilm-8bf` from a single squashed root commit: the published

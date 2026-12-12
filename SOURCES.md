@@ -1,9 +1,10 @@
 # Upstream sources
 
 Where every external code/data source lives, how it is vendored, and what it
-is used for. Two mechanisms: **git submodules** for what the build reads
-directly (pinned to an exact commit, fetched with `git submodule update --init`),
-and **`tools/fetch-sources.sh`** for upstream trees that are consulted when
+is used for. Two mechanisms: **vendored into the tree** for what the build
+reads directly (the film data, the OFX compute shaders, and the third-party
+trees under `spektra-core/third_party/` and `hosts/ps8bf/third_party/`), and
+**`tools/fetch-sources.sh`** for upstream trees that are consulted when
 porting instead of compiled (git-ignored, cloned on demand).
 
 What each of those sources' licences requires of a distribution — the attribution
@@ -18,9 +19,9 @@ recorded here, and every licence obligation it carries is recorded in
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). Sources fall into three
 categories:
 
-- **Vendored or derived**: code or data copied into the tree (pinned submodules,
-  vendored-by-file, derived data packs). These ship in the binary, so their
-  notices travel with it.
+- **Vendored or derived**: code or data copied into the tree (vendored-by-file
+  third-party trees, the film data, the OFX compute shaders). These ship in the
+  binary, so their notices travel with it.
 - **Reference-only**: trees consulted when porting or reimplementing, never
   compiled or shipped. Some are fetched by `tools/fetch-sources.sh` (pinned);
   the Effects-family references below are consulted on demand and not vendored.
@@ -64,23 +65,47 @@ the OFX archive's per-stock `bandpass_hanatos2025`. The bandpass data now ships
 as the vendored archive profiles and is read directly, so there is no separate
 derivation step and no `pack.stamp`.
 
+## Build-time colour-science dependency
+
+`generate_profile_curves.py` — the generator that produces the profile-curve
+tables and the spectral LUTs the shipping build embeds — is built on the
+[colour-science](https://github.com/colour-science/colour) Python library
+(BSD 3-Clause, © 2013 Colour Developers, a NumFOCUS sponsored project). It uses
+colour-science for the spectral machinery the profiles need: the CIE 1931
+standard observer, illuminants and light sources, blackbody spectra, the log
+encoding/decoding curves for the camera log formats (ARRI LogC, Blackmagic Gen 5,
+DaVinci Intermediate, Log3G10, SLog3, Canon Log, V-Log, ACEScc/cct), the
+colour-space conversions and chromatic adaptation, and the Mallett 2019 sRGB
+reflectance basis (`colour.recovery.MSDS_BASIS_FUNCTIONS_sRGB_MALLETT2019`). The
+build requires numpy and scipy alongside it; CMake checks that all three import
+at configure time, with no committed fallback and no version pin.
+
+colour-science is a build-time tool only: it runs on the build machine and is
+never linked into, copied into or shipped with the `.8bf`. Its BSD 3-Clause
+redistribution conditions are therefore not triggered at ship time (see
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) section 12).
+
+The Mallett 2019 basis numbers themselves are published data, not
+colour-science intellectual property: Ian Mallett and Cem Yuksel, "Spectral
+Primary Decomposition for Rendering with sRGB Reflectance", Eurographics
+Symposium on Rendering, 2019, <https://doi.org/10.2312/SR.20191216>. The GPU
+path computes the basis from colour-science at build time and embeds the result
+in the generated profile-curve tables; the renderer reads those tables (its
+`makeMallettRawMatrix()`), so nothing in the shipping binary depends on
+colour-science or on the retired `spektra_mallett_basis.h`.
+
 ## Attribution, as upstream asks for it
 
-The pack's licence (`SPEKTRAFILM_LICENSE.txt`, copied byte-for-byte into the
-submodule as `LICENSE`) states what must travel with every copy and derivative —
-"an app's About screen" is one of the places it names:
+The film data is Andrea Volpato's spektrafilm data, vendored unmodified (see
+"Vendored GPU data" below). The author asks to be credited by name and by the
+canonical source URL, and the licence notice travels with the data: the profiles
+are a GPL v3.0-era snapshot (their own metadata states "licensed under GNU GPL
+v3.0"), and the spectral LUT is additionally carried under CC BY-SA 4.0. The
+full licence situation is recorded in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)
+section 2b. Because the data is vendored as-is, there is no modification note.
 
-```
-spektrafilm by Andrea Volpato
-https://github.com/andreavolpato/spektrafilm
-Licensed CC BY-SA 4.0
-```
-
-plus, for modified files, a note that they were modified and by whom. The pack we
-embed is exactly that: 20 film profiles carry the `bandpass_hanatos2025` folded in
-from the OFX archive. Both About surfaces (the ImGui dialog and the host's
-plug-in About selector) therefore give the author, the URL, the licence and that
-modification note.
+The ImGui About modal gives the author, the URL and the licence; the host's
+plug-in About selector is deliberately just a pointer to it.
 
 Upstream's `CITATION.cff` also records Andrea Volpato's affiliation as **KTH Royal
 Institute of Technology, Sweden**. That is bibliographic metadata for citing the
@@ -98,7 +123,7 @@ so they are not pinned in git.
 | Path | Upstream | What it is |
 |---|---|---|
 | `upstream/spektrafilm` | <https://github.com/andreavolpato/spektrafilm> | The original Python reference implementation (v0.3.4): `runtime/stages/*`, `model/*`, LUT creator. See `docs/EFFECTS_FAMILY_FINDINGS.md`. |
-| `upstream/spektrafilm-rs` | <https://github.com/turbasvin/spektrafilm-rs> | A Rust port. `crates/spektrafilm-core/src/mallett.rs` is the source of truth for `tools/gen_mallett_basis.py`, which bakes the Mallett 2019 RGB→raw basis table into the engine as `spektra-core/third_party/darktable/spektra_mallett_basis.h`. The script is a maintenance-time generator, not a build step, so this tree does not need to be a submodule; `fetch-sources.sh` pins it to `v0.1.2` — the tag the committed header came from — so `gen_mallett_basis.py --check` keeps reporting something meaningful. |
+| `upstream/spektrafilm-rs` | <https://github.com/turbasvin/spektrafilm-rs> | A Rust port. `crates/spektrafilm-core/src/mallett.rs` is the source of truth for `tools/gen_mallett_basis.py`, which bakes the Mallett 2019 RGB→raw basis table into `spektra-core/third_party/darktable/spektra_mallett_basis.h`. That header is no longer compiled — its only consumer was the retired CPU engine — and the Mallett basis the GPU path uses is now generated at build time directly from the colour-science library (see "Build-time colour-science dependency" above). The script is a maintenance-time generator, not a build step, so this tree does not need to be a submodule; `fetch-sources.sh` pins it to `v0.1.2` — the tag the committed header came from — so `gen_mallett_basis.py --check` keeps reporting something meaningful. |
 | `upstream/vkdt` | <https://github.com/hanatos/vkdt> | Origin of the Hanatos sensitivity model (`src/pipe/modules/filmsim/`). |
 
 ## Effects-family references (consulted, not vendored)
@@ -147,24 +172,24 @@ were evaluated and skipped or dropped; see the licence gate in
   leaves only the two patched files below: every other file is byte-identical.
 
   **Two files are patched**, each marked `[SPEKTRAFILM PATCH]` where it stands, and
-  both for the same reason — keeping the static import table at four DLLs
-  (decision D8, `docs/GUI_ROADMAP.md`):
+  both for the same reason — keeping the static import table to the three Win32
+  DLLs the shipping build may import (the import-table invariant of decision D8,
+  `docs/GUI_ROADMAP.md`; the allow-list is `KERNEL32`/`USER32`/`GDI32`, enforced
+  in `build.ps1`):
 
   | File | Change | Why |
   |---|---|---|
   | `backends/imgui_impl_win32.cpp` | drops `#pragma comment(lib, "dwmapi")`; `ImGui_ImplWin32_EnableAlphaCompositing()` reduced to a no-op | no static `dwmapi.dll` import. Nothing calls that function, and the one DWM call this plug-in makes (caption colour) goes through `LoadLibrary("dwmapi.dll")` in `src/sf_gui_imgui.cpp` |
-  | `backends/imgui_impl_dx11.cpp` | drops `#pragma comment(lib, "d3dcompiler")` | no static `d3dcompiler_47.dll` import: `D3DCompile` is redirected to `sf_d3d_compile_shim()`, which `LoadLibrary`s the DLL at runtime. The redirect is a per-source compile definition in `hosts/ps8bf/CMakeLists.txt`, mirrored in `build-mingw.sh`, so MSVC and MinGW build the same way |
+  | `backends/imgui_impl_dx11.cpp` | drops `#pragma comment(lib, "d3dcompiler")` | vestigial. The DX11 backend is no longer compiled — the GUI cut over to the Vulkan backend at phase 4 (`docs/VULKAN_GPU_PLAN.md`, D3) — so this file stays in the tree only so the vendor matches an upstream release file-for-file. The `sf_d3d_compile_shim()` redirect its patch comment describes no longer exists anywhere in the tree |
 
   Nothing else in the tree is modified. MIT permits modifying the code; its
   obligation is the notice, which `LICENSE.txt` keeps unmodified.
 
   The build compiles six translation units — `imgui.cpp`, `imgui_draw.cpp`,
   `imgui_tables.cpp`, `imgui_widgets.cpp`, `backends/imgui_impl_win32.cpp`,
-  `backends/imgui_impl_dx11.cpp` — and the preprocessor opens fourteen files in
-  this tree in total: those six plus the eight `imgui`/`imconfig`/`imstb` headers
-  they include. `LICENSE.txt` is the only other file that matters; the remaining
-  289 (51 more files under `backends/`, `examples/`, `docs/`, `misc/`,
-  `imgui_demo.cpp`, ImGui's own repo config) are read by nothing in the build.
+  `backends/imgui_impl_vulkan.cpp` — plus the ImGui headers they include. The
+  rest of the tree (`backends/` beyond those two, `examples/`, `docs/`, `misc/`,
+  `imgui_demo.cpp`, ImGui's own repo config) is read by nothing in the build.
   The tree is kept whole deliberately: upgrading is copying the next release over
   the folder, reading the `git diff` — which is also how the two patches above are
   re-found and re-applied — and a vendor that matches an upstream release
@@ -200,10 +225,10 @@ Every file this project writes carries `SPDX-License-Identifier: GPL-3.0-or-late
 on its first line (a `#` comment in scripts, `/* */` in C and `.rc`) — new files
 should too. Vendored trees keep whatever notices they arrived with, unmodified:
 darktable's files state their own grant, Dear ImGui's `LICENSE.txt` is MIT, and
-the data pack's `LICENSE` is the CC BY-SA 4.0 text the author asks not to be
-changed. Where a file of ours contains code copied verbatim from darktable
-(`spektra-core/shims/dt_stubs.c`) the header says which functions and that they
-remain © the darktable developers.
+the vendored film data keeps the licences its own metadata states (see "Vendored
+GPU data" below). Where a file of ours contains code copied verbatim from
+darktable (`spektra-core/shims/dt_stubs.c`, no longer compiled) the header says
+which functions and that they remain © the darktable developers.
 
 ## Vendored GPU data (spektrafilm profiles, filters, spectral LUT)
 
@@ -241,8 +266,8 @@ since been dropped (see "Data submodules (removed)" above).
 The Vulkan renderer's ten core compute shaders are vendored at
 `spektra-core/gpu/shaders/`, alongside our own four effects shaders, copied
 file-by-file from the spektrafilm OFX plug-in's `shaders/vulkan/` tree
-(<https://github.com/chaert-s/spektrafilm-ofx>, GPL-3.0, Aedan Diez), pinned at
-`86476afc`. They are byte-for-byte identical to the submodule's GLSL.
+(<https://github.com/chaert-s/spektrafilm-ofx>, GPL-3.0, Aedan Diez), at commit
+`86476afc`. They are byte-for-byte copies of that tree's GLSL.
 
 The headless render test (`spektra-core/gpu/test/run_render_test.sh`) compiles
 all fourteen GLSL sources under `spektra-core/gpu/shaders/` to SPIR-V with

@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # generate_profile_curves.py — generate native C++ profile tables from Python
 # profile JSON files. Derived from chaert-s/spektrafilm-ofx
-# (GPL-3.0-or-later), pinned at upstream/spektrafilm-ofx (86476afc); kept
-# verbatim apart from this header so upstream merges stay bounded. The build
-# points SPEKTRAFILM_DATA_DIR at the vendored spektrafilm data
+# (GPL-3.0-or-later); kept verbatim apart from this header so upstream merges
+# stay bounded. The upstream/spektrafilm-ofx submodule pin is dropped; the
+# build points SPEKTRAFILM_DATA_DIR at the vendored spektrafilm data
 # (spektra-core/gpu/data/spektrafilm); see docs/VULKAN_GPU_PLAN.md "Profile
 # curves". THIRD-PARTY-NOTICES.md section 4.
 """Generate native C++ profile tables from Python profile JSON files."""

@@ -7,8 +7,8 @@ build/
 sf-win-src.zip
 gmon.out
 
-# python bytecode from the tools/ scripts — regenerated on every build, since
-# the build imports them (tools/sync_pack.py imports the bandpass merge)
+# python bytecode from the build's generator scripts — regenerated on every
+# build, since the build imports them as modules
 __pycache__/
 *.pyc
 

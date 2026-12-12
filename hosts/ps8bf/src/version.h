@@ -16,4 +16,4 @@
 #define SF_BUILD_STAMP __DATE__ " " __TIME__
 #endif
 #define SF_COMPANY "spektrafilm"
-#define SF_COPYRIGHT "Engine GPL-3.0-or-later; data pack CC BY-SA 4.0"
+#define SF_COPYRIGHT "Engine GPL-3.0-or-later; film data GPL v3.0 + CC BY-SA 4.0"

@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # ofx_stock_lists.py — shared OFX stock ordering for the self-contained native
-# plugin build. Derived from chaert-s/spektrafilm-ofx (GPL-3.0-or-later),
-# pinned at upstream/spektrafilm-ofx (86476afc); kept verbatim apart from this
-# header so upstream merges stay bounded. The renderer indexes the generated
-# profile arrays by the order defined here. THIRD-PARTY-NOTICES.md section 4.
+# plugin build. Derived from chaert-s/spektrafilm-ofx (GPL-3.0-or-later); kept
+# verbatim apart from this header so upstream merges stay bounded. The
+# upstream/spektrafilm-ofx submodule pin is dropped; the data the build reads is
+# vendored under spektra-core/gpu/data/spektrafilm. The renderer indexes the
+# generated profile arrays by the order defined here. THIRD-PARTY-NOTICES.md
+# section 4.
 """Shared OFX stock ordering for the self-contained native plugin build."""
 
 from __future__ import annotations
