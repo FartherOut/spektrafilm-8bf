@@ -1,6 +1,6 @@
 # Development plan
 
-Status: **current, 2026-12-11.** The forward-looking list: what is worth doing,
+Status: **current, 2026-12-12.** The forward-looking list: what is worth doing,
 what is waiting on something, and what is parked with a reason. v0.2.0 is
 shipped; nothing here is committed to a date.
 
@@ -161,6 +161,81 @@ inside, and each is stated where it is enforced.
      aperture plus rotational swirl (θ = k·r²), mapped to the OFX bokeh swirl and
      Petzval controls. Builds on E3; the research and the real-lens defaults are
      in `docs/EFFECTS_FAMILY_REFERENCES.md`.
+
+17. **The film-body effects family (light leaks, dust and scratches, sprocket
+    holes).** Scope confirmed 2026-12-12: three new effect categories that model
+    film-body, film-handling and presentation phenomena, the sibling of item 9's
+    lens framework. Where item 9 models what the lens does to the light, this
+    family models what the film body, the handling and the film strip itself do.
+    All three are to be as physically based as possible, built from published
+    research and standards rather than borrowed open-source material, and all
+    follow the E1 to E4 wiring pattern (parameter-block plumbing, a mapped
+    scratch parameter buffer, the spatial radius joined into
+    `estimateVulkanTileOverlap`), landing in `spektra-core/gpu/`. Each is
+    independently shippable and testable against the render harness. The research
+    for each is recorded inline below and joins `SOURCES.md` in the same commit
+    as its implementation, per the provenance discipline.
+
+    - **F1 Light leaks.** A light leak is stray light entering the light-tight
+      camera chamber through a gap (a worn seal, the back door, the cassette),
+      adding exposure to the film and fogging it. The physical model is
+      sensitometry: the leak adds a spatially varying stray-light field to the
+      scene exposure, `E_total = E_scene + E_leak(x)`, and the film's
+      characteristic (H&D / D-log E) curve maps the total to density, with
+      base-plus-fog as the floor. There is no dedicated light-leak research
+      paper; the model is built from sensitometry principles (Hurter and
+      Driffield's characteristic curve) and the well-documented practical
+      archetypes, and the plan says so plainly rather than overclaiming a
+      source. Design settled 2026-12-12: the leak is added in the **exposure
+      domain**, before the film's tone response, so it interacts with the
+      stock's curve (a high-contrast stock clips the leak differently from a
+      low-contrast one), which is the physically correct placement. The
+      controls: an amount (how much light comes in from the edges), a type (from
+      a veiled colour leak due to improper sealing to a harsh burning edge like
+      the start or end of a film roll), a seed to make the shape easily
+      changeable, and a base colour via a standard colour picker like the
+      halation one. A preset dropdown sits at the top, right below the enable
+      button, populated with the common light-leak archetypes rather than film
+      stocks (a light leak is a camera-body phenomenon, not an emulsion one):
+      veiled seal leak, cassette/back edge burn, start-of-roll flash burn,
+      hinge-side streak, and full-frame fog wash. Each archetype seeds a shape,
+      falloff and colour temperature; the stock still shapes how the leak
+      renders through its response curve.
+    - **F2 Dust, scratches and hairs.** Two physically distinct classes.
+      *In-camera* dust and hairs sit in the film gate or on the film during
+      exposure and occlude light, a multiplicative darkening that renders as
+      dark marks. *Post-development* scratches and abrasions are surface damage
+      to the developed emulsion that scatters scan light, an additive
+      brightening that renders as white marks. The research is strong here:
+      Ivanova, Williamson and Henderson 2023, "Simulating analogue film damage
+      to analyse and improve artefact restoration on high-resolution scans"
+      (Computer Graphics Forum 42(2), arXiv 2302.10004), gives physically
+      motivated per-artifact models for high-resolution scans; the
+      AbsoluteDegradation pipeline (arXiv 2607.02131) models scratches with a
+      physically grounded width (5 to 40 micrometres) and a sinc²-Gaussian
+      hybrid kernel standing in for the Fraunhofer diffraction point spread of a
+      narrow slit, and splits polarity bright (emulsion abrasion) against dark
+      (surface contamination); and the scratch-iridescence work (arXiv
+      1705.06086) covers wave-optical diffraction if the spectral sheen is
+      wanted later. Design settled 2026-12-12: one effect with a **stage**
+      control (in-camera or post-development) that sets the polarity and domain,
+      plus an optional "both" mode so the two classes can coexist, a seed to
+      quickly change the appearance, and density and size controls. Hairs get an
+      independent rim sub-option (on/off, count, which edge), modelling hairs
+      stuck in the film gate during loading and unloading.
+    - **F3 Sprocket holes and film edge.** The 135 format's perforation geometry
+      is exact and standardised: KS-1870, pitch 4.750 mm, perforation 2.794 mm
+      wide by 1.981 mm high (a rounded rectangle), film width 34.98 mm, eight
+      perforations per frame and three per frame along each edge, specified by
+      ANSI/SMPTE ST 139 (KS-type) and the KS-1870 standard. (ISO 491 is
+      motion-picture DH/BH, not this format.) This is a standards problem, not a
+      research-paper problem. Design settled 2026-12-12: a **separate category**
+      from the E1 film gate, which masks the image; F3 renders the film strip's
+      transport features in the edge margin outside the image area, turning the
+      gate's black border into a film strip, and can carry edge markings (frame
+      numbers, edge codes) as a later extension. 135 (KS-1870) is the only
+      format for the first cut; other gauges (120, 110, motion-picture KS/BH)
+      are a later extension.
 
 12. **Retire the CPU render path.** Decision of 2026-12-10: the GPU render path
     is the source of truth, the CPU path is no longer a parity oracle, and it is
