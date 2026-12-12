@@ -369,6 +369,43 @@ inside, and each is stated where it is enforced.
     redistributed) is not yet in the provenance ledger; Step C should record it
     there, with the Mallett and Yuksel (2019) citation for the basis numbers.
 
+18. **The effects GUI (hierarchical wiring of the effects family).** Scope
+    confirmed 2026-12-12: a dedicated phase that wires the whole effects family
+    (items 9 and 17) into the dialog, so the GUI grows as a structured hierarchy
+    rather than nine more sections tacked onto the end of the scrolling settings
+    column. It lands after all the effects implementation, once every parameter
+    that needs exposing exists, and before the final documentation phase, so the
+    wiring is done against a complete picture. The existing sections are left
+    exactly as they are; this phase adds the effects hierarchy alongside them.
+    The effects are GPU-only, so the bridge maps the parameter block straight to
+    the render params; the E1 to E4 parameters already exist in the block and the
+    F1 to F3 parameters arrive with their own implementations, so this phase is
+    the dialog side of the wiring.
+
+    - **The hierarchy.** "Effects" becomes a top-level collapsing header, a peer
+      of Halation, Grain and the rest. Inside it the effects are grouped into
+      categories, and each individual effect is a collapsible section in the same
+      style the dialog already uses, its knobs and dials hidden until it is
+      expanded. Every effect carries its own enable checkbox at the top of its
+      section, matching the "Enable halation" pattern; when an effect is off, all
+      of its settings grey out.
+    - **The categories.** Grouped by where the phenomenon sits in the imaging
+      chain. *Lens effects* (what the lens does to the light): Vignette, Lens
+      Distortion, Bokeh, Chromatic Aberration, Coma, Petzval swirl. *Camera body
+      effects* (what the camera body does): Film Gate, Light leaks. *Film
+      handling and presentation* (what the film strip picks up): Dust, scratches
+      and hairs; Sprocket holes and film edge. Film Gate and Vignette share the
+      E1 pass but are separate effects with separate enable flags, so they are
+      exposed separately and land in different categories.
+    - **The strength slider.** Artistic effects may carry a single strength
+      slider running 0 to 2, default 1, reading as 0% to 200%: an advanced
+      transparency control that scales the whole effect and can be pushed past
+      100% for an exaggerated look. Light leaks are the primary example. Effects
+      whose amount is physically meaningful (a vignette's aperture falloff, a
+      distortion's coefficients) expose their natural controls instead. Which
+      effects carry the slider is decided per effect during the phase, "if it is
+      pertinent".
+
 ### Complete milestones
 
 Shipped and kept here for reference; the CHANGELOG carries the record.
