@@ -278,6 +278,22 @@ inside, and each is stated where it is enforced.
     size of the vendored data (profiles, filters and the Hanatos LUT, on the
     order of 15 to 20 MB), a deliberate trade of size for self-containedness.
 
+    A related decision is deferred rather than part of these steps: whether to
+    remove the vendored darktable tree (`spektra-core/third_party/darktable/`,
+    with the two orphaned tests `spektra-core/tests/blur_test.c` and
+    `unsharp_test.c`) now that nothing compiled references it. The Mallett 2019
+    basis is independent of that tree. The GPU path computes the basis from the
+    colour-science library (`generate_profile_curves.py`,
+    `colour.recovery.MSDS_BASIS_FUNCTIONS_sRGB_MALLETT2019`), not from the baked
+    `spektra_mallett_basis.h`, so removing the tree would not remove the Mallett
+    2019 conversion method. If the tree is removed, `tools/gen_mallett_basis.py`
+    and the `upstream/spektrafilm-rs` fetch go with it, and the GUI credit string
+    (`sf_gui_imgui.cpp:2335`, "Mallett 2019 basis (turbasvin/spektrafilm-rs)")
+    must be re-attributed to Mallett and Yuksel (2019) and colour-science.
+    Separately, colour-science (BSD-3-Clause, a build-time tool that is not
+    redistributed) is not yet in the provenance ledger; Step C should record it
+    there, with the Mallett and Yuksel (2019) citation for the basis numbers.
+
 ### Complete milestones
 
 Shipped and kept here for reference; the CHANGELOG carries the record.
