@@ -263,13 +263,18 @@ here.
 
 ### Film Plane
 
-The enlarger's grip on the film itself: crop, scale and pan the film plane
-before the print stage. All three are no-ops at their defaults (scale 1,000,
-offsets 0,00), so an untouched block renders the plain simulation.
+The enlarger's grip on the film itself: the pixel size of the film plane and
+the position of the grain window on it. All three are no-ops at their defaults
+(scale 1,000, offsets 0,00), so an untouched block renders the plain
+simulation.
 
-- *Scale*: above 1 zooms in (cropping), below 1 zooms out.
-- *Offset X %* and *Offset Y %*: slide the film plane sideways or up and down,
-  as a percentage of the frame.
+- *Scale*: the film plane's pixel size. Grain and every blur radius measured
+  in micrometres (halation, scanner) are resolved against it, so a larger
+  scale makes those effects cover more pixels and read softer. Values below
+  1,000 clamp to 1,000; the picture itself is never rescaled.
+- *Offset X %* and *Offset Y %*: slide the grain synthesis window across the
+  film plane as a percentage of the frame. This repositions the grain pattern
+  only; the picture is never cropped, zoomed or panned by the film plane.
 
 ### Halation
 
