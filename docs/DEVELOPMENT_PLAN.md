@@ -459,6 +459,26 @@ inside, and each is stated where it is enforced.
       effects carry the slider is decided per effect during the phase, "if it is
       pertinent".
 
+     **Done 2026-12-13.** The hierarchy landed as the last group of the
+     settings column, a peer of the existing sections, which are untouched:
+     Effects > Lens effects (Vignette, Lens distortion, Bokeh, Chromatic
+     aberration, Coma, Petzval swirl), Camera body effects (Film gate, Light
+     leaks), Film handling and presentation (Dust, scratches and hairs;
+     Sprocket holes and film edge). Each effect is a collapsing section with
+     its enable checkbox at the top; its rows grey out while it is off, and
+     the hairs rows nest under both the dust enable and the hairs enable,
+     matching the renderer, where hairs only render under the dust flag. The
+     gate ratio set is the aspect-ratio table of `docs/EFFECTS_FAMILY_REFERENCES.md`;
+     slider ranges and defaults mirror `sf_params_init()` and
+     `sf_params_validate()` exactly; the seeds follow the grain_seed precedent
+     (0..1,000,000). The strength-slider decision, per the bullet above: no
+     effect carries a second 0..2 strength multiplier. Every artistic effect
+     already has its own strength knob (light leaks' amount, chromatic
+     aberration's and coma's mix), so a transparency multiplier on top would
+     be a redundant dial, and pushing light leaks past amount 1 would re-open
+     the committed F1 parameter semantics; the natural controls are exposed
+     instead, which the bullet explicitly allows.
+
 ### Complete milestones
 
 Shipped and kept here for reference; the CHANGELOG carries the record.

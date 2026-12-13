@@ -479,6 +479,44 @@ static const char *const SF_HALATION_PROFILE_LABELS[] = {
 };
 #define SF_HALATION_PROFILE_COUNT 7
 
+/* Effects family combo sets (the Effects hierarchy, docs/DEVELOPMENT_PLAN.md
+ * item 18). The gate ratio set is the aspect-ratio table decided 2026-12-10
+ * (docs/EFFECTS_FAMILY_REFERENCES.md); the distortion types follow the shader's
+ * own order (Nuke radial, then the five lensfun fisheye projections); the leak
+ * archetypes are the five F1 failure modes; the dust stage is the F2 polarity
+ * split (in-camera darkening, post-development brightening, both); the hair
+ * edge is the rim sub-option of the F2 hairs. */
+static const char *const SF_GATE_RATIO_LABELS[] = {
+  "Original", "135 (3:2)", "126 (1:1)", "4x5 (5:4)", "Academy (1.37:1)",
+  "1.85:1", "2.39:1", "2.20:1", "IMAX (1.43:1)", "Cinerama (2.59:1)"
+};
+#define SF_GATE_RATIO_COUNT 10
+
+static const char *const SF_GATE_ORIENTATION_LABELS[] = { "Landscape", "Portrait" };
+#define SF_GATE_ORIENTATION_COUNT 2
+
+static const char *const SF_DISTORTION_TYPE_LABELS[] = {
+  "Nuke radial", "Equisolid", "Equidistant", "Stereographic", "Orthographic",
+  "Rectilinear"
+};
+#define SF_DISTORTION_TYPE_COUNT 6
+
+static const char *const SF_LEAK_TYPE_LABELS[] = {
+  "Veiled seal", "Cassette burn", "Start-of-roll flash", "Hinge streak",
+  "Full-frame fog"
+};
+#define SF_LEAK_TYPE_COUNT 5
+
+static const char *const SF_DUST_STAGE_LABELS[] = {
+  "In-camera", "Post-development", "Both"
+};
+#define SF_DUST_STAGE_COUNT 3
+
+static const char *const SF_HAIR_EDGE_LABELS[] = {
+  "No rim", "Rim one side", "Rim other side"
+};
+#define SF_HAIR_EDGE_COUNT 3
+
 /* Settings-row geometry, in em, so a row holds its text at any font size or
  * DPI (the UI font scales with DPI, and these columns used to be fixed pixels
  * sized for the 12 px font of the first ImGui dialog):
@@ -2161,6 +2199,342 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "feasibility work pending). Default off.", &changed);
     sf_row_f("IR cut nm", &b->camera_ir_cut_nm, 600.0f, 760.0f, 675.0f, "%.0f",
              "IR cut centre wavelength, nm. Default 675, range 600..760.", &changed);
+  }
+
+  /* ---------------------------------------------------------------- Effects */
+  /* The effects family as a hierarchy (docs/DEVELOPMENT_PLAN.md item 18), a
+   * peer of the sections above, grouped by where the phenomenon sits in the
+   * imaging chain: the lens, the camera body, the film strip. Each effect is a
+   * collapsing section in the house style with its enable checkbox at the top;
+   * while the effect is off its rows grey out, so the pane reads as the state
+   * of the chain at a glance. The effects are GPU-only: the block maps straight
+   * to the render params through sf_gpu_params.cpp, nothing else to wire. */
+  if(sf_group_header("Effects", NULL))
+  {
+    /* ------------------------------------------------------- Lens effects */
+    if(sf_group_header("Lens effects", NULL))
+    {
+      if(sf_group_header("Vignette", NULL))
+      {
+        sf_row_check("Enable vignette", &b->vignette_on,
+                     "Radial darkening towards the frame corners, the way "
+                     "light falls off in a lens. Default off.", &changed);
+        ImGui::BeginDisabled(b->vignette_on == 0);
+        sf_row_f("Amount", &b->vignette_amount, 0.0f, 1.0f, 0.5f, "%.3f",
+                 "Overall darkening strength; 0 is off. Default 0,500.", &changed);
+        sf_row_f("Roundness", &b->vignette_roundness, 0.0f, 1.0f, 1.0f, "%.3f",
+                 "Superellipse roundness of the falloff; 1 is round, 0 is "
+                 "rectangular. Default 1,000.", &changed);
+        sf_row_f("Midpoint", &b->vignette_midpoint, 0.0f, 1.0f, 0.5f, "%.3f",
+                 "Where the falloff begins; 0 at the centre, 1 at the edge. "
+                 "Default 0,500.", &changed);
+        sf_row_f("Softness", &b->vignette_softness, 0.0f, 1.0f, 0.5f, "%.3f",
+                 "Feather of the falloff edge. Default 0,500.", &changed);
+        sf_row_f("F-stop", &b->vignette_fstop, 0.0f, 128.0f, 0.0f, "%.2f",
+                 "Aperture f-number for the natural lens falloff; 0 bypasses "
+                 "it. Default 0.", &changed);
+        sf_row_f("Focal length", &b->vignette_focal_length, 0.0f, 4000.0f,
+                 0.0f, "%.0f",
+                 "Focal length in mm for the natural lens falloff; 0 bypasses "
+                 "it. Default 0.", &changed);
+        sf_row_f("Mechanical", &b->vignette_mechanical, 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Mechanical vignetting from the barrel. Default 0.", &changed);
+        sf_row_f("Cat's eye", &b->vignette_cat_eye, 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Cat's-eye clipping of the falloff towards the corners. "
+                 "Default 0.", &changed);
+        sf_row_f("Edge darkening", &b->vignette_edge_darkening, 0.0f, 1.0f,
+                 0.0f, "%.3f",
+                 "Extra darkening on top of the falloff, at the corners. "
+                 "Default 0.", &changed);
+        ImGui::EndDisabled();
+      }
+
+      if(sf_group_header("Lens distortion", NULL))
+      {
+        sf_row_check("Enable lens distortion", &b->distortion_on,
+                     "Geometric warp of the frame: the Nuke radial model or "
+                     "one of the five lensfun fisheye projections. Runs "
+                     "before the gate and the vignette. Default off.", &changed);
+        ImGui::BeginDisabled(b->distortion_on == 0);
+        sf_row_combo("Type", &b->distortion_type, SF_DISTORTION_TYPE_LABELS,
+                     SF_DISTORTION_TYPE_COUNT,
+                     "Distortion model. Default Nuke radial.", &changed);
+        sf_row_f("K1", &b->distortion_k1, -10.0f, 10.0f, 0.0f, "%.4f",
+                 "First radial distortion coefficient. Default 0.", &changed);
+        sf_row_f("K2", &b->distortion_k2, -10.0f, 10.0f, 0.0f, "%.4f",
+                 "Second radial distortion coefficient. Default 0.", &changed);
+        sf_row_f("Centre X", &b->distortion_cx, -1.0f, 1.0f, 0.0f, "%.3f",
+                 "Distortion centre, normalised; 0 is the frame centre. "
+                 "Default 0.", &changed);
+        sf_row_f("Centre Y", &b->distortion_cy, -1.0f, 1.0f, 0.0f, "%.3f",
+                 "Distortion centre, normalised; 0 is the frame centre. "
+                 "Default 0.", &changed);
+        sf_row_f("Squeeze", &b->distortion_squeeze, 0.001f, 100.0f, 1.0f, "%.3f",
+                 "Anamorphic squeeze; 1 is none. Default 1,000.", &changed);
+        sf_row_f("Twist", &b->distortion_twist, -360.0f, 360.0f, 0.0f, "%.1f",
+                 "Twist in degrees. Default 0.", &changed);
+        sf_row_f("Scale X", &b->distortion_scale_x, 0.01f, 100.0f, 1.0f, "%.3f",
+                 "Horizontal scale; 1 is none. Default 1,000.", &changed);
+        sf_row_f("Scale Y", &b->distortion_scale_y, 0.01f, 100.0f, 1.0f, "%.3f",
+                 "Vertical scale; 1 is none. Default 1,000.", &changed);
+        sf_row_f("Asymmetric X", &b->distortion_ax, -10.0f, 10.0f, 0.0f, "%.4f",
+                 "Asymmetric (decentering) distortion X. Default 0.", &changed);
+        sf_row_f("Asymmetric Y", &b->distortion_ay, -10.0f, 10.0f, 0.0f, "%.4f",
+                 "Asymmetric (decentering) distortion Y. Default 0.", &changed);
+        sf_row_f("Focal length", &b->distortion_focal_length, 0.0f, 1000.0f,
+                 0.0f, "%.0f",
+                 "Fisheye projection focal length in mm; used by the fisheye "
+                 "types. Default 0.", &changed);
+        ImGui::EndDisabled();
+      }
+
+      if(sf_group_header("Bokeh", NULL))
+      {
+        sf_row_check("Enable bokeh", &b->bokeh_on,
+                     "Defocus blur with a chosen aperture shape. There is no "
+                     "depth map, so the circle of confusion follows a "
+                     "field-curvature profile from the frame centre. Runs "
+                     "before the gate. Default off.", &changed);
+        ImGui::BeginDisabled(b->bokeh_on == 0);
+        sf_row_f("Radius", &b->bokeh_radius, 0.0f, 128.0f, 24.0f, "%.1f",
+                 "Peak defocus radius in pixels. Default 24.", &changed);
+        sf_row_f("Field power", &b->bokeh_field_power, 0.0f, 4.0f, 2.0f, "%.2f",
+                 "Radial profile exponent of the defocus; 2 is the Petzval "
+                 "r-squared sag. Default 2,00.", &changed);
+        sf_row_i("Blades", &b->bokeh_blades, 0, 20, 0,
+                 "Aperture blade count; 0 is a circular aperture, 3 to 20 a "
+                 "polygon. Default 0.", &changed);
+        sf_row_f("Curvature", &b->bokeh_curvature, 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Blade curvature; 0 keeps the blades straight. Default 0.", &changed);
+        sf_row_f("Rotation", &b->bokeh_rotation, -360.0f, 360.0f, 0.0f, "%.1f",
+                 "Aperture rotation in degrees. Default 0.", &changed);
+        sf_row_f("Cat's eye", &b->bokeh_cat_eye, 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Cat's-eye ellipsing of the aperture towards the corners. "
+                 "Default 0.", &changed);
+        sf_row_f("Rim bias", &b->bokeh_rim_bias, 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Brightness bias towards the aperture rim. Default 0.", &changed);
+        sf_row_f("Highlight response", &b->bokeh_highlight_response,
+                 0.0f, 1.0f, 0.0f, "%.3f",
+                 "How much highlights drive the defocus. Default 0.", &changed);
+        sf_row_f("Obstruction", &b->bokeh_obstruction, 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Central obstruction of the aperture, as in a catadioptric "
+                 "lens. Default 0.", &changed);
+        sf_row_f("Softness", &b->bokeh_softness, 0.0f, 1.0f, 0.1f, "%.3f",
+                 "Softness of the aperture edge. Default 0,100.", &changed);
+        ImGui::EndDisabled();
+      }
+
+      if(sf_group_header("Chromatic aberration", NULL))
+      {
+        sf_row_check("Enable chromatic aberration",
+                     &b->chromatic_aberration_on,
+                     "Chromatic aberration: a per-channel lateral split plus "
+                     "a per-channel axial defocus. Runs before the gate. "
+                     "Default off.", &changed);
+        ImGui::BeginDisabled(b->chromatic_aberration_on == 0);
+        sf_row_f("Lateral R", &b->chromatic_aberration_lateral_amount_r,
+                 -0.1f, 0.1f, 0.0f, "%.4f",
+                 "Red channel radial split amount; a real lens sits within "
+                 "about +/-0,01. Default 0.", &changed);
+        sf_row_f("Lateral B", &b->chromatic_aberration_lateral_amount_b,
+                 -0.1f, 0.1f, 0.0f, "%.4f",
+                 "Blue channel radial split amount; a real lens sits within "
+                 "about +/-0,01. Default 0.", &changed);
+        sf_row_f("Edge bias", &b->chromatic_aberration_edge_bias,
+                 0.5f, 4.0f, 2.0f, "%.2f",
+                 "Radial profile exponent of the lateral split. Default 2,00.", &changed);
+        sf_row_f("Tangential", &b->chromatic_aberration_tangential,
+                 -0.01f, 0.01f, 0.0f, "%.4f",
+                 "Tangential shear (ACM style). Default 0.", &changed);
+        sf_row_f("Axial amount", &b->chromatic_aberration_axial_amount,
+                 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Per-channel axial defocus difference. Default 0.", &changed);
+        sf_row_f("Axial radius", &b->chromatic_aberration_axial_radius,
+                 0.0f, 64.0f, 0.0f, "%.1f",
+                 "Peak axial defocus radius in pixels. Default 0.", &changed);
+        sf_row_f("Axial field power", &b->chromatic_aberration_axial_field_power,
+                 0.0f, 4.0f, 2.0f, "%.2f",
+                 "Radial profile exponent of the axial defocus. Default 2,00.", &changed);
+        sf_row_f("Purple fringe", &b->chromatic_aberration_purple_fringe,
+                 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Purple fringe tint of the lateral split. Default 0.", &changed);
+        sf_row_f("Colour blur", &b->chromatic_aberration_colour_blur,
+                 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Desaturation of the fringes towards the luminance. Default 0.", &changed);
+        sf_row_f("Mix", &b->chromatic_aberration_mix, 0.0f, 1.0f, 1.0f, "%.3f",
+                 "Overall mix of the pass. Default 1,000.", &changed);
+        ImGui::EndDisabled();
+      }
+
+      if(sf_group_header("Coma", NULL))
+      {
+        sf_row_check("Enable coma", &b->coma_on,
+                     "Third-order Seidel coma: off-axis points smear into "
+                     "comets. Runs before the gate. Default off.", &changed);
+        ImGui::BeginDisabled(b->coma_on == 0);
+        sf_row_f("Amount", &b->coma_amount, 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Peak coma amount. Default 0.", &changed);
+        sf_row_f("Field power", &b->coma_field_power, 0.0f, 4.0f, 1.0f, "%.2f",
+                 "Radial profile exponent of the coma. Default 1,00.", &changed);
+        sf_row_f("Onset", &b->coma_onset, 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Radial onset; where the coma begins towards the edge. "
+                 "Default 0.", &changed);
+        sf_row_f("Orientation", &b->coma_orientation, -180.0f, 180.0f, 0.0f, "%.1f",
+                 "Rotation of the comet tail in degrees. Default 0.", &changed);
+        sf_row_f("Tangential spread", &b->coma_tangential_spread,
+                 0.0f, 2.0f, 1.0f, "%.3f",
+                 "Tangential spread of the tail; 1 is the physical Seidel "
+                 "law. Default 1,000.", &changed);
+        sf_row_f("RGB scale", &b->coma_rgb_scale, -1.0f, 1.0f, 0.0f, "%.3f",
+                 "Chromatic difference of coma; the RGB split of the comet. "
+                 "Default 0.", &changed);
+        sf_row_check("Shared pupil", &b->coma_shared_pupil,
+                     "Share the sampling offsets between the channels; on "
+                     "keeps the comet's colour together. Default on.", &changed);
+        sf_row_f("Radius", &b->coma_radius, 0.0f, 64.0f, 0.0f, "%.1f",
+                 "Peak displacement in pixels. Default 0.", &changed);
+        sf_row_f("Mix", &b->coma_mix, 0.0f, 1.0f, 1.0f, "%.3f",
+                 "Overall mix of the pass. Default 1,000.", &changed);
+        ImGui::EndDisabled();
+      }
+
+      if(sf_group_header("Petzval swirl", NULL))
+      {
+        sf_row_check("Enable Petzval swirl", &b->swirl_on,
+                     "Rotational swirl of the vintage Petzval portrait lens. "
+                     "It rides the bokeh pass, so it only shows while bokeh "
+                     "is on. Default off.", &changed);
+        ImGui::BeginDisabled(b->swirl_on == 0);
+        sf_row_f("Strength", &b->swirl_strength, -180.0f, 180.0f, 0.0f, "%.1f",
+                 "Rotation at the field edge in degrees; negative reverses "
+                 "the swirl. Default 0.", &changed);
+        ImGui::EndDisabled();
+      }
+    }
+
+    /* ------------------------------------------------- Camera body effects */
+    if(sf_group_header("Camera body effects", NULL))
+    {
+      if(sf_group_header("Film gate", NULL))
+      {
+        sf_row_check("Enable film gate", &b->film_gate_on,
+                     "Rounded-rectangle mask of the frame, as in a scanner or "
+                     "a copy stand. Default off.", &changed);
+        ImGui::BeginDisabled(b->film_gate_on == 0);
+        sf_row_combo("Ratio", &b->film_gate_ratio, SF_GATE_RATIO_LABELS,
+                     SF_GATE_RATIO_COUNT,
+                     "Frame aspect ratio; Original leaves the input frame "
+                     "untouched. Default Original.", &changed);
+        sf_row_combo("Orientation", &b->film_gate_orientation,
+                     SF_GATE_ORIENTATION_LABELS, SF_GATE_ORIENTATION_COUNT,
+                     "Landscape or portrait; square formats are unaffected. "
+                     "Default Landscape.", &changed);
+        sf_row_f("Corner radius", &b->film_gate_corner_radius, 0.0f, 1.0f,
+                 0.0f, "%.3f",
+                 "Corner radius as a fraction of the short side. Default 0.", &changed);
+        sf_row_f("Softness", &b->film_gate_softness, 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Feather of the gate edge. Default 0.", &changed);
+        sf_row_f("Padding", &b->film_gate_padding, 0.0f, 0.95f, 0.0f, "%.3f",
+                 "Shrink the gate by this fraction of its size. Default 0.", &changed);
+        sf_row_check("Black outside", &b->film_gate_black_outside,
+                     "Black the area outside the gate. Default on.", &changed);
+        sf_row_check("Affect distortion", &b->film_gate_affect_distortion,
+                     "Clip the lens distortion warp to the gate region. "
+                     "Default on.", &changed);
+        sf_row_check("Affect vignette", &b->film_gate_affect_vignette,
+                     "Clip the vignette to the gate region. Default on.", &changed);
+        sf_row_check("Affect bokeh", &b->film_gate_affect_bokeh,
+                     "Clip the bokeh pass to the gate region. Default on.", &changed);
+        sf_row_check("Affect coma", &b->film_gate_affect_coma,
+                     "Clip the coma pass to the gate region. Default on.", &changed);
+        ImGui::EndDisabled();
+      }
+
+      if(sf_group_header("Light leaks", NULL))
+      {
+        sf_row_check("Enable light leaks", &b->film_leaks_on,
+                     "Stray light reaching the film through a bad seal or a "
+                     "leak in the camera body, added to the scene exposure "
+                     "before the film's tone response. Default off.", &changed);
+        ImGui::BeginDisabled(b->film_leaks_on == 0);
+        sf_row_f("Amount", &b->film_leak_amount, 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Leak strength. Default 0.", &changed);
+        sf_row_combo("Type", &b->film_leak_type, SF_LEAK_TYPE_LABELS,
+                     SF_LEAK_TYPE_COUNT,
+                     "Leak archetype. The seed picks which frame edge a "
+                     "directional leak comes from. Default Veiled seal.", &changed);
+        sf_row_i("Seed", &b->film_leak_seed, 0, 1000000, 1,
+                 "Seed of the leak field; for directional leaks it also picks "
+                 "the frame edge. Default 1.", &changed);
+        sf_row_f("Colour R", &b->film_leak_color_r, 0.0f, 1.0f, 1.0f, "%.3f",
+                 "Leak colour, linear; the default is the warm tone of a bad "
+                 "seal. Default 1,000.", &changed);
+        sf_row_f("Colour G", &b->film_leak_color_g, 0.0f, 1.0f, 0.85f, "%.3f",
+                 "Leak colour, linear. Default 0,850.", &changed);
+        sf_row_f("Colour B", &b->film_leak_color_b, 0.0f, 1.0f, 0.6f, "%.3f",
+                 "Leak colour, linear. Default 0,600.", &changed);
+        ImGui::EndDisabled();
+      }
+    }
+
+    /* --------------------------------------- Film handling and presentation */
+    if(sf_group_header("Film handling and presentation", NULL))
+    {
+      if(sf_group_header("Dust, scratches and hairs", NULL))
+      {
+        sf_row_check("Enable dust, scratches and hairs", &b->film_dust_on,
+                     "Dust, scratches and hairs on the film. The stage sets "
+                     "when they act: in-camera particles darken the scene "
+                     "before development; post-development scratches abrade "
+                     "the emulsion and brighten at the scan. Default off.", &changed);
+        ImGui::BeginDisabled(b->film_dust_on == 0);
+        sf_row_combo("Stage", &b->film_dust_stage, SF_DUST_STAGE_LABELS,
+                     SF_DUST_STAGE_COUNT,
+                     "In-camera darkens before development, post-development "
+                     "brightens at the scan, Both runs each. Default "
+                     "In-camera.", &changed);
+        sf_row_i("Seed", &b->film_dust_seed, 0, 1000000, 1,
+                 "Seed of the particle field. Default 1.", &changed);
+        sf_row_f("Density", &b->film_dust_density, 0.0f, 64.0f, 0.0f, "%.1f",
+                 "Dust particle count. Default 0.", &changed);
+        sf_row_f("Size", &b->film_dust_size, 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Dust size scale. Default 0.", &changed);
+        sf_row_i("Scratch count", &b->film_scratch_count, 0, 16, 0,
+                 "Post-development scratch count. Default 0.", &changed);
+        sf_row_f("Scratch width um", &b->film_scratch_width_um,
+                 0.5f, 200.0f, 5.0f, "%.1f",
+                 "Scratch width in micrometres. Default 5,0.", &changed);
+        sf_row_check("Hairs", &b->film_hair_on,
+                     "Render hairs as well as dust and scratches. Default "
+                     "off.", &changed);
+        ImGui::BeginDisabled(b->film_hair_on == 0);
+        sf_row_i("Hair count", &b->film_hair_count, 0, 8, 0,
+                 "Hair count. Default 0.", &changed);
+        sf_row_combo("Hair edge", &b->film_hair_edge, SF_HAIR_EDGE_LABELS,
+                     SF_HAIR_EDGE_COUNT,
+                     "Rim light on one side of each hair, the way a hair "
+                     "stuck in the film gate catches the light. Default No "
+                     "rim.", &changed);
+        ImGui::EndDisabled();
+        ImGui::EndDisabled();
+      }
+
+      if(sf_group_header("Sprocket holes and film edge", NULL))
+      {
+        sf_row_check("Enable sprocket holes and film edge",
+                     &b->film_sprocket_on,
+                     "Presentation overlay in the edge margin: tints the film "
+                     "base and punches the 135 perforation rows through it. "
+                     "Assumes the canvas spans the film width, as a scan with "
+                     "margins does; the image area is untouched. Default off.",
+                     &changed);
+        ImGui::BeginDisabled(b->film_sprocket_on == 0);
+        sf_row_f("Base density", &b->film_sprocket_base_density,
+                 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Tint density of the film base in the margin. Default 0.", &changed);
+        ImGui::EndDisabled();
+      }
+    }
   }
 
   /* How long the preview waits depends on how the change arrived. A slider
