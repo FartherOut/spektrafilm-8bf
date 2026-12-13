@@ -490,6 +490,71 @@ bool runProcessNegativeRender(const char *resourceDir) {
     std::printf("processneg control %s: min=%.6f max=%.6f mean=%.6f\n", labels[s], lo, hi,
                 sum / (static_cast<double>(destination.size()) / 4.0 * 3.0));
   }
+
+  /* Photo-like positive control: a real photo concentrates on mid-to-high
+   * tones with smooth scene structure instead of a full-range ramp. Mode 2
+   * reads its input as negative light, so this shows what the semantics do to
+   * a positive photo: a pale, low-contrast print carrying the photo's own
+   * tones, not unreadable garbage. */
+  {
+    std::vector<float> photoSource(static_cast<size_t>(width) * height * 4, 0.0f);
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x) {
+        float *px = &photoSource[(static_cast<size_t>(y) * width + x) * 4];
+        const float fx = static_cast<float>(x) / static_cast<float>(width);
+        const float fy = static_cast<float>(y) / static_cast<float>(height);
+        const float ripple = 0.05f * std::sin(fy * 21.0f + 1.6f * std::sin(fx * 8.0f));
+        const float band = 0.16f * std::exp(-((fy - 0.5f) * (fy - 0.5f)) / 0.004f);
+        const char *brightEnv = std::getenv("SPEKTRAFILM_PNEG_PHOTO_BRIGHT");
+        const float bright = brightEnv != nullptr ? std::atof(brightEnv) : 0.0f;
+        px[0] = std::min(0.62f + bright + ripple, 1.0f);
+        px[1] = std::min(0.64f + bright + ripple + band, 1.0f);
+        px[2] = std::min(0.58f + bright + ripple, 1.0f);
+        px[3] = 1.0f;
+      }
+    }
+    spektrafilm::ImageView photoSrc = src;
+    photoSrc.data = photoSource.data();
+    std::fill(destination.begin(), destination.end(), 0.0f);
+    if (!renderer.render(photoSrc, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "process-negative photo control (%s) failed: %s\n", labels[s],
+                   renderer.lastError().c_str());
+      return false;
+    }
+    float lo[3] = {1.0e30f, 1.0e30f, 1.0e30f};
+    float hi[3] = {-1.0e30f, -1.0e30f, -1.0e30f};
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      for (int c = 0; c < 3; ++c) {
+        const float v = destination[i + static_cast<size_t>(c)];
+        lo[c] = std::min(lo[c], v);
+        hi[c] = std::max(hi[c], v);
+      }
+    }
+    for (int c = 0; c < 3; ++c) {
+      std::printf("processneg photo %s channel %d: min=%.6f max=%.6f\n", labels[s], c, lo[c], hi[c]);
+    }
+    if (const char *dump = std::getenv("SPEKTRAFILM_DUMP_PPM"); dump != nullptr && *dump != '\0') {
+      char path[512];
+      std::snprintf(path, sizeof(path), "%s.photo.%s", dump, labels[s]);
+      std::FILE *f = std::fopen(path, "wb");
+      if (f == nullptr) {
+        std::fprintf(stderr, "cannot open PPM dump %s\n", path);
+        return false;
+      }
+      std::fprintf(f, "P6\n%d %d\n255\n", width, height);
+      for (size_t i = 0; i < destination.size(); i += 4) {
+        unsigned char px[3];
+        for (int c = 0; c < 3; ++c) {
+          const float v = destination[i + static_cast<size_t>(c)];
+          const float clamped = std::min(std::max(v, 0.0f), 1.0f);
+          px[c] = static_cast<unsigned char>(lroundf(clamped * 255.0f));
+        }
+        std::fwrite(px, 1, 3, f);
+      }
+      std::fclose(f);
+      std::printf("processneg photo dump written to %s\n", path);
+    }
+  }
   }
 
   (void)resourceDir;

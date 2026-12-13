@@ -122,7 +122,9 @@ those readings mean and what to do when one of them is not what you expect.
   print, giving you the developed negative. **Process negative** is its own
   path: the processed negative is printed through a neutral paper weighting,
   the way a process-negative scan is made, without the film's grain, halation,
-  diffusion or DIR couplers.
+  diffusion or DIR couplers. It reads its input as negative light, so feed it a
+  negative scan: give it a positive photo and the treatment inverts the frame
+  into a pale, washed-out print.
 - *Scan negative*: only read while the mode is Print simulation, where it drops
   the print stage.
 - *Invert scanned negative*: turns the scanned negative the right way round.
