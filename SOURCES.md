@@ -262,13 +262,13 @@ since been dropped (see "Data submodules (removed)" above).
 ## Vendored GPU shaders (the ten OFX compute shaders)
 
 The Vulkan renderer's ten core compute shaders are vendored at
-`spektra-core/gpu/shaders/`, alongside our own five effects shaders, copied
-file-by-file from the spektrafilm OFX plug-in's `shaders/vulkan/` tree
-(<https://github.com/chaert-s/spektrafilm-ofx>, GPL-3.0, Aedan Diez), at commit
+`spektra-core/gpu/shaders/`, alongside our own seven effects and film-body
+shaders, copied file-by-file from the spektrafilm OFX plug-in's `shaders/vulkan/`
+tree (<https://github.com/chaert-s/spektrafilm-ofx>, GPL-3.0, Aedan Diez), at commit
 `86476afc`. They are byte-for-byte copies of that tree's GLSL.
 
 The headless render test (`spektra-core/gpu/test/run_render_test.sh`) compiles
-all fifteen GLSL sources under `spektra-core/gpu/shaders/` to SPIR-V with
+all seventeen GLSL sources under `spektra-core/gpu/shaders/` to SPIR-V with
 `glslc`; the shipping build embeds the committed SPIR-V modules under
 `spektra-core/gpu/resources/shaders/`, which are byte-identical to that output.
 The compiled modules are derivative works under the OFX tree's GPL-3.0-or-later;

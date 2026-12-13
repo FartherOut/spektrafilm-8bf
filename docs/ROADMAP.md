@@ -3,22 +3,25 @@
 **Status:** ✅ **Historical.** This is how the port got from nothing to a
 working plug-in: the research pass of 2026-10-10, the decisions it led to, and
 the dated `Update` banners that record what changed as the phases landed. The
-phased plan in §8 completed at **v0.1.0**; the plug-in is now at **v0.2.0**.
+phased plan in §8 completed at **v0.1.0**; **0.3.0 is in preparation** (GPU
+render path, Effects family, film-body family).
 **Date:** 2026-10-10 (banners through 2026-12-02)
 
 > **This file is frozen.** It stays because it is the only record of *why* the
 > port is shaped the way it is — a `.8bf` host over a platform-neutral engine
 > library, a CPU seed rather than a GPU one, what was cut and on what evidence.
-> `docs/CONVENTIONS.md` leans on that when it explains publishing without
+> `CONVENTIONS.md` leans on that when it explains publishing without
 > development history. So the body is not rewritten, and **no new work is
-> planned here**: current state lives in `docs/` (index: `docs/README.md`) and
-> future work in `docs/DEVELOPMENT_PLAN.md`.
+> planned here**: current state lives in this folder (index: `README.md`) and
+> future work in `DEVELOPMENT_PLAN.md`. Moved here from the project root on
+> 2026-12-13 (release documentation pass); the tree diagram in the body is a
+> snapshot of the old root layout and is not updated.
 >
 > Two sections remain authorities that other docs cite: **§2.1** (the v1
 > feature and scope decision) and **§5** (the update workflow for a new OFX
 > drop). Locked scope is not permanently excluded scope: the Effects family, for
 > instance, was cut for evidence and effort, not on principle, and
-> `docs/DEVELOPMENT_PLAN.md` keeps it alive as a candidate.
+> `DEVELOPMENT_PLAN.md` keeps it alive as a candidate.
 
 > **Update 2026-12-02 — the DIR coupler edge band, re-measured: the note
 > below is right about the cause and wrong about the size.** The `~+55 %`
@@ -28,11 +31,11 @@ phased plan in §8 completed at **v0.1.0**; the plug-in is now at **v0.2.0**.
 > which 0→150 hides by clipping the dark side. The diagnosis below holds: the
 > cause is the coupler diffusion, and the engine is byte-identical to the
 > reference, so nothing here changes. Method and full numbers, including what
-> still needs establishing, are in **`docs/DIR_COUPLER_EDGE_FINDINGS.md`**;
+> still needs establishing, are in **`DIR_COUPLER_EDGE_FINDINGS.md`**;
 > `tools/edge_overshoot.py` reproduces every figure. **Closed:** the *to
 > explore* action below, raising this with the OFX authors, is dropped. What is
 > left is our own comparison against a renderer that is not our engine, which
-> is the golden-image parity item in `docs/DEVELOPMENT_PLAN.md`.
+> is the golden-image parity item in `DEVELOPMENT_PLAN.md`.
 
 > **Update 2026-11-09 — DIR coupler edge overshoot: investigated, kept, to be
 > raised upstream.** A user report: with halation, grain and every other spatial
@@ -54,10 +57,10 @@ phased plan in §8 completed at **v0.1.0**; the plug-in is now at **v0.2.0**.
 
 > **Update 2026-11-08 — keyboard: no key applies the dialog.** The line below
 > ("keyboard navigation (Enter accepts / Esc cancels)") and the same wording in
-> `docs/GUI_ROADMAP.md` are superseded: Enter no longer accepts, and OK and
+> `GUI_ROADMAP.md` are superseded: Enter no longer accepts, and OK and
 > Cancel are excluded from keyboard focus so no key can start the render or
 > dismiss the window. Esc still cancels. Number boxes commit when the field is
-> finished with, not per keystroke. Current rule: `docs/CONVENTIONS.md` §*GUI*.
+> finished with, not per keystroke. Current rule: `CONVENTIONS.md` §*GUI*.
 
 > **Update 2026-11-06 — post-review round: input guardrails, display locale,
 > fresh-clone verification.** A Windows review round after the v0.1.0 sign-off.
@@ -76,7 +79,7 @@ phased plan in §8 completed at **v0.1.0**; the plug-in is now at **v0.2.0**.
 > shows no codepage mojibake. **Verified on Windows 11 + Affinity from a
 > fresh-clone tree with VS 2026:** first configure derives the pack with the
 > same content hash as the Linux machine, `warnings 5 (warning C4068 x5)`,
-> errors 0, imports KERNEL32/USER32/GDI32. Details: `CHANGELOG.md`.
+> errors 0, imports KERNEL32/USER32/GDI32. Details: `../CHANGELOG.md`.
 
 > **Update 2026-11-04 — v0.1.0: modernization + GUI/preview polish, feature complete.** A final
 > pass took the plug-in from "works" to "shipped". **Build:** the MSVC shipping build now defaults
@@ -99,8 +102,8 @@ phased plan in §8 completed at **v0.1.0**; the plug-in is now at **v0.2.0**.
 > shows Spektrafilm once (PiPL `catg` = "Film Simulation", item `name` = "Spektrafilm" — Affinity
 > always nests each `.8bf` under a category submenu). **Result: v0.1.0, feature complete for the
 > locked §2.1 scope.** Only optional OFX-GPU golden-image parity, the licensed APD spectral table,
-> and the deliberately out-of-scope GPU-only features remain (§8 Phase 4; `hosts/ps8bf/README.md`
-> §*Still open*). Release notes: `CHANGELOG.md`, `docs/GUI_ROADMAP.md` §13.
+> and the deliberately out-of-scope GPU-only features remain (§8 Phase 4; `../hosts/ps8bf/README.md`
+> §*Still open*). Release notes: `../CHANGELOG.md`, `GUI_ROADMAP.md` §13.
 
 > **Update 2026-10-18 — bug hunt / hardening pass complete (Windows-verified).** The pre-ship
 > review fixed every bug found. Two MSVC link blockers: an unmangled C++ reference to `g_sf_hinst`
@@ -115,7 +118,7 @@ phased plan in §8 completed at **v0.1.0**; the plug-in is now at **v0.2.0**.
 > ASan/UBSan; `build-mingw.sh` + `cmake --preset mingw64` clean; the shipped import list is
 > KERNEL32/USER32/GDI32 (COMDLG32 was required only by the native dialog, retired in B6).
 > Confirmed working in-host in Affinity on Windows 11.
-> Details in `docs/GUI_ROADMAP.md` §12.
+> Details in `GUI_ROADMAP.md` §12.
 
 > **Update 2026-10-16 — preview is colour-correct; grain scaling reviewed and kept as-is.** The
 > live preview now runs a **display transform** (`sf_preview_display`) so the preview bitmap is
@@ -125,7 +128,7 @@ phased plan in §8 completed at **v0.1.0**; the plug-in is now at **v0.2.0**.
 > not the engine. Separately, the **grain format scaling** was analysed end-to-end (`pixel_um`,
 > `sp_grain_format_scale`, the fixed-pixel clump blur, and the dormant `grainMicroStructure` field)
 > and **deliberately left unchanged** — the current scaling is accepted as good as-is; no grain code
-> was altered. Details in `docs/GRAIN_SYSTEM_ROADMAP.md` §*Format scaling review*.
+> was altered. Details in `GRAIN_SYSTEM_ROADMAP.md` §*Format scaling review*.
 
 > **Update 2026-10-16 — parameter-dialog GUI roadmap added.** The Win32 parameter dialog flickers
 > black while scrolling (no `WS_CLIPCHILDREN`, a full-client `WM_ERASEBKGND`, and a blanket
@@ -135,7 +138,7 @@ phased plan in §8 completed at **v0.1.0**; the plug-in is now at **v0.2.0**.
 > existing dialog kept as a selectable fallback. Engine output stays byte-identical. **The interim Win32
 > flicker fix is implemented** (WS_CLIPCHILDREN, clip-aware invalidation, batched no-redraw pane moves,
 > no-op-move guard); it builds clean and the harness is green, pending Affinity verification. Details in
-> `docs/GUI_ROADMAP.md`.
+> `GUI_ROADMAP.md`.
 >
 > **Update 2026-10-17 — ImGui foundation (B0–B3) implemented.** ImGui v1.93.0 is vendored under
 > `hosts/ps8bf/third_party/imgui`. Both build paths (`build-mingw.sh`, `cmake --preset mingw64`) compile
@@ -156,10 +159,10 @@ phased plan in §8 completed at **v0.1.0**; the plug-in is now at **v0.2.0**.
 > the only backend (B6, 2026-10-19, retired the native dialog and its `SPEKTRAFILM_GUI=native`/
 > `-DSF_GUI_BACKEND=native` switch; a failed D3D11/WARP init reports an error and cancels).
 > `test/run.sh` stays byte-identical. **Verified in Affinity on Windows 11 (2026-10-18)**; the bug hunt / hardening pass is
-> also complete. Details in `docs/GUI_ROADMAP.md`.
+> also complete. Details in `GUI_ROADMAP.md`.
 
 > **Update 2026-10-15 — roadmap docs reconciled.** The status tables in
-> `docs/OFX_FEATURES.md` and `docs/PORT_PARITY_ROADMAP.md` were brought in line with the
+> `OFX_FEATURES.md` and `PORT_PARITY_ROADMAP.md` were brought in line with the
 > code: process modes + scan invert, printer lights, camera UV/IR, film format,
 > auto exposure, bleach bypass (neg + print), leuco-cyan, shadow/highlight shape,
 > print push/pull, diffusion detail, scanner MTF50/USM radius and the full grain
@@ -204,7 +207,7 @@ controls (`IDC_STUB_LABEL_*`) for unsupported fields and `WM_CTLCOLORSTATIC` col
 
 ## 1. TL;DR
 
-You want the **spektrafilm** film-simulation engine usable as a **Photoshop-format `.8bf` filter plugin** in **Affinity Photo** (Windows), kept **trivially updatable** from the pinned `upstream/spektrafilm-ofx` submodule (see `SOURCES.md`).
+You want the **spektrafilm** film-simulation engine usable as a **Photoshop-format `.8bf` filter plugin** in **Affinity Photo** (Windows), kept **trivially updatable** from the pinned `upstream/spektrafilm-ofx` submodule (see `../SOURCES.md`).
 
 Two facts drive everything:
 
@@ -235,7 +238,7 @@ Non-goals: macOS/Linux builds, GPU acceleration, Adobe Photoshop as a shipping h
 
 ### 2.1 Scope decision (locked 2026-10-10)
 
-Decided after reviewing the full OFX surface (`docs/OFX_FEATURES.md`) and a Q&A on
+Decided after reviewing the full OFX surface (`OFX_FEATURES.md`) and a Q&A on
 per-feature needs for stills. The plugin is used as **one step in a raw/DNG
 development flow**: develop raw in a wide-gamut Affinity working space (ProPhoto or
 Display P3, 16-bit) → apply the filter → convert to sRGB/Adobe RGB at export *in
@@ -472,10 +475,10 @@ below are kept only so the earlier decisions remain legible.
 Estimates assume one developer, part-time, familiar with C/C++.
 
 ### Phase 0 — Scaffolding & harness (foundation)
-- **[DONE 2026-10-10] Extraction spike** → `spektra-core/`: darktable `spektra_sim.{c,h}` + `spektra_core.{c,h}` + `grain.h` run standalone (Linux/gcc), full spectral chain + a spatial filter verified deterministic. See `spektra-core/README.md`.
+- **[DONE 2026-10-10] Extraction spike** → `spektra-core/`: darktable `spektra_sim.{c,h}` + `spektra_core.{c,h}` + `grain.h` run standalone (Linux/gcc), full spectral chain + a spatial filter verified deterministic. See `../spektra-core/README.md`.
 - Restructure to the layout in §5; add `upstream/spektrafilm-ofx` as a git submodule (support folder-drop too).
 - ~~[DONE 2026-10-10] "hello WASM" de-risk~~ — **removed 2026-10-12.** `hosts/wasm/` + `tools/pc-host/` were deleted when the WASM path was dropped; the shared `pc_json.h` now lives in `spektra-core/shims/portability/`.
-- **[DONE 2026-10-12] Threaded render path.** `sp_chain_set_parallel()` + `sf_set_loop_runner()` let the host split the element-wise stages and the blur's rows/blocks across a `CreateThread` pool (no OpenMP → keeps the KERNEL32/USER32/GDI32-only import guard). Bit-identical to serial; ~4.9× on 12 cores. See `hosts/ps8bf/README.md` §*Performance and threading*.
+- **[DONE 2026-10-12] Threaded render path.** `sp_chain_set_parallel()` + `sf_set_loop_runner()` let the host split the element-wise stages and the blur's rows/blocks across a `CreateThread` pool (no OpenMP → keeps the KERNEL32/USER32/GDI32-only import guard). Bit-identical to serial; ~4.9× on 12 cores. See `../hosts/ps8bf/README.md` §*Performance and threading*.
 - `tools/build.ps1` skeleton: venv check → data generation → build stub core → build stub `.8bf` → run tests.
 - Stand up the **parity harness**: a fixed set of test images + parameter files rendered by (a) an OFX harness on a Windows GPU machine, (b) the new core; emit diff metrics.
 - **Exit:** one command produces an (empty) `.8bf` that appears in the spetric host.
@@ -506,7 +509,7 @@ Estimates assume one developer, part-time, familiar with C/C++.
 - **Still open:** per-channel halation strength/σ and diffusion group intensity/size have no darktable slider (the pack supplies them); scanner `blur`/`usm` are pixels in darktable but MTF/µm in OFX; the diffusion-family enum order differs between the two. Reconcile against OFX golden images.
 - **Exit:** full-fidelity renders match OFX within tolerance across the test matrix.
 - **Risk:** medium–high (grain stochastics + tile stability).
-- **[DONE 2026-10-14] Full grain surface wired** (see `docs/GRAIN_SYSTEM_ROADMAP.md`): Preview/Production model selector, `grainSublayersEnabled` + `grainSubLayerCount` clamp, per-channel (`grainParticleScaleR/G/B`, `grainDensityMinR/G/B`, `grainUniformityR/G/B`) and per-layer (`grainParticleScaleLayer0..2`) overrides, and absolute-µm `grainFinalBlurUm`/`grainBlurDyeCloudsUm`. All overrides use **relative** semantics (1.0 = the stock's own figure) or negative "use the stock" sentinels, so every field is a no-op at its default and the default render stays byte-identical to `tools/refrender`; the params block is now **v15** and the harness adds `test_grain_surface` (per-field mutation changes the render; explicit defaults reproduce the stock byte-for-byte). Only the GPU **Grain Synthesis** family (`grainSynthesis*`, `grainSynthesisLayered`, `grainAnimate`, `grainMicroStructureSigmaNm`) remains a red stub.
+- **[DONE 2026-10-14] Full grain surface wired** (see `GRAIN_SYSTEM_ROADMAP.md`): Preview/Production model selector, `grainSublayersEnabled` + `grainSubLayerCount` clamp, per-channel (`grainParticleScaleR/G/B`, `grainDensityMinR/G/B`, `grainUniformityR/G/B`) and per-layer (`grainParticleScaleLayer0..2`) overrides, and absolute-µm `grainFinalBlurUm`/`grainBlurDyeCloudsUm`. All overrides use **relative** semantics (1.0 = the stock's own figure) or negative "use the stock" sentinels, so every field is a no-op at its default and the default render stays byte-identical to `tools/refrender`; the params block is now **v15** and the harness adds `test_grain_surface` (per-field mutation changes the render; explicit defaults reproduce the stock byte-for-byte). Only the GPU **Grain Synthesis** family (`grainSynthesis*`, `grainSynthesisLayered`, `grainAnimate`, `grainMicroStructureSigmaNm`) remains a red stub.
 
 ### Phase 3 — Advanced parameters & parity-close (per §2.1 scope)
 - Port the OFX-only features in scope: **bleach bypass (neg + print)**, **leuco-cyan coupling**, **shadow/highlight shape**, **C (cyan) filter**, **auto exposure + meter**, **DIR per-channel gamma couplings**, **halation per-channel strength**, **grain micro-structure, saturation, Seed**.
@@ -560,7 +563,7 @@ Estimates assume one developer, part-time, familiar with C/C++.
   (`plugin_main.c`), auto-exposure drift (dedicated `auto_exposure_ev`; struct size unchanged at
   840), two C4244 casts, and build-dependency staleness for the pack's `profiles/*.json`. The
   Linux harness is green (byte-identical) and clean under ASan/UBSan; confirmed working in-host in
-  Affinity on Windows 11. See `docs/GUI_ROADMAP.md` §12.
+  Affinity on Windows 11. See `GUI_ROADMAP.md` §12.
 - **[DONE 2026-10-19] Presets.** A `Presets` group at the top of the dialog saves, loads, deletes,
   copies and pastes a whole look. The codec is `hosts/ps8bf/src/preset.c` — pure, with no disk or
   Win32 in it, so the Linux harness round-trips it bit-exactly (loading a preset never nudges a
@@ -569,7 +572,7 @@ Estimates assume one developer, part-time, familiar with C/C++.
   shortest round-tripping decimal form, both directions locale-proof, unknown keys ignored and
   unrepresentable values refused. Files live in `%APPDATA%\Spektrafilm\presets\*.json`; Copy/Paste
   move a look through the clipboard as text. The import table is unchanged (KERNEL32/USER32/GDI32).
-  See `hosts/ps8bf/README.md` §Presets.
+  See `../hosts/ps8bf/README.md` §Presets.
 - **[DONE 2026-10-19] About box.** `filterSelectorAbout` reports the real surface — film/paper
   counts from `pack_list.h`, the stage list, the preset hint — instead of the stale "Phase 1
   vertical slice" text. USER32 `MessageBoxA` only, so the import table is unaffected.
@@ -582,7 +585,7 @@ Estimates assume one developer, part-time, familiar with C/C++.
 - **Exit — met 2026-11-04:** signed-off use in Affinity Photo. **Released as v0.1.0, feature
   complete.** Remaining items are optional/out-of-scope only (OFX-GPU golden-image parity, the
   licensed APD spectral table, GPU-only grain-synthesis and Effects families) — see the §8 Phase 4
-  notes and `hosts/ps8bf/README.md` §*Still open*.
+  notes and `../hosts/ps8bf/README.md` §*Still open*.
 
 ---
 
@@ -622,11 +625,11 @@ Generate the reference set once with the OFX `SpektraVulkanCopyHarness` (Windows
 
 Detailed supporting roadmaps now live under `docs/`:
 
-- `docs/GRAIN_SYSTEM_ROADMAP.md` -- production-grain parity, per-channel support,
+- `GRAIN_SYSTEM_ROADMAP.md` -- production-grain parity, per-channel support,
   grain model selector, sublayers, micro-structure, seed, and verification gates.
-- `docs/HALATION_SYSTEM_ROADMAP.md` -- source halation feature matrix,
+- `HALATION_SYSTEM_ROADMAP.md` -- source halation feature matrix,
   per-channel sigma, bounce controls, numeric stability, and parity tests.
-- `docs/GUI_ROADMAP.md` -- parameter-dialog scroll-flicker fix and the migration
+- `GUI_ROADMAP.md` -- parameter-dialog scroll-flicker fix and the migration
   to a Dear ImGui UI (ImGui's stock Direct3D 11 renderer); the native dialog was
   retired in B6.
 
@@ -643,7 +646,7 @@ delivery/output transform controls remain red-stubbed for this CPU `.8bf` target
    (`sf_unsharp_mask3`), deterministically. Only coupling was glib/json-glib for
    pack/profile JSON — swappable for an embedded parser (MSVC/wasm32 needs it).
    One shim bug found & fixed along the way (`dt_iop_image_copy` takes a float
-   count, not bytes — see `spektra-core/README.md`). No pivot needed; drop
+   count, not bytes — see `../spektra-core/README.md`). No pivot needed; drop
    `spektrafilm-rs`.
 2. **Restructure the repo — DONE (2026-10-10).** `git init` (main), §5 layout in place
    (`hosts/ps8bf`, `tools/`, `tools/parity`), two submodules

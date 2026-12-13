@@ -1,7 +1,7 @@
 # Findings — the DIR coupler edge band
 
 Status: **measured on Linux against the shipped pack, 2026-12-02.** Supersedes the
-magnitude quoted in `ROADMAP.md` §*Update 2026-11-09*; that note's diagnosis is
+magnitude quoted in `docs/ROADMAP.md` §*Update 2026-11-09*; that note's diagnosis is
 unaffected and still stands.
 
 The factory Ektacolor look puts a whitish rim on the light side of dark-to-light

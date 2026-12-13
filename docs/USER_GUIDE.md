@@ -13,8 +13,8 @@ the three steps instead.
 
 Picking a stock is therefore not picking a colour grade. It is picking how a
 film reacts to light: which colours it is sensitive to, how it handles a bright
-window, how grainy it is, how its reds sit next to its skin. There are 22 films
-and 9 print materials, and the material matters as much as the film, because the
+window, how grainy it is, how its reds sit next to its skin. There are 20 films
+and 8 print materials, and the material matters as much as the film, because the
 print is what you are looking at.
 
 It also means some sliders do not behave like the ones you are used to. *Print
@@ -69,10 +69,11 @@ writes back.
 
 | Stage | What happens | Groups |
 |---|---|---|
-| Camera | light is filtered and exposed onto film | Camera Filters, Film |
+| Camera | light is filtered and exposed onto film | Camera Filters, Film, Effects (film gate, light leaks, in-camera dust) |
 | Film | dyes form, the film's own contrast sharpens them, grain sits in the emulsion | DIR Couplers, Grain, Halation |
-| Print | an enlarger exposes the negative onto paper, and the paper is developed | Print, Diffusion |
+| Print | an enlarger exposes the negative onto paper, and the paper is developed | Print, Diffusion, Film Plane |
 | Scan | the print is photographed, softened, sharpened and levelled | Scanner |
+| Lens and handling | the lens, the camera body and the film strip add their own character | Effects |
 
 Two things work the other way round from what you expect:
 
@@ -117,9 +118,11 @@ check the *Detected profile* row. The last section of this guide explains what
 those readings mean and what to do when one of them is not what you expect.
 
 - *Processing mode*: **Print simulation** runs all three steps, film, print and
-  scan, and is the default. The other two skip the paper and give you the
-  developed film instead. In this build **Scan negative** and **Process
-  negative** render the same thing.
+  scan, and is the default. **Scan negative** develops the film and skips the
+  print, giving you the developed negative. **Process negative** is its own
+  path: the processed negative is printed through a neutral paper weighting,
+  the way a process-negative scan is made, without the film's grain, halation,
+  diffusion or DIR couplers.
 - *Scan negative*: only read while the mode is Print simulation, where it drops
   the print stage.
 - *Invert scanned negative*: turns the scanned negative the right way round.
@@ -130,7 +133,9 @@ those readings mean and what to do when one of them is not what you expect.
   plain gamma, ProPhoto, and the log curves from cinema cameras. What you pick
   here is what gets used.
 - *RGB to raw*: how the image is converted into film sensitivities internally.
-  Leave it on **Hanatos 2026** unless you want to compare.
+  Leave it on **Hanatos 2026** unless you want to compare: **Hanatos 2025** is
+  the per-profile bandpass, **Mallett 2019** a matrix approximation, and
+  **Arctic 2026 (beta)** a reflectance-based upsampler with warmer skintones.
 - *Detected profile*: what the plug-in read from your document, and the curve it
   declares.
 
@@ -152,7 +157,7 @@ Two settings about accuracy and speed, neither about the look.
 
 The camera and the negative.
 
-- *Stock*: the film the picture is exposed onto, from twenty-two stocks. Each has
+- *Stock*: the film the picture is exposed onto, from twenty stocks. Each has
   its own sensitivity, tone curve and grain, and the stock also supplies the grain
   and halation defaults, so changing it changes more than the tone curve.
 - *Film format*: the size of the film the picture is meant to have come from,
@@ -208,13 +213,15 @@ film with less done to it.
 The enlarger and the paper. Most of the visible character of a print is decided
 here.
 
-- *Paper*: the material the negative is printed onto, from nine stocks. Each has
+- *Paper*: the material the negative is printed onto, from eight stocks. Each has
   its own tone curve, colour behaviour and deepest density, so this choice shapes
   the look as much as the film does. Six are photographic papers, four Enduras
-  among them. Three are print films, Kodak Print Film 2302 and the two Vision
-  stocks, which is what an optical printer used instead of an enlarger. They are in
-  the same list because they play the same part; the print films read cleaner in
-  the highlights and carry no paper base tint, so they are worth trying.
+  among them, plus the Fujifilm Crystal Archive Type II and the Kodak Ektacolor
+  Edge the factory look uses. Two are print films, the Kodak Vision 2383 and
+  Vision Premier 2393, which is what an optical printer used instead of an
+  enlarger. They are in the same list because they play the same part; the print
+  films read cleaner in the highlights and carry no paper base tint, so they are
+  worth trying.
 - *Print exposure EV*: how much light the enlarger shines through the negative.
   Not the same as brightness; it changes how the paper is exposed before it is
   developed.
@@ -246,6 +253,16 @@ here.
   point R/G/B*: the alternative timing model, which works with printer lights in
   twelfths of a stop instead of colour filters. Use the filter rows unless you
   have a reason not to.
+
+### Film Plane
+
+The enlarger's grip on the film itself: crop, scale and pan the film plane
+before the print stage. All three are no-ops at their defaults (scale 1,000,
+offsets 0,00), so an untouched block renders the plain simulation.
+
+- *Scale*: above 1 zooms in (cropping), below 1 zooms out.
+- *Offset X %* and *Offset Y %*: slide the film plane sideways or up and down,
+  as a percentage of the frame.
 
 ### Halation
 
@@ -351,6 +368,79 @@ default.
 These are not white balance or tint controls, and how much they do depends on the
 stock you chose.
 
+### Effects
+
+Everything the lens, the camera body and the film handling do to the picture
+beyond the three steps. The group is a hierarchy: *Lens effects*, *Camera body
+effects* and *Film handling and presentation*, each effect a collapsible section
+with its own switch; the rows under a switch stay greyed out until you turn it
+on. Every effect is off by default, and every effect has its own controls rather
+than a second strength multiplier.
+
+**Lens effects** sit in the optical path, after the scan:
+
+- *Vignette*: radial darkening towards the corners, the way light falls off in a
+  lens. *Amount* sets how much, *Roundness* and *Midpoint* the shape, *Softness*
+  the edge of the falloff. *F-stop* and *Focal length* drive the natural
+  falloff; *Mechanical* and *Cat's eye* add the wide-open look where the corners
+  clip into an ellipse. *Edge darkening* is the extra corner bite.
+- *Lens distortion*: barrel, pincushion and friends. *Type* picks the model
+  (Nuke radial, the fisheye projections, rectilinear); *K1* and *K2* bend it;
+  *Squeeze*, *Twist*, *Scale X/Y* and the two *Asymmetric* rows re-centre and
+  stretch it; *Focal length* feeds the projection.
+- *Bokeh*: defocus with a chosen aperture shape. There is no depth map, so the
+  blur follows a field-curvature profile: *Radius* is the peak blur at the
+  corners and *Field power* how fast it grows towards them. *Blades*,
+  *Curvature* and *Rotation* shape the aperture; *Cat's eye*, *Rim bias*,
+  *Highlight response*, *Obstruction* and *Softness* are the lens's own
+  character. This is the expensive one: it gathers a fixed number of samples
+  per pixel.
+- *Chromatic aberration*: colour fringing. *Lateral R* and *Lateral B* pull the
+  red and blue channels apart radially (an asymmetric split is possible, as on
+  real lenses); *Edge bias* and *Tangential* shape it. *Axial amount*, *Axial
+  radius* and *Axial field power* blur the channels out of focus at different
+  depths, with *Purple fringe* and *Colour blur* the fringes that leaves. *Mix*
+  blends the whole effect back towards the unfringed image.
+- *Coma*: off-axis points smear into comet shapes, dense at the head and
+  flaring radially. *Amount* and *Field power* set how much and how fast it
+  grows from the centre, *Onset* where it starts, *Orientation* which way the
+  tails point, *Tangential spread* how wide, *RGB scale* the chromatic
+  difference, *Shared pupil* whether the channels share one pupil. *Radius* and
+  *Mix* bound and blend it.
+- *Petzval swirl*: the rotational swirl of a vintage Petzval portrait lens,
+  where the out-of-focus highlights spiral. It works through the bokeh pass, so
+  turn bokeh on first; *Strength* is the rotation at the field edge in degrees.
+
+**Camera body effects** sit in the camera:
+
+- *Film gate*: a rounded-rectangle mask of the frame, as in a scanner or a copy
+  stand. *Ratio* picks the format (135, 4x5, academy ratios and the rest),
+  *Orientation* turns it, and *Corner radius*, *Softness* and *Padding* shape
+  the aperture. *Black outside* fills what the mask leaves over with black; the
+  four *Affect* switches let the gate clip the distortion, vignette, bokeh and
+  coma passes so their edges do not spill outside it.
+- *Light leaks*: stray light reaching the film through a bad seal or a leak in
+  the body. It is added to the scene exposure before the film's tone response,
+  so the stock's own curve decides how it renders. *Amount* is how much light
+  comes in, *Type* the archetype (veiled seal, cassette burn, start-of-roll
+  flash, hinge streak, full-frame fog), *Seed* a different shape, and the three
+  *Colour* rows its colour.
+
+**Film handling and presentation** sit on the film itself:
+
+- *Dust, scratches and hairs*: *Stage* sets when they act. **In-camera**
+  particles sit in the gate and darken the scene before development;
+  **Post-development** scratches abrade the developed emulsion and brighten at
+  the scan; **Both** does each in its own place. *Seed* rearranges them,
+  *Density* and *Size* the dust, *Scratch count* and *Scratch width um* the
+  scratches. *Hairs* adds the few curled hairs stuck in the gate during
+  loading, with their own count and which edge they hug; they only render under
+  the main switch.
+- *Sprocket holes and film edge*: turns the edge margin into a film strip, as a
+  scan with margins does: *Base density* tints the film base and the 135
+  perforation rows are punched through it. The image area is untouched, and the
+  canvas has to span the film width for the margins to exist.
+
 ## A sensible order of work
 
 1. Check the input rows in *Colour Management*.
@@ -361,7 +451,9 @@ stock you chose.
 6. Time the colour, and adjust the DIR couplers if you need to.
 7. Add preflash or bleach bypass only if the look needs it.
 8. Add grain, halation, diffusion and scanner finishing.
-9. Save it as a preset if you like the look.
+9. Add lens, camera-body and film-handling effects from the Effects group if
+   the look needs them; they sit on top of everything above.
+10. Save it as a preset if you like the look.
 
 Working in this order means a later change does not spoil an earlier one.
 

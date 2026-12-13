@@ -3,23 +3,27 @@
 > This is a 100% vibe coded project (except parts of this readme), developed on local hardware running open source models in OpenCode.
 
 # spektrafilm-8bf
-spektrafilm-8bf is a plug-in based on the spektrafilm project and its darktable implementation.
-It is intended for host applications such as Affinity (by Canva) and other Adobe Photoshop-compatible applications.
 
-Most of this project is derived from the darktable implementation of the spektrafilm project,
-with additional references and code from other projects based on the spektrafilm project.
-For now, the GPU-based "Effects" family of the OFX build is not implemented;
-its features, such as lens distortion, vignette and bokeh, are Vulkan-only upstream.
+spektrafilm-8bf is a film-simulation plug-in for host applications such as
+Affinity (by Canva) and other Adobe Photoshop-compatible applications. It
+simulates the full photochemical chain: exposure, film development, print
+exposure, scanner optics and grain, on a Vulkan GPU renderer, plus a family of
+lens and film-body effects (distortion, vignette, bokeh, chromatic aberration,
+coma, Petzval swirl, light leaks, dust and scratches, sprocket holes).
 
+The core framework comes from the spektrafilm project and its darktable
+implementation; the other projects listed below are references and inspiration
+for building and improving our own. This is a stand-alone project, not a port
+of any upstream plug-in.
 
 ## Build requirements
 
 Windows 10 or 11 (64-bit), Visual Studio 2022 or 2026 (any edition, with the
-"Desktop development with C++" workload), CMake >= 4.2, Python 3 on PATH, and
-the submodules initialised. Then:
+"Desktop development with C++" workload), CMake >= 4.2, and Python 3 with
+numpy, scipy and colour-science on PATH (the build generates the GPU asset
+tables from the vendored film data at configure time). Then:
 
 ```powershell
-git submodule update --init
 cd hosts\ps8bf
 .\build.ps1
 ```
@@ -31,8 +35,9 @@ in detail see [`docs/BUILDING.md`](docs/BUILDING.md).
 
 ## GUI
 
-GUI is made with Dear ImGui (v1.93.0, vendored). Preview on the left, settings
-on the right, OK and Cancel along the bottom.
+GUI is made with Dear ImGui (v1.93.0, vendored), drawn on the Vulkan backend
+alongside the renderer. Preview on the left, settings on the right, OK and
+Cancel along the bottom.
 
 ![Example of the spektrafilm GUI with a preview of a raw photo.](img/readme/gui_screenshot.png)
 
@@ -52,14 +57,16 @@ the rolling stops.
 | Presets | Save, load and delete named looks, copy or paste a look as text, restore the factory look (Kodak Ektar 100 on Kodak Ektacolor Edge). |
 | Colour Management | Processing mode, input colour space and transfer curve, auto-detect of the document profile, RGB-to-raw method. |
 | Engine | LUT size and pixel pitch: accuracy against speed. |
-| Film | Stock (22 profiles), film gauge, exposure, push/pull, bleach bypass, leuco coupling, film gamma. |
+| Film | Stock (20 profiles), film gauge, exposure, push/pull, bleach bypass, leuco coupling, film gamma. |
 | DIR Couplers | The colour-coupler diffusion model: amount, inhibition, per-channel gammas. |
-| Print | Paper (9 profiles), C/M/Y timing, print exposure, shadow and highlight shape, preflash, printer points. |
+| Print | Paper (8 profiles), C/M/Y timing, print exposure, shadow and highlight shape, preflash, printer points. |
+| Film Plane | The enlarger: crop, scale and pan of the image within the frame. |
 | Halation | Highlight boost and red scatter around bright edges. |
 | Diffusion | Camera-side and print-side diffusion (Black Pro-Mist, Glimmerglass, Pro-Mist, CineBloom). |
 | Grain | Film grain: amount, clumping, granularity, sub-layer scales, per-channel controls. |
 | Scanner | Scanner lens blur, unsharp mask, MTF50, glare, black and white levels. |
 | Camera Filters | UV and IR filtering with the cut-off wavelength. |
+| Effects | Lens effects (vignette, distortion, bokeh, chromatic aberration, coma, Petzval swirl), camera-body effects (film gate, light leaks) and film handling (dust and scratches, sprocket holes). |
 
 Every numeric setting is a slider with an editable number box: hover anything
 for a tooltip naming its default and range, middle- or right-click a slider to
@@ -89,19 +96,28 @@ in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
 ## Performance
 
-The simulation is quite slow for larger images, 30 megapixels or larger.
-I have seen up to a minute of processing time after hitting the OK button in the GUI, until the result appears on the pixel layer in the editor, with a 48 megapixel image.
+The renderer is GPU-resident: a 48-megapixel image renders in about ten seconds
+on the project's test machine, and the whole image plus its working buffers
+stay well inside 8 GB of VRAM. Very large images are bounded by VRAM, not by
+the CPU.
 
 ## Original projects used and referenced
 
-Derived from:
+Inspiration and provenance (the full per-source ledger is `SOURCES.md`):
 
-- spektrafilm <https://github.com/andreavolpato/spektrafilm>
-- darktable <https://github.com/darktable-org/darktable>
+- spektrafilm <https://github.com/andreavolpato/spektrafilm> - the original
+  model and film data this project's profiles descend from.
+- spektrafilm OFX <https://github.com/chaert-s/spektrafilm-ofx> - the Vulkan
+  compute renderer and its shaders, ported and extended here.
+- darktable <https://github.com/darktable-org/darktable> - the spektra stage
+  this project's core framework comes from (historically; the vendored tree
+  has since been removed).
 - darktable-spektrafilm <https://github.com/darktable-org/darktable-spektrafilm>
-- spektrafilm OFX <https://github.com/chaert-s/spektrafilm-ofx>
-- spektrafilm-rs <https://github.com/turbasvin/spektrafilm-rs>
-- vkdt <https://github.com/hanatos/vkdt>
+  - the film-pack lineage behind the vendored data.
+- spektrafilm-rs <https://github.com/turbasvin/spektrafilm-rs> - an
+  independent spektrafilm implementation, consulted.
+- vkdt <https://github.com/hanatos/vkdt> - origin of the Hanatos sensitivity
+  model.
 
 Built with and consulted:
 
@@ -109,5 +125,24 @@ Built with and consulted:
 - gmic-8bf <https://github.com/0xC0000054/gmic-8bf>
 - Photoshop C++ SDK headers, mirrored at <https://github.com/AdobeDocs/photoshop-cpp-sdk>
 
-Full provenance and licences: `SOURCES.md` and `THIRD-PARTY-NOTICES.md`.
+## References / scientific background
 
+The lens effects are modelled on published work where it exists:
+
+- LensStyle: a neural-forward-model study of lens artefacts
+  (arXiv 2609.04939, ECCV 2026), used for the aperture forward model
+  (donut obstruction, energy-conserving kernel normalisation) and the
+  cat-eye aperture clip.
+- The film-damage models follow Ivanova, Williamson and Henderson,
+  "Simulating analogue film damage" (Computer Graphics Forum 42(2), arXiv
+  2302.10004), and the AbsoluteDegradation scratch model (arXiv 2607.02131).
+
+The rest of the lens effects are standard lens-design optics with no single
+source paper: Seidel and Zernike aberration theory for the coma, Petzval field
+curvature for the swirl, the cos^4 falloff law and superellipse gates for the
+vignette, and the lensfun projection formulae for the distortion types.
+
+`SOURCES.md` is the authoritative per-effect and per-source ledger; this
+section is a curated highlight and the two are kept in step.
+
+Full provenance and licences: `SOURCES.md` and `THIRD-PARTY-NOTICES.md`.

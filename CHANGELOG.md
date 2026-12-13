@@ -5,48 +5,122 @@ plug-in) are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 0.3.0 — 2026-12-13
+
+The GPU release. The render path and the dialog both moved to Vulkan: the
+compute renderer is a port of the spektrafilm OFX renderer, extended with the
+Effects family (E1-E6: film gate and vignette, lens distortion, bokeh,
+chromatic aberration, coma, Petzval swirl) and the film-body family (F1-F3:
+light leaks, dust and scratches and hairs, sprocket holes and film edge), all
+wired into the dialog. The CPU render path, the byte-parity harness and the
+data submodules are retired; the film data and the ten OFX compute shaders are
+vendored into the tree and the GPU asset tables are generated at build time.
+The project is repositioned as a stand-alone project, not an OFX-parity port.
 
 ### Added
 
-- `tools/edge_overshoot.py`, a measurement tool for the DIR coupler edge band.
-  It renders the same synthetic step edge with couplers on and with couplers off
-  through `tools/refrender`, every other stage at its shipped default, so the
-  difference between the two renders is the coupler stage alone, and reports the
-  band per stock, per step and on both sides of the edge.
-- `docs/DIR_COUPLER_EDGE_FINDINGS.md`, the record of that measurement: the
-  method and why the two renders are matched, the numbers per stock and per
-  step, the two-sided band, and the width in micrometres.
+- **The Vulkan GPU render path** (phases 1-4 of `docs/VULKAN_GPU_PLAN.md`): a
+  dynamic Vulkan loader and device selection, a near-verbatim port of the OFX
+  compute renderer (`spektra-core/gpu/SpektraVulkanRenderer.cpp`), a parameter
+  bridge from the plug-in's settings block to the renderer's parameter set, a
+  resource-provider seam, and the committed SPIR-V and LUT artefacts the build
+  embeds. The render is tiled by default, so a 48-megapixel image fits in VRAM.
+- **The Vulkan GUI** (phase 3-4): the Dear ImGui dialog on ImGui's Vulkan
+  backend, Windows surface glue, and a preview texture that uploads through the
+  same Vulkan device; the preview moved onto the GPU renderer, so the preview
+  and the final render share one pipeline.
+- **The Effects family, E1-E6** (`docs/EFFECTS_FAMILY_REFERENCES.md`): Film
+  Gate and Vignette (E1), Lens Distortion with the five fisheye projections
+  (E2), Bokeh with the DiscBlades aperture and the LensStyle forward model
+  (E3), Chromatic Aberration (E4), Coma from third-order Seidel optics (E5)
+  and Petzval swirl (E6, extending the E3 pass). Each effect is a collapsible
+  section under the new *Effects* group, with an enable checkbox; every effect
+  has its own knob, no second global multiplier.
+- **The film-body effects family, F1-F3**: light leaks (five archetypes, seed
+  picks the leak edge), dust, scratches and hairs (in-camera or post-develop,
+  with a hairs rim sub-option) and 135-format sprocket holes and film edge
+  (KS-1870 geometry). The in-camera passes run in the exposure domain before
+  tone response; post-develop scratches are additive at scan; the presentation
+  overlay runs last.
+- **Dialog additions**: the Film Plane enlarger controls (crop, scale, pan), an
+  output colour-space control that preserves the input colour space on output,
+  the Arctic 2026 spectral upsampler (beta) in the RGB-to-raw combo, grain
+  particle area, DIR diffusion tail and colour adaptation exposed, and the Scan
+  negative checkbox mapped to the renderer's process mode.
+- **Test and validation**: a space-preserving render case and the render test
+  run against every usable Vulkan device (NVIDIA and AMD on Linux), plus the
+  in-host Windows validations recorded in `hosts/ps8bf/README.md`.
+- `docs/DIR_COUPLER_EDGE_FINDINGS.md`, the record of the DIR coupler edge-band
+  measurement: the method, the numbers per stock and per step, the two-sided
+  band, and the width in micrometres.
 - `docs/DEVELOPMENT_PLAN.md`, the live plan: what is worth doing next, what is
-  blocked on an input we do not have, which candidates are deliberately kept
-  alive (the OFX *Effects* family among them) and what is out, with the reason.
-  It is now the only place new work is proposed.
+  blocked on an input we do not have, what is parked with a reason and what is
+  out. It is the only place new work is proposed.
+- `docs/VULKAN_GPU_PLAN.md` and `docs/EFFECTS_FAMILY_REFERENCES.md`: the
+  phased plan for the all-Vulkan milestone, and the Effects-family research,
+  licence gate and per-formula provenance.
 
 ### Changed
 
-- `ROADMAP.md` is frozen. Its status header now says what the file is - the
-  research report and the route to v0.1.0, not a backlog - and points future
-  work at `docs/DEVELOPMENT_PLAN.md`. Two sections stay authorities that other
-  docs cite: §2.1 (the v1 scope decision) and §5 (the update workflow). Locked
-  scope is stated as locked, not as permanently excluded.
-- `docs/README.md` indexes both new docs. `docs/CONVENTIONS.md` records the new
+- **The CPU render path is retired** (decision of 2026-12-10): the GPU renderer
+  is the source of truth. The byte-parity contract against the CPU reference
+  engine (`tools/refrender`) is gone with it, and the Linux gate is now the
+  Vulkan smoke tests plus the cross-device render test.
+- **The data submodules are dropped** and their build-relevant content is
+  vendored into the tree: the profiles, filters and spectral LUT under
+  `spektra-core/gpu/data/spektrafilm/`, and the ten OFX compute shaders under
+  `spektra-core/gpu/shaders/`. The `.f32` asset tables the build embeds are
+  generated at build time from the vendored data (`generate_profile_curves.py`,
+  built on colour-science), so a fresh clone needs nothing beyond the
+  toolchain plus Python 3 with numpy, scipy and colour-science. The stock
+  lists are generated from the same data.
+- `ROADMAP.md` is frozen and has moved to `docs/ROADMAP.md`. Its status header
+  says what the file is - the research report and the route to v0.1.0, not a
+  backlog - and points future work at `docs/DEVELOPMENT_PLAN.md`. Two sections
+  stay authorities that other docs cite: §2.1 (the v1 scope decision) and §5
+  (the update workflow). Locked scope is stated as locked, not as permanently
+  excluded.
+- `docs/README.md` indexes the new docs. `docs/CONVENTIONS.md` records the new
   doc rules: future work belongs to the plan, and docs, planning and code
   comments carry no questions to, and no answers from, anyone outside this
   repository.
 - `tools/package-for-windows.sh` writes a `.zip` (`sf-win-src.zip`) instead of a
-  `.tar.gz`, so the bundle copies straight to a Windows machine with no
-  unpack-and-repack step. The file selection, the submodule flattening and the
-  post-write checks are unchanged; the script now needs the Info-ZIP `zip`
-  package on the Linux side and fails early if it is missing.
+  `.tar.gz`, and was reworked for the vendored tree: no submodule flattening,
+  the vendored data and shaders carried as plain files, and the licence
+  notice files checked before the bundle is written. The script needs the
+  Info-ZIP `zip` package on the Linux side and fails early if it is missing.
+- The project is repositioned as a stand-alone project (decision of
+  2026-12-10): matching the OFX plug-in is no longer the goal or the measure
+  of correctness; where we compare against it, it is a reference, not a target.
+- GUI: only display-referred input transfer curves are offered; the legacy
+  grain scales are retired from the Grain group; the input colour space is
+  preserved on output.
+- The parameter block moved to version 30, with the Effects fields (validation
+  codes 52-119) and the film-body fields (codes 120-136); presets and the GUI
+  follow the block.
 
 ### Fixed
 
+- The Vulkan preview no longer freezes or renders blank: the preview upload
+  path was fixed and the context flag made the single source of truth; the
+  freeze-on-maximise and the preview and resize failures are logged rather
+  than hanging the dialog.
 - `ROADMAP.md` quoted the DIR coupler edge band as "~+55 % at a full-contrast
-  step". Measured again with the tool above, a full-contrast 0→255 step gives
-  +3.2 % median across the colour negatives (+5.6 % worst); ~+55 % is what a
-  0→130 mid-tone step gives, and the band is two-sided rather than a light-side
-  rim alone. A dated update in `ROADMAP.md` and the findings doc above record
-  the correction; the diagnosis it qualifies is unchanged.
+  step". Measured with the edge tool, a full-contrast 0→255 step gives +3.2 %
+  median across the colour negatives (+5.6 % worst); ~+55 % is what a 0→130
+  mid-tone step gives, and the band is two-sided rather than a light-side rim
+  alone. A dated update in `ROADMAP.md` and the findings doc record the
+  correction; the diagnosis it qualifies is unchanged.
+
+### Removed
+
+- The CPU render path, `tools/refrender`, the byte-parity harness and
+  `tools/edge_overshoot.py` (added and retired within this cycle, with the
+  parity machinery it measured against).
+- The two data submodules (`darktable-spektrafilm`, `spektrafilm-ofx`) and the
+  vendored darktable tree; the film data and the OFX shaders are vendored by
+  file instead (`SOURCES.md`).
+- The Direct3D 11 dialog backend and the CPU fallback path in the dialog.
 
 ## 0.2.0 — 2026-12-01
 

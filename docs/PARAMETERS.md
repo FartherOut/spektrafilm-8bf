@@ -1,13 +1,13 @@
 # Parameters: from slider to engine, safely
 
-Status: **current-state, 2026-11-30.** The parameter surface, its lifecycle, the
-factory default state, and the four guardrail layers a number passes through.
+Status: **current-state, 2026-12-13.** The parameter surface, its lifecycle, the
+factory default state, and the guardrail layers a number passes through.
 
 ## One block, four faces
 
 `sf_params_block` (`hosts/ps8bf/src/params.h`) is the single source of truth
 for every setting. It is a flat struct (magic `'SFP1'`,
-`SF_PARAMS_BLOCK_VERSION` 21) that lives in four places at once:
+`SF_PARAMS_BLOCK_VERSION` 30) that lives in four places at once:
 
 - **the GUI**, which edits it in place while the dialog is open;
 - **the host's parameters Handle** (`FilterRecord::parameters`), so Affinity
@@ -16,9 +16,13 @@ for every setting. It is a flat struct (magic `'SFP1'`,
   smaller older one;
 - **preset files**, `%APPDATA%\spektrafilm\presets\<name>.json`, plus the
   clipboard (same JSON, `CF_TEXT`);
-- **the engine**, via `sf_params_to_chain()` into `sp_chain_params_t`, whose
-  key names are shared with the OFX side (`sp_params.c`) so a look is
-  expressible on both ports.
+- **the engine**, via the GPU bridge `sf_gpu_params_from_block()`
+  (`sf_gpu_params.cpp`) onto the Vulkan renderer's `RenderParams`
+  (`SpektraParameters.h`). The bridge is the only place the two surfaces
+  meet: field mappings, the sentinel conventions and the (gamut, transfer) ->
+  `ColorSpace` projection all live there. Film and paper indices are mapped
+  by stock *name*, never by copying the index, because the host's list is
+  alphabetical and the renderer's is the OFX legacy order.
 
 Rules that keep the four faces consistent:
 
@@ -64,9 +68,8 @@ simulating, while optional and expensive stages may be off.** Two consequences.
   renderer, which is what the harness asserts.
 
 `input_profile_auto` is on by default and is the one field where the host block
-deliberately differs from `sp_params_defaults()`. It is host-only and never
-projected onto `sp_chain_params_t`, so the byte-identical comparison is
-unaffected. Two modes:
+deliberately differs from the renderer's defaults. It is host-only and never
+projected onto `RenderParams`, so it never reaches the render path. Two modes:
 
 - **Auto-detect on**: the document profile decides the primaries, and *Input
   transfer* starts at the curve its TRC declares. That starting value is
@@ -84,8 +87,8 @@ shapes differently, a single gamma value and a parametric curve are snapped onto
 the nearest curve the engine offers, and a LUT-based TRC declares nothing at all
 and is measured against each candidate. A declared curve can therefore be wrong,
 and the manual override earns its place. While a profile is resolved the gamut
-menu is replaced by a read-only row naming the document profile, since the engine
-reads the matrix and never consults the menu (`sp_chain.c`).
+menu is replaced by a read-only row naming the document profile, since the
+bridge reads the matrix and never consults the menu (`sf_gpu_params.cpp`).
 
 ## The four guardrail layers
 
@@ -119,7 +122,7 @@ three never pass a slider, which is why one clamp is not enough.
    | 12-14 | DIR coupler matrix controls, each 0..2 |
    | 15 | `input_transfer` in range |
    | 16 | `film_format` in range; `diffusion_on` 0/1 |
-   | 17 | `rgb_to_raw_method` 0..2; `diffusion_family` 0..3 |
+   | 17 | `rgb_to_raw_method` 0..3 (Hanatos 2025, Mallett 2019, Hanatos 2026, Arctic 2026); `diffusion_family` 0..3 |
    | 18 | the flag/finite sweep: `halation_on`, `process_mode`, scan/timing/printer flags, camera filter flags, printer lights finite, UV cut 280..460 nm, IR cut 600..760 nm |
    | 19 | `grain_on` 0/1 |
    | 20-21 | `print_diffusion_on` 0/1; family 0..3 |
@@ -138,17 +141,37 @@ three never pass a slider, which is why one clamp is not enough.
    | 41 | `halation_sigma_max_um`: < 0 = stock ceiling, else 0 < x <= 1000 um |
    | 42 | `auto_exposure_ev` finite (it is a computed field, not user input) |
    | 43 | the four blur scale multipliers within `SF_BLUR_SCALE_MIN`..`MAX` (0..4) |
+   | 44-45 | DIR coupler diffusion tail: um > 0 finite; weight 0..1 |
+   | 46 | grain particle area um2 > 0 |
+   | 47-51 | colour adaptation flags 0/1 (input compression, curve smoothing, output lightness/chroma compression) |
+   | 52-62 | E1 film gate: flags 0/1, ratio 0..9, orientation, black-outside, the four affect flags, corner radius/softness 0..1, padding 0..0.95 |
+   | 63-72 | E1 vignette: flag 0/1; amount/roundness/midpoint/softness 0..1; fstop and focal length >= 0; mechanical/cat's eye/edge darkening 0..1 |
+   | 73-85 | E2 lens distortion: flag; type 0..5; k1/k2 -10..10; centre -1..1; squeeze 0.001..100; twist -360..360; scales 0.01..100; asymmetric -10..10; focal length >= 0 |
+   | 86-99 | E3 bokeh: flag; radius 0..128; field power 0..8; blades 3..16; curvature/rotation/cat's eye/rim bias/highlight response/obstruction/softness 0..1 |
+   | 100-107 | E4 chromatic aberration: flag; lateral/axial amounts, radii, field powers, edge bias, tangential, purple fringe, colour blur, mix finite |
+   | 108-117 | E5 coma: flags 0/1 (on, shared pupil); amount/field power/onset/orientation/tangential spread/rgb scale/radius/mix finite |
+   | 118-119 | E6 Petzval swirl: flag 0/1; strength finite |
+   | 120-125 | F1 light leaks: flag; amount finite; type 0..4; colour r/g/b finite |
+   | 126-134 | F2 dust/scratches/hairs: flag; stage 0..2; density/size/width finite; scratch count 0..16; hair flag, count 0..8, edge 0..2 |
+   | 135-136 | F3 sprocket holes and film edge: flag; base density finite |
 
-   Code 43 is the instructive one: each multiplier multiplies a radius in
-   micrometres, finiteness is not enough, and a preset from disk never passed
-   a slider - and halation runs `(sigma_px / 150)^2` recursive passes, so an
-   unbounded multiplier is an unbounded render time.
-3. **Chain clamps** (`sp_chain.c`, engine side): the last line of defence,
-   independent of the surface. The halation first-bounce sigma clamps to
-   `SP_HALATION_FIRST_SIGMA_UM` (65.0, the stock's ceiling); the recursive
-   Gaussian clamps per-pass sigma at `SF_GAUSS_MAX_IIR_SIGMA` (150.0) and the
-   pass count at `SF_GAUSS_MAX_IIR_PASSES` (65536) - both in the vendored
-   `spektra_core.h`, both exercised at the cap by the harness.
+   Codes 40-43 are reused: the enlarger fields (scale, offsets) share codes
+   with the halation and blur-scale checks, which is why codes are documented
+   as stable identifiers and not unique per check.
+
+   Code 43 is the instructive one: each multiplier multiplies a blur radius
+   in micrometres that the renderer feeds straight into its sigma maths, so
+   finiteness is not enough, and a preset from disk never passed a slider -
+   an unbounded multiplier is an unbounded blur.
+3. **Bridge and renderer defences** (engine side): the CPU chain clamps went
+   with the CPU engine. What remains: the GPU bridge assumes the block passed
+   `sf_params_validate()` and still clamps out-of-range values defensively
+   (`sf_gpu_params.h`), maps stock indices by name with a fallback to the
+   renderer default on an out-of-range index, and starts `RenderParams` from
+   the renderer's own defaults so every unexposed field keeps its default.
+   The renderer caps what it must (the bokeh radius at 128 px, the diffusion
+   component count at 32) and the sigma maths floors at `1e-6` so a zero
+   pixel size cannot divide by zero.
 4. **Slow-preview note** - *not* a guardrail, and deliberately so: when a
    blur's preview sigma exceeds `SF_PREVIEW_SLOW_SIGMA_PX` (1200 px) the
    dialog draws one grey line ("Wide ... makes the preview slow to update")
