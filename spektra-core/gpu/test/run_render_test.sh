@@ -22,7 +22,8 @@
 #      path (output colour space == input colour space), "effects" the Effects
 #      family E1 pass (Film Gate + Vignette), "distortion" the E2 pass (Lens
 #      Distortion), "bokeh" the E3 pass (Bokeh), "chromatic" the E4 pass
-#      (Chromatic Aberration), "coma" the E5 pass (Coma). Each mode is run once
+#      (Chromatic Aberration), "coma" the E5 pass (Coma), "swirl" the E6 pass
+#      (Petzval swirl, which extends the E3 Bokeh pass). Each mode is run once
 #      per compute-capable device, so the GPU path is validated across vendors
 #      and driver implementations rather than against a single highest-scoring card.
 #
@@ -35,7 +36,7 @@
 # default is python3. See regenerate_profile_curves.sh for the remedy message.
 #
 # Usage:
-#   run_render_test.sh [copy|full|space|effects|distortion|bokeh|chromatic|coma]   (default: full)
+#   run_render_test.sh [copy|full|space|effects|distortion|bokeh|chromatic|coma|swirl]   (default: full)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

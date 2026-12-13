@@ -187,10 +187,28 @@ inside, and each is stated where it is enforced.
      `estimateVulkanTileOverlap` as a spatial radius. Alpha is unmodified
      (sampled at the pixel's own position). The gate-affect flag stays
      forward-declared and unconsumed, consistent with E2 to E4.
-   - **E6 (stretch) Petzval swirl.** Field curvature plus annular/cat's-eye
-     aperture plus rotational swirl (θ = k·r²), mapped to the OFX bokeh swirl and
-     Petzval controls. Builds on E3; the research and the real-lens defaults are
-     in `docs/EFFECTS_FAMILY_REFERENCES.md`.
+   - **E6 Petzval swirl.** The rotational swirl of the vintage Petzval portrait
+     lens, implemented as an extension of the E3 bokeh pass rather than a new
+     pass: the swirl rotates the bokeh kernel orientation by θ(r) = k·r², part
+     of the bokeh convolution itself (a separate pass would double-convolve if
+     E3 were also on). E3 already supplies the other two Petzval ingredients
+     (field curvature via `fieldPower`, default 2 = the r² Petzval sag; cat's-eye
+     via `catEye`); E6 adds only the rotational swirl. Design settled
+     2026-12-13: the shader rotates the kernel position `q = offset/R` by −θ
+     into `qs` before `apertureWeight()` and the cat's-eye clip (equivalent to
+     rotating the aperture shape and the cat's-eye ellipse by +θ); the sampling
+     offset `gid + offset` is not rotated. θ is constant per output pixel (it
+     depends on the pixel's `rNorm`, not the sample position), so the rotation
+     is computed once per pixel. Rim bias is rotation-invariant (`length(q)` is
+     preserved), so it needs no change; the swirl does not change the gather
+     radius, so `estimateVulkanTileOverlap` is unchanged. The parameter set
+     (2 fields: on, strength) extends the `effectsParams` float buffer (indices
+     66..67); strength is the rotation at the field edge in degrees
+     (−180..180). The swirl is a sub-control of the bokeh pass: it only has
+     effect when bokeh is on, which is physically correct (the swirl is a
+     bokeh phenomenon). No new pass, scratch buffer, descriptor set or overlap
+     term. The research and the real-lens defaults are in
+     `docs/EFFECTS_FAMILY_REFERENCES.md`.
 
 17. **The film-body effects family (light leaks, dust and scratches, sprocket
     holes).** Scope confirmed 2026-12-12: three new effect categories that model

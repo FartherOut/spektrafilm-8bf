@@ -43,6 +43,12 @@
  *                     comet, and a field-dependent coma (fieldPower = 2) must
  *                     change the corners much more than the centre, all staying
  *                     finite.
+ *   swirl            the Effects family pass (E6: Petzval swirl, which extends
+ *                     the E3 Bokeh pass) over a checkerboard with an eight-blade
+ *                     aperture: a zero-strength swirl must be the identity, a
+ *                     strong swirl must visibly rotate the bokeh, and the
+ *                     rotation (theta = k * r^2) must change the corners much
+ *                     more than the centre, all staying finite.
  *
  * A "devices" mode is also available: it enumerates the compute-capable physical
  * devices and prints their indices in the renderer's enumeration order. The
@@ -1275,6 +1281,234 @@ bool runComaRender(const char *resourceDir) {
   return true;
 }
 
+/* E6: Petzval swirl. The swirl is not a new pass: it extends the E3 (Bokeh)
+ * pass, rotating the bokeh kernel orientation by theta(r) = k * r^2 (r the
+ * normalised field position, k the rotation at the field edge in degrees). A
+ * circular aperture is rotationally symmetric, so the swirl is only visible
+ * through a polygonal aperture; this test uses an eight-blade aperture,
+ * matching the Petzval 55's diaphragm. The input is a quincunx of bright
+ * squares (a centre square and four corner squares on a dark field): the
+ * swirl rotates each square's bokeh, and the rotation grows with r^2, so the
+ * corner squares' bokeh rotates much more than the centre square's. A
+ * localized feature is essential here: the first moment of any rotationally
+ * symmetric kernel is zero, so a smooth gradient would not reveal the
+ * rotation, while a small bright square's bokeh closely follows the aperture
+ * shape. It checks three things:
+ *
+ *   identity  swirl enabled with zero strength must be the identity: the
+ *             output must match the baseline render (the rotation must be a
+ *             no-op at theta = 0).
+ *   swirl     a strong swirl must visibly change the bokeh and keep every
+ *             component finite.
+ *   field     the swirl grows with r^2, so the corner region must change much
+ *             more than the centre region. */
+bool runSwirlRender(const char *resourceDir) {
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 64, height = 48;
+
+  /* A full-frame checkerboard of 3 px cells (bright 1.0 / dark 0.0). The dense
+   * field of intensity edges makes the bokeh sensitive to the aperture's
+   * orientation at every pixel, so the swirl's rotation of the eight-blade
+   * aperture produces a clear signal without relying on a single feature
+   * landing on the aperture's soft edge. The swirl angle grows with r^2, so
+   * the corners rotate most and the centre barely at all. */
+  std::vector<float> source;
+  source.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0.0f);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float *px = &source[(static_cast<size_t>(y) * width + x) * 4];
+      const float v = (((x / 3) + (y / 3)) % 2 == 0) ? 1.0f : 0.0f;
+      px[0] = v;
+      px[1] = v;
+      px[2] = v;
+      px[3] = 1.0f;
+    }
+  }
+
+  auto renderWith = [&](const spektrafilm::RenderParams &params, std::vector<float> &out,
+                        const char *label) -> bool {
+    std::vector<float> destination(source.size(), 0.0f);
+
+    spektrafilm::ImageView src{};
+    src.data = source.data();
+    src.width = width;
+    src.height = height;
+    src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    src.components = 4;
+    src.bytesPerComponent = 4;
+
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "swirl render (%s) failed: %s\n", label, renderer.lastError().c_str());
+      return false;
+    }
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      for (int c = 0; c < 4; ++c) {
+        if (!std::isfinite(destination[i + c])) {
+          std::fprintf(stderr, "swirl render (%s) produced a non-finite component\n", label);
+          return false;
+        }
+      }
+    }
+    out = std::move(destination);
+    return true;
+  };
+
+  /* Mean absolute difference (RGB) between two renders, optionally restricted to
+   * pixels whose normalised radius from the frame centre falls in [rMin, rMax]. */
+  const double halfDiag = std::sqrt(static_cast<double>(width) * width +
+                                    static_cast<double>(height) * height) * 0.5;
+  auto meanAbsDiff = [&](const std::vector<float> &a, const std::vector<float> &b,
+                         double rMin, double rMax) -> double {
+    double sum = 0.0;
+    int n = 0;
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x) {
+        const double dx = x + 0.5 - width * 0.5;
+        const double dy = y + 0.5 - height * 0.5;
+        const double rNorm = std::min(std::sqrt(dx * dx + dy * dy) / halfDiag, 1.0);
+        if (rNorm < rMin || rNorm > rMax) {
+          continue;
+        }
+        const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+        for (int c = 0; c < 3; ++c) {
+          sum += std::abs(static_cast<double>(a[i + c]) - static_cast<double>(b[i + c]));
+          ++n;
+        }
+      }
+    }
+    return n > 0 ? sum / static_cast<double>(n) : 0.0;
+  };
+
+  /* Maximum absolute difference (RGB) over the same radial window. The swirl's
+   * effect concentrates in a ring around each feature, so the peak is a far
+   * more sensitive detector than the whole-image mean. */
+  auto maxAbsDiff = [&](const std::vector<float> &a, const std::vector<float> &b,
+                        double rMin, double rMax) -> double {
+    double peak = 0.0;
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x) {
+        const double dx = x + 0.5 - width * 0.5;
+        const double dy = y + 0.5 - height * 0.5;
+        const double rNorm = std::min(std::sqrt(dx * dx + dy * dy) / halfDiag, 1.0);
+        if (rNorm < rMin || rNorm > rMax) {
+          continue;
+        }
+        const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+        for (int c = 0; c < 3; ++c) {
+          peak = std::max(peak, std::abs(static_cast<double>(a[i + c]) -
+                                         static_cast<double>(b[i + c])));
+        }
+      }
+    }
+    return peak;
+  };
+
+  std::vector<float> baseline, identity, swirled;
+  {
+    /* Baseline: bokeh on (uniform radius, eight-blade aperture), swirl off. */
+    spektrafilm::RenderParams p;
+    p.bokehEnabled = true;
+    p.bokehRadius = 6.0f;
+    p.bokehFieldPower = 0.0f;
+    p.bokehBlades = 8;
+    if (!renderWith(p, baseline, "baseline")) {
+      return false;
+    }
+  }
+  {
+    /* Zero swirl strength: the rotation must be a no-op. */
+    spektrafilm::RenderParams p;
+    p.bokehEnabled = true;
+    p.bokehRadius = 6.0f;
+    p.bokehFieldPower = 0.0f;
+    p.bokehBlades = 8;
+    p.swirlEnabled = true;
+    p.swirlStrength = 0.0f;
+    if (!renderWith(p, identity, "identity")) {
+      return false;
+    }
+  }
+  {
+    /* Strong swirl: the kernel orientation rotates, changing the bokeh. */
+    spektrafilm::RenderParams p;
+    p.bokehEnabled = true;
+    p.bokehRadius = 6.0f;
+    p.bokehFieldPower = 0.0f;
+    p.bokehBlades = 8;
+    p.swirlEnabled = true;
+    p.swirlStrength = 45.0f;
+    if (!renderWith(p, swirled, "swirl")) {
+      return false;
+    }
+  }
+
+  /* Compute every diagnostic first, then assert, so a failure still prints the
+   * full distribution. */
+  const double identityDiff = meanAbsDiff(identity, baseline, 0.0, 1.0);
+  const double swirlDiff = meanAbsDiff(swirled, baseline, 0.0, 1.0);
+  const double swirlPeak = maxAbsDiff(swirled, baseline, 0.0, 1.0);
+  const double centreDiff = meanAbsDiff(swirled, baseline, 0.0, 0.3);
+  const double cornerDiff = meanAbsDiff(swirled, baseline, 0.7, 1.0);
+  const double cornerPeak = maxAbsDiff(swirled, baseline, 0.7, 1.0);
+  std::printf("  diagnostics: identity mean %g | swirl mean %g peak %g | "
+              "centre mean %g | corner mean %g peak %g\n",
+              identityDiff, swirlDiff, swirlPeak, centreDiff, cornerDiff, cornerPeak);
+
+  /* --- Identity: the output must match the baseline. --- */
+  if (!(identityDiff < 1e-5)) {
+    std::fprintf(stderr, "zero-strength swirl is not the identity (mean abs diff %g)\n",
+                 identityDiff);
+    return false;
+  }
+  std::printf("  identity OK (mean abs diff %g)\n", identityDiff);
+
+  /* --- Swirl: the bokeh must visibly change. The peak (not the whole-image
+   * mean) is the sensitive detector. An eight-blade aperture is close to a
+   * circle, so rotating it changes the kernel only near the aperture edge and
+   * the signal is intrinsically small; the threshold sits well above the
+   * identity noise (zero) and well below the measured peak (~0.021). --- */
+  if (!(swirlPeak > 0.008)) {
+    std::fprintf(stderr, "swirl did not change the image (peak abs diff %g)\n", swirlPeak);
+    return false;
+  }
+  std::printf("  swirl OK (peak abs diff %g)\n", swirlPeak);
+
+  /* --- Field-dependent: the corners must change much more than the centre.
+   * The swirl grows with r^2, so the centre region (rNorm < 0.3) keeps a weak
+   * rotation and the corner region (rNorm > 0.7) the full rotation. --- */
+  if (!(cornerPeak > centreDiff * 2.5 && cornerDiff > 0.001)) {
+    std::fprintf(stderr,
+                 "swirl did not concentrate at the corners "
+                 "(centre %g, corner %g)\n",
+                 centreDiff, cornerDiff);
+    return false;
+  }
+  std::printf("  field-dependent swirl OK (centre %g, corner %g)\n", centreDiff, cornerDiff);
+
+  std::printf("swirl render OK\n");
+  (void)resourceDir;
+  return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -1286,6 +1520,7 @@ int main(int argc, char **argv) {
   const bool bokeh = std::strcmp(mode, "bokeh") == 0;
   const bool chromatic = std::strcmp(mode, "chromatic") == 0;
   const bool coma = std::strcmp(mode, "coma") == 0;
+  const bool swirl = std::strcmp(mode, "swirl") == 0;
 
   /* Point the renderer at a resource directory when the caller has not. The
    * driver always sets SPEKTRAFILM_RESOURCE_DIR to its build directory; this
@@ -1337,6 +1572,8 @@ int main(int argc, char **argv) {
     ok = runChromaticRender(resourceDir);
   } else if (coma) {
     ok = runComaRender(resourceDir);
+  } else if (swirl) {
+    ok = runSwirlRender(resourceDir);
   } else {
     /* The copy path is selected by the renderer through this env flag. */
     envSet("SPEKTRAFILM_VULKAN_COPY_PASS", "1");

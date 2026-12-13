@@ -33,6 +33,15 @@
  * pixel's off-axis distance. See docs/EFFECTS_FAMILY_REFERENCES.md and the
  * provenance ledger.
  *
+ * The E6 (Petzval swirl) controls ride on this same pass: the kernel
+ * orientation rotates with field position, theta(r) = k * r^2 (the
+ * quadratic-in-r model is the physically-grounded default, since the
+ * underlying defocus sag is quadratic in r). Rotating the kernel position q
+ * by -theta is equivalent to rotating the aperture shape and the cat's-eye
+ * clip by +theta; the sampling offset is not rotated, so the convolution
+ * weights change but the sample positions do not. The rim bias and the
+ * highlight response are rotation-invariant and are unaffected.
+ *
  * Indexing follows the vendored ScannerPost convention: the active rect is the
  * sub-rectangle of the tile buffer that needs processing, and full-frame pixel
  * coordinates are recovered as gid + (tileOriginX, tileOriginY). Sample
@@ -59,6 +68,13 @@ const uint kBokehRimBias = 41u;            /* rim bias 0..1 */
 const uint kBokehHighlightResponse = 42u;  /* highlight response 0..1 */
 const uint kBokehObstruction = 43u;        /* donut obstruction 0..1 */
 const uint kBokehSoftness = 44u;           /* aperture edge softness 0..1 */
+
+/* E6 (Petzval swirl) parameter indices, extending the E5 (Coma) buffer
+ * (indices 56..65). The swirl is a control on this pass, not a new pass: it
+ * rotates the bokeh kernel orientation by theta(r) = k * r^2. Booleans are
+ * stored as 0.0 / 1.0 so the buffer stays homogeneous. */
+const uint kSwirlEnabled = 66u;
+const uint kSwirlStrength = 67u;           /* rotation at the field edge, degrees */
 
 layout(std430, binding = 0) buffer DestinationPixels {
   vec4 destinationPixels[];
@@ -210,6 +226,17 @@ void main() {
   const float catEyeStrength = catEye * rNorm;
   const float catEyeB = max(1.0 - catEyeStrength * 0.7, 0.2);
 
+  /* E6 (Petzval swirl): the kernel orientation rotates with field position,
+   * theta(r) = k * r^2. theta is constant per output pixel (it depends on the
+   * pixel's rNorm, not the sample position), so the rotation is computed once
+   * here. Rotating the kernel position q by -theta rotates the aperture shape
+   * and the cat's-eye clip by +theta; the sampling offset is not rotated. */
+  const float swirlOn = f(kSwirlEnabled);
+  const float swirlAngle =
+      swirlOn != 0.0 ? radians(f(kSwirlStrength)) * rNorm * rNorm : 0.0;
+  const float swirlCos = cos(swirlAngle);
+  const float swirlSin = sin(swirlAngle);
+
   vec4 accum = vec4(0.0);
   float weightSum = 0.0;
   for (uint i = 0u; i < K_BOKEH_SAMPLES; ++i) {
@@ -221,15 +248,21 @@ void main() {
     const vec2 q = offset / R; /* kernel position, unit disc */
     const float qR = length(q);
 
-    float w = apertureWeight(q, blades, curvature, rotation, obstruction, softness);
+    /* Rotate the kernel position by -swirlAngle so the aperture shape and the
+     * cat's-eye clip rotate by +swirlAngle (the Petzval swirl). The sampling
+     * offset above is not rotated: only the convolution weights change. */
+    const vec2 qs = vec2(swirlCos * q.x + swirlSin * q.y,
+                         -swirlSin * q.x + swirlCos * q.y);
+
+    float w = apertureWeight(qs, blades, curvature, rotation, obstruction, softness);
     if (w <= 0.0) {
       continue;
     }
 
     /* Cat's-eye elliptical clip. */
     if (catEyeStrength > 0.0) {
-      const float qRad = dot(q, radialDir);
-      const float qTan = dot(q, tangentDir);
+      const float qRad = dot(qs, radialDir);
+      const float qTan = dot(qs, tangentDir);
       const float e = (qRad - catEyeStrength) * (qRad - catEyeStrength) +
                       (qTan * qTan) / (catEyeB * catEyeB);
       w *= 1.0 - smoothstep(0.75, 1.05, e);

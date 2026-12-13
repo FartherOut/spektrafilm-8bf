@@ -258,7 +258,9 @@ static const sf_pfield sf_pfields[] =
   PF(coma_rgb_scale, PT_F32),
   PF(coma_shared_pupil, PT_I32),
   PF(coma_radius, PT_F32),
-  PF(coma_mix, PT_F32)
+  PF(coma_mix, PT_F32),
+  PF(swirl_on, PT_I32),
+  PF(swirl_strength, PT_F32)
 };
 
 #define SF_PF_COUNT (sizeof sf_pfields / sizeof sf_pfields[0])

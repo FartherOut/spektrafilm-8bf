@@ -399,19 +399,23 @@ were evaluated and skipped or dropped; see the licence gate in the references
 document.
 
 E1 (Film Gate + Vignette), E2 (Lens Distortion), E3 (Bokeh), E4 (Chromatic
-Aberration) and E5 (Coma) are implemented; the exact formulae E2 uses, the
-resolution of the "circular fisheye" preset name, the E3 aperture model
-(openfx-misc DiscBlades signed-distance aperture, LensStyle donut obstruction
-and energy-conserving kernel normalisation, with the radial field-curvature CoC
-profile standing in for the depth-driven opendefocus formula), the E4
-lateral/axial CA model (lensfun TCA radial scale plus an ACM-style tangential
-shear, with the per-channel axial defocus reusing the E3 Vogel-spiral gather;
-the darktable iterative raw-sensel correction and the purzos radial split are
-reference-only), and the E5 coma model (the third-order Seidel wavefront and its
-transverse ray aberration, gathered as a Vogel-spiral Monte-Carlo convolution
-of the source with the coma PSF; the stosifian Zernike-expansion approach is
-reference-only) are recorded in the Lens Distortion, Bokeh, Chromatic Aberration
-and Coma sections of the references document.
+Aberration), E5 (Coma) and E6 (Petzval swirl) are implemented; the exact
+formulae E2 uses, the resolution of the "circular fisheye" preset name, the E3
+aperture model (openfx-misc DiscBlades signed-distance aperture, LensStyle
+donut obstruction and energy-conserving kernel normalisation, with the radial
+field-curvature CoC profile standing in for the depth-driven opendefocus
+formula), the E4 lateral/axial CA model (lensfun TCA radial scale plus an
+ACM-style tangential shear, with the per-channel axial defocus reusing the E3
+Vogel-spiral gather; the darktable iterative raw-sensel correction and the
+purzos radial split are reference-only), the E5 coma model (the third-order
+Seidel wavefront and its transverse ray aberration, gathered as a Vogel-spiral
+Monte-Carlo convolution of the source with the coma PSF; the stosifian
+Zernike-expansion approach is reference-only), and the E6 Petzval swirl (the
+rotational kernel orientation θ = k·r² rotating the E3 bokeh aperture and
+cat's-eye clip, an extension of the E3 pass rather than a new pass; the
+published Petzval optics is public domain) are recorded in the Lens Distortion,
+Bokeh, Chromatic Aberration, Coma and Petzval sections of the references
+document.
 
 ## 12. colour-science — BSD-3-Clause (build-time only)
 

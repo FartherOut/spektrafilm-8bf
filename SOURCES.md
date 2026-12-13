@@ -146,7 +146,7 @@ section indexes the sources and the phase that uses each.
 | Liu, Geng, Liu and Klette, "Star-effect simulation for photography" (Computers & Graphics 61, 2016) | consulted only (no code or text reproduced) | A dedicated starburst/diffraction-simulation paper, cited by LensStyle as prior physical-simulation work (no released implementation). Identified via LensStyle's reference list; a pointer for a future starburst phase (deferred from E3). |
 | Photivra/engine (`pupil-vignetting.ts`) | Apache-2.0 | E1/E3 cat's-eye and pupil-vignetting concept reference only. |
 | stosifian/Aberrations | none (approach only) | E5 Zernike-expansion approach to first-order aberrations. |
-| Published Seidel/Zernike/Petzval optics | public-domain science | E5 coma (third-order Seidel wavefront and transverse aberration, implemented in `SpektraComa.comp`); astigmatism, spherical aberration; E6 Petzval sum and field curvature. |
+| Published Seidel/Zernike/Petzval optics | public-domain science | E5 coma (third-order Seidel wavefront and transverse aberration, implemented in `SpektraComa.comp`); astigmatism, spherical aberration; E6 Petzval swirl (rotational kernel orientation θ = k·r², implemented in `SpektraBokeh.comp`), with the field-curvature and cat's-eye ingredients already supplied by E3. |
 
 The darktable rows refer to the upstream darktable tree
 (<https://github.com/darktable-org/darktable>) read at research time; this is

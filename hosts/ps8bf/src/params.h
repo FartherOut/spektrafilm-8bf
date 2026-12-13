@@ -27,7 +27,7 @@ extern "C" {
 
 /* Four-char tag: 'SFP1'. */
 #define SF_PARAMS_BLOCK_MAGIC 0x31504653u
-#define SF_PARAMS_BLOCK_VERSION 28
+#define SF_PARAMS_BLOCK_VERSION 29
 
 /* Highest halation ceiling the surface accepts, um. The GUI's "Sigma max um"
  * slider stops here and sf_params_validate() rejects anything above it, so the
@@ -323,6 +323,17 @@ typedef struct sf_params_block
   int32_t coma_shared_pupil;       /* 1 = shared Vogel offsets across channels */
   float coma_radius;               /* peak displacement, pixels (0..64) */
   float coma_mix;                  /* overall mix 0..1 */
+
+  /* Effects family (E6: Petzval swirl). Defaults off, so an unedited block
+   * renders exactly as before. The swirl is not a new pass: it extends the E3
+   * bokeh pass, rotating the bokeh kernel orientation by theta(r) = k * r^2
+   * (r the normalised field position, k the rotation at the field edge in
+   * degrees). E3 already supplies the other two Petzval ingredients (field
+   * curvature via bokeh_field_power, cat's-eye via bokeh_cat_eye); E6 adds
+   * only the rotational swirl, so it only has an effect while the bokeh pass
+   * runs. */
+  int32_t swirl_on;
+  float swirl_strength;            /* rotation at the field edge, degrees (-180..180) */
 
   /* pad to a fixed, stable size */
   uint8_t reserved[8];

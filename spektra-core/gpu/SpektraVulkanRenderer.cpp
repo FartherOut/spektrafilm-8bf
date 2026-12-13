@@ -1643,7 +1643,7 @@ static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kCoreFrameFloatCount = 105u;
 constexpr uint32_t kCoreFrameIntCount = 29u;
-constexpr uint32_t kCoreEffectsParamCount = 66u;
+constexpr uint32_t kCoreEffectsParamCount = 68u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
 constexpr uint32_t kCorePrintDiffusionSetCount = 2u;
@@ -6011,6 +6011,8 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     effectsParams[63] = params.comaSharedPupil ? 1.0f : 0.0f;
     effectsParams[64] = params.comaRadius;
     effectsParams[65] = params.comaMix;
+    effectsParams[66] = params.swirlEnabled ? 1.0f : 0.0f;
+    effectsParams[67] = params.swirlStrength;
 
     if (!coreFrame.effectsParams.mapped) {
       lastError = "Vulkan effects parameter buffer is not mapped.";

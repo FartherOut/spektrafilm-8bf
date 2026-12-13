@@ -443,6 +443,13 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->comaRadius = b->coma_radius;
   out->comaMix = b->coma_mix;
 
+  /* --- effects family (E6: Petzval swirl) ----------------------------------
+   * Defaults off, so an unedited block renders exactly as before. The swirl
+   * extends the E3 bokeh pass (it is not a new pass), so the fields are passed
+   * straight through; sf_params_validate() has already bounded them. */
+  out->swirlEnabled = b->swirl_on != 0;
+  out->swirlStrength = b->swirl_strength;
+
   /* Fields the host does not expose keep their RenderParams{} defaults:
    * renderOutput, the hdr_* family, grainAnimate, the grainSynthesis_* family.
    * The host's legacy sim-build grain scales (grain_blur, grain_granularity,

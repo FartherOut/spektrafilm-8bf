@@ -355,6 +355,13 @@ void sf_params_init(sf_params_block *b)
   b->coma_shared_pupil = 1;
   b->coma_radius = 0.0f;
   b->coma_mix = 1.0f;
+
+  /* Effects family (E6): off by default, so an unedited block renders exactly
+   * as before. The neutral defaults match the renderer's RenderParams: no
+   * swirl. The swirl extends the E3 bokeh pass, so it only has an effect while
+   * the bokeh pass runs. */
+  b->swirl_on = 0;
+  b->swirl_strength = 0.0f;
 }
 
 int sf_params_validate(const sf_params_block *b)
@@ -702,5 +709,13 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->coma_radius)) return 116;
   if(!(b->coma_mix >= 0.0f && b->coma_mix <= 1.0f) ||
      !isfinite(b->coma_mix)) return 117;
+
+  /* Effects family (E6): the swirl flag is 0 or 1; the strength is the
+   * rotation at the field edge in degrees (-180..180), one full half-turn
+   * either way. The swirl extends the E3 bokeh pass, so it shares the bokeh
+   * radius ceiling and needs no radius of its own. */
+  if(b->swirl_on < 0 || b->swirl_on > 1) return 118;
+  if(!(b->swirl_strength >= -180.0f && b->swirl_strength <= 180.0f) ||
+     !isfinite(b->swirl_strength)) return 119;
   return 0;
 }

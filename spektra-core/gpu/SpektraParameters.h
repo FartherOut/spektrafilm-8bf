@@ -416,6 +416,19 @@ struct RenderParams {
   float comaRadius = 0.0f;              /* peak displacement, pixels (0..64) */
   float comaMix = 1.0f;                 /* overall mix 0..1 */
 
+  /* --- Effects family (E6: Petzval swirl) ----------------------------------
+   * The swirl is not a new pass: it extends the E3 (Bokeh) pass, rotating the
+   * bokeh kernel orientation by theta(r) = k * r^2 (r the normalised field
+   * position, k the rotation at the field edge in degrees). The quadratic-in-r
+   * profile is the physically-grounded default, since the underlying defocus
+   * sag is quadratic in r. E3 already supplies the other two Petzval
+   * ingredients (field curvature via bokehFieldPower, cat's-eye via
+   * bokehCatEye); E6 adds only the rotational swirl. It therefore only has an
+   * effect while the bokeh pass runs. Defaults off, so an unedited parameter
+   * set renders exactly as before. See docs/EFFECTS_FAMILY_REFERENCES.md. */
+  bool swirlEnabled = false;
+  float swirlStrength = 0.0f;           /* rotation at the field edge, degrees (-180..180) */
+
   GpuRenderTilingMode gpuRenderTiling = GpuRenderTilingMode::LegacyFullFrame;
 };
 

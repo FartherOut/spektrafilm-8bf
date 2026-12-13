@@ -411,6 +411,37 @@ Useful as sensible defaults for the controls:
 - The Waterhouse plate (shaped bokeh) is a shaped-aperture variant; the donut and
   polygonal aperture functions cover the family.
 
+### E6 implementation (settled 2026-12-13)
+
+E6 extends the E3 bokeh pass (`SpektraBokeh.comp`) rather than adding a pass: a
+separate swirl pass would double-convolve when E3 is also on. E3 already supplies
+the other two Petzval ingredients (field curvature via `fieldPower`, default 2 =
+the r² Petzval sag; cat's-eye via `catEye`); E6 adds only the rotational swirl.
+
+- **Rotation.** The kernel position `q = offset/R` is rotated by −θ into `qs`
+  before `apertureWeight()` and the cat's-eye clip; this is equivalent to
+  rotating the aperture shape and the cat's-eye ellipse by +θ. The sampling
+  offset `gid + offset` is not rotated: only the convolution weights change.
+- **θ(r) = k·r².** θ is constant per output pixel (it depends on the pixel's
+  `rNorm`, not the sample position), so the rotation is computed once per pixel.
+  `swirl_strength` is the rotation at the field edge in degrees (−180..180);
+  the Lomography Petzval's ~3.2°/mm at the field edge is the empirical anchor.
+- **Unchanged machinery.** Rim bias is rotation-invariant (`length(q)` is
+  preserved), so it needs no change. The swirl does not change the gather
+  radius, so `estimateVulkanTileOverlap` is unchanged. No new pass, scratch
+  buffer, descriptor set or overlap term.
+- **Parameters.** Two fields extend the `effectsParams` float buffer (indices
+  66..67): `swirl_on` (0/1) and `swirl_strength` (degrees at the field edge).
+  The swirl is a sub-control of the bokeh pass: it only has effect when bokeh
+  is on, which is physically correct (the swirl is a bokeh phenomenon).
+- **Test.** The GPU render test (`swirl` mode) renders a checkerboard through
+  the eight-blade aperture: a zero-strength swirl must be the identity, a
+  strong swirl must visibly change the bokeh, and the change must concentrate
+  at the corners (θ grows with r²). The eight-blade aperture is close to a
+  circle, so the signal is intrinsically small (peak ~0.021 on both reference
+  GPUs); the checkerboard's dense field of edges makes the signal robust
+  without relying on a single feature landing on the aperture's soft edge.
+
 ## Recommended implementation order
 
 Easiest and most self-contained first, hardest last. This is the E1 to E6 phase
