@@ -1502,7 +1502,8 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "Processing mode: print simulation (neg + print + scan), scan "
                  "negative (develop + scan), or process negative only. Process "
                  "negative reads its input as negative light: feed it a "
-                 "negative scan; a positive photo inverts to a pale print. "
+                 "negative scan; a positive photo inverts to a pale print, and "
+                 "a dark, flat photo prints as a near-uniform pale field. "
                  "Default print simulation.", &changed);
     sf_row_check("Scan negative", &b->scan_film,
                  "Develop the film and scan it, without the print stage. Only "

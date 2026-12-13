@@ -124,7 +124,12 @@ those readings mean and what to do when one of them is not what you expect.
   the way a process-negative scan is made, without the film's grain, halation,
   diffusion or DIR couplers. It reads its input as negative light, so feed it a
   negative scan: give it a positive photo and the treatment inverts the frame
-  into a pale, washed-out print.
+  into a pale, washed-out print. The paler and flatter the photo, the closer
+  the print sits to paper white: a dark, flat photo leaves almost no exposure
+  on the paper curve, so it prints as a near-uniform pale field in which a
+  smooth gradient is squeezed into a handful of codes and the 1:1 view shows
+  them as faint bands. That is the curve's own toe doing its work, not a fault
+  in the file.
 - *Scan negative*: only read while the mode is Print simulation, where it drops
   the print stage.
 - *Invert scanned negative*: turns the scanned negative the right way round.
