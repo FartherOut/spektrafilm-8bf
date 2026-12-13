@@ -427,6 +427,22 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->chromaticAberrationColourBlur = b->chromatic_aberration_colour_blur;
   out->chromaticAberrationMix = b->chromatic_aberration_mix;
 
+  /* --- effects family (E5: coma, the Seidel/Zernike engine's first member) --
+   * Defaults off, so an unedited block renders exactly as before. The pass
+   * runs after the E4 chromatic aberration pass and before the E1 pass; the
+   * model fields are passed straight through, sf_params_validate() has already
+   * bounded them. */
+  out->comaEnabled = b->coma_on != 0;
+  out->comaAmount = b->coma_amount;
+  out->comaFieldPower = b->coma_field_power;
+  out->comaOnset = b->coma_onset;
+  out->comaOrientation = b->coma_orientation;
+  out->comaTangentialSpread = b->coma_tangential_spread;
+  out->comaRgbScale = b->coma_rgb_scale;
+  out->comaSharedPupil = b->coma_shared_pupil != 0;
+  out->comaRadius = b->coma_radius;
+  out->comaMix = b->coma_mix;
+
   /* Fields the host does not expose keep their RenderParams{} defaults:
    * renderOutput, the hdr_* family, grainAnimate, the grainSynthesis_* family.
    * The host's legacy sim-build grain scales (grain_blur, grain_granularity,

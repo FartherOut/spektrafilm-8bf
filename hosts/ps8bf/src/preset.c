@@ -248,7 +248,17 @@ static const sf_pfield sf_pfields[] =
   PF(chromatic_aberration_axial_field_power, PT_F32),
   PF(chromatic_aberration_purple_fringe, PT_F32),
   PF(chromatic_aberration_colour_blur, PT_F32),
-  PF(chromatic_aberration_mix, PT_F32)
+  PF(chromatic_aberration_mix, PT_F32),
+  PF(coma_on, PT_I32),
+  PF(coma_amount, PT_F32),
+  PF(coma_field_power, PT_F32),
+  PF(coma_onset, PT_F32),
+  PF(coma_orientation, PT_F32),
+  PF(coma_tangential_spread, PT_F32),
+  PF(coma_rgb_scale, PT_F32),
+  PF(coma_shared_pupil, PT_I32),
+  PF(coma_radius, PT_F32),
+  PF(coma_mix, PT_F32)
 };
 
 #define SF_PF_COUNT (sizeof sf_pfields / sizeof sf_pfields[0])

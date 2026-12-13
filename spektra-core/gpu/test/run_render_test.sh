@@ -9,9 +9,9 @@
 #
 #   1. regenerate the profile-curve tables and the two float32 LUTs from the
 #      vendored spektrafilm data (tools/regenerate_profile_curves.sh);
-#   2. compile the GLSL 450 compute shaders to SPIR-V with glslc: the fourteen
+#   2. compile the GLSL 450 compute shaders to SPIR-V with glslc: the fifteen
 #      under spektra-core/gpu/shaders/ (the ten vendored OFX shaders plus our
-#      own four effects shaders);
+#      own five effects shaders);
 #   3. assemble the resource directory the renderer's findResourcePath expects
 #      (shaders/*.comp.spv plus the two .f32 LUTs at the root);
 #   4. compile the dynamic loader (C), the renderer, the generated profile
@@ -22,9 +22,9 @@
 #      path (output colour space == input colour space), "effects" the Effects
 #      family E1 pass (Film Gate + Vignette), "distortion" the E2 pass (Lens
 #      Distortion), "bokeh" the E3 pass (Bokeh), "chromatic" the E4 pass
-#      (Chromatic Aberration). Each mode is run once per
-#      compute-capable device, so the GPU path is validated across vendors and
-#      driver implementations rather than against a single highest-scoring card.
+#      (Chromatic Aberration), "coma" the E5 pass (Coma). Each mode is run once
+#      per compute-capable device, so the GPU path is validated across vendors
+#      and driver implementations rather than against a single highest-scoring card.
 #
 # The test skips (exit 0, "SKIP") when no Vulkan loader or usable compute device
 # is present, so this stays green on Vulkan-less machines; a genuine render
@@ -35,7 +35,7 @@
 # default is python3. See regenerate_profile_curves.sh for the remedy message.
 #
 # Usage:
-#   run_render_test.sh [copy|full|space|effects|distortion|bokeh|chromatic]   (default: full)
+#   run_render_test.sh [copy|full|space|effects|distortion|bokeh|chromatic|coma]   (default: full)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -50,8 +50,8 @@ mkdir -p "$obj" "$build/shaders"
 # 1. profile curves + LUTs (deterministic; see regenerate_profile_curves.sh).
 "$gpu/tools/regenerate_profile_curves.sh" "$build" >/dev/null
 
-# 2. compile the compute shaders to SPIR-V: all fourteen live under
-#    spektra-core/gpu/shaders/ (the ten vendored OFX shaders plus our own four
+# 2. compile the compute shaders to SPIR-V: all fifteen live under
+#    spektra-core/gpu/shaders/ (the ten vendored OFX shaders plus our own five
 #    effects shaders), so one loop covers them.
 for src in "$gpu"/shaders/*.comp; do
   name="$(basename "$src" .comp)"

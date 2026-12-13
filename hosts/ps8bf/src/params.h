@@ -27,7 +27,7 @@ extern "C" {
 
 /* Four-char tag: 'SFP1'. */
 #define SF_PARAMS_BLOCK_MAGIC 0x31504653u
-#define SF_PARAMS_BLOCK_VERSION 27
+#define SF_PARAMS_BLOCK_VERSION 28
 
 /* Highest halation ceiling the surface accepts, um. The GUI's "Sigma max um"
  * slider stops here and sf_params_validate() rejects anything above it, so the
@@ -304,6 +304,25 @@ typedef struct sf_params_block
   float chromatic_aberration_purple_fringe;    /* purple fringe tint 0..1 */
   float chromatic_aberration_colour_blur;      /* colour blur amount 0..1 */
   float chromatic_aberration_mix;              /* overall mix 0..1 */
+
+  /* Effects family (E5: Coma, the Seidel/Zernike engine's first member).
+   * Defaults off, so an unedited block renders exactly as before. The pass
+   * runs after the E4 chromatic aberration pass and before the E1 pass (the
+   * lens coma precedes the gate). The model is the third-order Seidel coma:
+   * the wavefront W = C*H*(x^3 + x*y^2) on the unit disc, whose transverse ray
+   * aberration TA = grad W smears a point source into a comet. Rendering is a
+   * Vogel-spiral gather over the pupil, a Monte-Carlo estimate of the
+   * convolution of the source with the coma PSF. */
+  int32_t coma_on;
+  float coma_amount;               /* peak coma amount 0..1 */
+  float coma_field_power;          /* radial profile exponent (0..4) */
+  float coma_onset;                /* radial onset 0..1 */
+  float coma_orientation;          /* tail rotation, degrees (-180..180) */
+  float coma_tangential_spread;    /* TA_y scale (0..2) */
+  float coma_rgb_scale;            /* chromatic difference of coma (-1..1) */
+  int32_t coma_shared_pupil;       /* 1 = shared Vogel offsets across channels */
+  float coma_radius;               /* peak displacement, pixels (0..64) */
+  float coma_mix;                  /* overall mix 0..1 */
 
   /* pad to a fixed, stable size */
   uint8_t reserved[8];

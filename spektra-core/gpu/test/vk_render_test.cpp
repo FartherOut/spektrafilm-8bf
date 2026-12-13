@@ -37,6 +37,12 @@
  *                     be the identity, a strong per-channel lateral split must
  *                     shift the gradient's R channel, and a strong per-channel
  *                     axial defocus must spread the square, all staying finite.
+ *   coma             the Effects family pass (E5: Coma) over a gradient and a
+ *                     bright square: a neutral gather must be the identity, a
+ *                     uniform coma (fieldPower = 0) must smear the square into a
+ *                     comet, and a field-dependent coma (fieldPower = 2) must
+ *                     change the corners much more than the centre, all staying
+ *                     finite.
  *
  * A "devices" mode is also available: it enumerates the compute-capable physical
  * devices and prints their indices in the renderer's enumeration order. The
@@ -1079,6 +1085,196 @@ bool runChromaticRender(const char *resourceDir) {
   return true;
 }
 
+/* E5: Coma. The pass is not point-wise (the Vogel-spiral gather reads
+ * neighbouring pixels through the Seidel coma PSF), so it reads the destination
+ * into a tile-local scratch buffer that a copy-back dispatch returns to the
+ * destination. This test uses two inputs: a gradient (so the field-dependent
+ * radial shift is detectable, strongest at the corners) and a bright square (so
+ * a uniform coma visibly smears it into a comet). It checks three things:
+ *
+ *   identity  coma enabled with neutral parameters (amount = 0) must be the
+ *             identity: the output must match the baseline render. This
+ *             exercises the whole gather + copy-back path (scratch buffer,
+ *             descriptor set, both dispatches, the barriers between them).
+ *   uniform   a uniform coma (fieldPower = 0) must visibly smear the bright
+ *             square and keep every component finite.
+ *   field     a field-dependent coma (fieldPower = 2) must change the frame
+ *             corners much more than the centre, since the coma grows with the
+ *             distance from the centre. */
+bool runComaRender(const char *resourceDir) {
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 64, height = 48;
+
+  auto renderWith = [&](const std::vector<float> &src, const spektrafilm::RenderParams &params,
+                        std::vector<float> &out, const char *label) -> bool {
+    std::vector<float> destination(src.size(), 0.0f);
+
+    spektrafilm::ImageView view{};
+    view.data = src.data();
+    view.width = width;
+    view.height = height;
+    view.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    view.components = 4;
+    view.bytesPerComponent = 4;
+
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+
+    if (!renderer.render(view, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "coma render (%s) failed: %s\n", label, renderer.lastError().c_str());
+      return false;
+    }
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      for (int c = 0; c < 4; ++c) {
+        if (!std::isfinite(destination[i + c])) {
+          std::fprintf(stderr, "coma render (%s) produced a non-finite component\n", label);
+          return false;
+        }
+      }
+    }
+    out = std::move(destination);
+    return true;
+  };
+
+  /* Mean absolute difference (RGB) between two renders, optionally restricted to
+   * pixels whose normalised radius from the frame centre falls in [rMin, rMax]. */
+  const double halfDiag = std::sqrt(static_cast<double>(width) * width +
+                                    static_cast<double>(height) * height) * 0.5;
+  auto meanAbsDiff = [&](const std::vector<float> &a, const std::vector<float> &b,
+                         double rMin, double rMax) -> double {
+    double sum = 0.0;
+    int n = 0;
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x) {
+        const double dx = x + 0.5 - width * 0.5;
+        const double dy = y + 0.5 - height * 0.5;
+        const double rNorm = std::min(std::sqrt(dx * dx + dy * dy) / halfDiag, 1.0);
+        if (rNorm < rMin || rNorm > rMax) {
+          continue;
+        }
+        const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+        for (int c = 0; c < 3; ++c) {
+          sum += std::abs(static_cast<double>(a[i + c]) - static_cast<double>(b[i + c]));
+          ++n;
+        }
+      }
+    }
+    return n > 0 ? sum / static_cast<double>(n) : 0.0;
+  };
+
+  /* A gradient input: the field-dependent coma shifts it radially outward, so
+   * the corners (large rNorm) change much more than the centre. */
+  std::vector<float> gradient;
+  makeGradient(gradient, width, height);
+
+  /* A dark field with a bright central square: a sharp feature that a uniform
+   * coma visibly smears into a comet. */
+  std::vector<float> square;
+  square.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0.0f);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float *px = &square[(static_cast<size_t>(y) * width + x) * 4];
+      const bool inSquare = x >= width / 2 - 4 && x < width / 2 + 4 &&
+                            y >= height / 2 - 4 && y < height / 2 + 4;
+      const float v = inSquare ? 1.0f : 0.1f;
+      px[0] = v;
+      px[1] = v;
+      px[2] = v;
+      px[3] = 1.0f;
+    }
+  }
+
+  std::vector<float> baseline, identity, uniform, fieldBaseline, field;
+  if (!renderWith(gradient, spektrafilm::RenderParams{}, baseline, "baseline")) {
+    return false;
+  }
+  {
+    /* Neutral coma: the gather must be the identity. */
+    spektrafilm::RenderParams p;
+    p.comaEnabled = true;
+    if (!renderWith(gradient, p, identity, "identity")) {
+      return false;
+    }
+  }
+  {
+    /* Uniform coma (fieldPower = 0): every pixel gathers through the same PSF,
+     * so the bright square smears into a comet. */
+    spektrafilm::RenderParams p;
+    p.comaEnabled = true;
+    p.comaFieldPower = 0.0f;
+    p.comaAmount = 1.0f;
+    p.comaRadius = 16.0f;
+    if (!renderWith(square, p, uniform, "uniform coma")) {
+      return false;
+    }
+  }
+  if (!renderWith(gradient, spektrafilm::RenderParams{}, fieldBaseline, "field baseline")) {
+    return false;
+  }
+  {
+    /* Field-dependent coma (fieldPower = 2): the coma grows with the distance
+     * from the centre, so the corners shift much more than the centre. */
+    spektrafilm::RenderParams p;
+    p.comaEnabled = true;
+    p.comaFieldPower = 2.0f;
+    p.comaAmount = 1.0f;
+    p.comaRadius = 16.0f;
+    if (!renderWith(gradient, p, field, "field-dependent coma")) {
+      return false;
+    }
+  }
+
+  /* --- Identity: the output must match the baseline. --- */
+  const double identityDiff = meanAbsDiff(identity, baseline, 0.0, 1.0);
+  if (!(identityDiff < 1e-5)) {
+    std::fprintf(stderr, "neutral coma is not the identity (mean abs diff %g)\n", identityDiff);
+    return false;
+  }
+  std::printf("  identity OK (mean abs diff %g)\n", identityDiff);
+
+  /* --- Uniform coma: the bright square must smear. --- */
+  const double uniformDiff = meanAbsDiff(uniform, square, 0.0, 1.0);
+  if (!(uniformDiff > 0.01)) {
+    std::fprintf(stderr, "uniform coma did not smear the image (mean abs diff %g)\n", uniformDiff);
+    return false;
+  }
+  std::printf("  uniform coma OK (mean abs diff %g)\n", uniformDiff);
+
+  /* --- Field-dependent coma: the corners must change much more than the
+   * centre. The centre region (rNorm < 0.3) keeps a weak coma, the corner
+   * region (rNorm > 0.7) the full coma. --- */
+  const double centreDiff = meanAbsDiff(field, fieldBaseline, 0.0, 0.3);
+  const double cornerDiff = meanAbsDiff(field, fieldBaseline, 0.7, 1.0);
+  if (!(cornerDiff > centreDiff * 2.5 && cornerDiff > 0.005)) {
+    std::fprintf(stderr,
+                 "field-dependent coma did not concentrate at the corners "
+                 "(centre %g, corner %g)\n",
+                 centreDiff, cornerDiff);
+    return false;
+  }
+  std::printf("  field-dependent coma OK (centre %g, corner %g)\n", centreDiff, cornerDiff);
+
+  std::printf("coma render OK\n");
+  (void)resourceDir;
+  return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -1089,6 +1285,7 @@ int main(int argc, char **argv) {
   const bool distortion = std::strcmp(mode, "distortion") == 0;
   const bool bokeh = std::strcmp(mode, "bokeh") == 0;
   const bool chromatic = std::strcmp(mode, "chromatic") == 0;
+  const bool coma = std::strcmp(mode, "coma") == 0;
 
   /* Point the renderer at a resource directory when the caller has not. The
    * driver always sets SPEKTRAFILM_RESOURCE_DIR to its build directory; this
@@ -1138,6 +1335,8 @@ int main(int argc, char **argv) {
     ok = runBokehRender(resourceDir);
   } else if (chromatic) {
     ok = runChromaticRender(resourceDir);
+  } else if (coma) {
+    ok = runComaRender(resourceDir);
   } else {
     /* The copy path is selected by the renderer through this env flag. */
     envSet("SPEKTRAFILM_VULKAN_COPY_PASS", "1");

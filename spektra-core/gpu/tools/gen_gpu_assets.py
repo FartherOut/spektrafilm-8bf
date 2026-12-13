@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """gen_gpu_assets.py -- embed the Vulkan renderer's resources into the .8bf.
 
-The renderer loads fourteen SPIR-V shader modules and three float32 LUTs through
+The renderer loads fifteen SPIR-V shader modules and three float32 LUTs through
 the ResourceProvider seam (spektra-core/gpu/SpektraResourceProvider.h). The
 shipping plug-in serves them from embedded RCDATA instead of the filesystem. This
-script generates the RCDATA table and resource file for the seventeen resources
+script generates the RCDATA table and resource file for the eighteen resources
 that are embedded here:
 
-    gpu/shaders/<Name>.comp.spv        (fourteen compiled compute shaders)
+    gpu/shaders/<Name>.comp.spv        (fifteen compiled compute shaders)
     gpu/SpektraOutputGamutCompression.f32
     gpu/SpektraArctic2026Spectra.f32
     gpu/SpektraHanatos2025Spectra.f32

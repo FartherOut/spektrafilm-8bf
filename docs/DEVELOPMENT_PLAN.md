@@ -156,7 +156,37 @@ inside, and each is stated where it is enforced.
      framework built in our own engine, driving the OFX coma group (edge coma,
      field onset/falloff, orientation, tangential spread, RGB scale, shared
      pupil); the same framework gives astigmatism, spherical aberration and field
-     curvature nearly for free. The hardest, first-principles phase.
+     curvature nearly for free. The hardest, first-principles phase. Design
+     settled 2026-12-13: the pass runs after the E4 chromatic aberration and
+     before the E1 gate/vignette (the lens coma precedes the gate). It is not
+     point-wise, so it reads `destination` into a tile-local `comaScratch` that a
+     copy-back dispatch returns to `destination`, the same scratch pattern as E2
+     to E4. The model is the third-order Seidel coma built from first principles:
+     the coma wavefront `W = C*H*(x^3 + x*y^2)` on the unit-disc pupil (x, y),
+     whose transverse ray aberration is the wavefront gradient `TA = C*H*(3x^2 +
+     y^2, 2xy)`, peaking at `3*C*H` on the pupil rim along the x axis. The coma
+     point-spread function is the pushforward of the uniform pupil measure under
+     TA, so rendering is a Vogel-spiral gather `output(q) = mean_i source(q -
+     TA(x_i, y_i))` over the unit disc, a Monte-Carlo estimate of the convolution
+     of the source with the coma PSF; the comet shape (dense head at the source,
+     sparse tail flaring radially outward) emerges automatically. The pupil x axis
+     aligns with the radial direction from the frame centre (plus the orientation
+     control), so the tail points radially outward by default. The field profile
+     `H = t^fieldPower`, with `t = clamp((rNorm - onset) / (1 - onset), 0, 1)`,
+     grows the coma with the distance from the centre (fieldPower = 1 is the
+     physical linear-in-H law). The tangential spread scales the TA_y component;
+     the RGB scale gives each channel its own coma coefficient (the chromatic
+     difference of coma), normalised by `maxK = 1 + 0.5*|rgbScale|`. The coma
+     coefficient `C = D / (maxComaTa(spread) * maxK)` divides by the worst-case
+     |TA| for the given spread, so the peak displacement is exactly `D = amount *
+     radius * H` for every spread and the gather can never push past the tile
+     overlap the radius ceiling reserves. The parameter set (10 fields: on,
+     amount, fieldPower, onset, orientation, tangentialSpread, rgbScale,
+     sharedPupil, radius, mix) extends the `effectsParams` float buffer (indices
+     56..65); the gather radius (ceiling 64 px, E4-consistent) joins
+     `estimateVulkanTileOverlap` as a spatial radius. Alpha is unmodified
+     (sampled at the pixel's own position). The gate-affect flag stays
+     forward-declared and unconsumed, consistent with E2 to E4.
    - **E6 (stretch) Petzval swirl.** Field curvature plus annular/cat's-eye
      aperture plus rotational swirl (θ = k·r²), mapped to the OFX bokeh swirl and
      Petzval controls. Builds on E3; the research and the real-lens defaults are

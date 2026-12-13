@@ -1478,6 +1478,12 @@ constexpr uint32_t kVulkanBokehRadiusPx = 128u;
  * to this ceiling in sf_params_validate(), so the overlap and the shader's
  * gather radius cannot drift apart. */
 constexpr uint32_t kVulkanChromaticAberrationRadiusPx = 64u;
+/* The coma pass gathers each output pixel through the Seidel coma PSF, so the
+ * tiled planner must reserve the gather radius as overlap around the tile
+ * centre. The user's radius is clamped to this ceiling in sf_params_validate(),
+ * and the shader's maxK normalisation keeps the peak displacement within it, so
+ * the overlap and the gather radius cannot drift apart. */
+constexpr uint32_t kVulkanComaRadiusPx = 64u;
 constexpr uint32_t kDefaultVulkanTileWidth = 512u;
 constexpr uint32_t kDefaultVulkanTileHeight = 256u;
 
@@ -1558,6 +1564,15 @@ uint32_t estimateVulkanTileOverlap(const RenderParams &params) {
      * so this ceiling bounds the gather. */
     overlap += kVulkanChromaticAberrationRadiusPx;
   }
+  if (params.comaEnabled) {
+    /* The coma pass is a spatial pass: its Vogel-spiral gather samples the
+     * destination up to the peak coma radius away from each output pixel, so
+     * the tiled planner must reserve that overlap around the tile centre. The
+     * user's radius is clamped to kVulkanComaRadiusPx and the shader's maxK
+     * normalisation keeps the peak displacement within it, so this ceiling
+     * bounds the gather. */
+    overlap += kVulkanComaRadiusPx;
+  }
   return overlap;
 }
 
@@ -1628,7 +1643,7 @@ static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kCoreFrameFloatCount = 105u;
 constexpr uint32_t kCoreFrameIntCount = 29u;
-constexpr uint32_t kCoreEffectsParamCount = 56u;
+constexpr uint32_t kCoreEffectsParamCount = 66u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
 constexpr uint32_t kCorePrintDiffusionSetCount = 2u;
@@ -1637,7 +1652,7 @@ constexpr uint32_t kCoreScannerPostSetCount = 9u;
 constexpr uint32_t kCoreGrainSetCount = 5u;
 constexpr uint32_t kCoreDescriptorSetCount =
   3u + kCoreHalationSetCount + kCoreDiffusionSetCount + kCorePrintDiffusionSetCount + kCoreDirSetCount +
-  kCoreScannerPostSetCount + kCoreGrainSetCount + 4u; /* the trailing 4u are the effects, distortion, bokeh and chromatic aberration pass sets */
+  kCoreScannerPostSetCount + kCoreGrainSetCount + 5u; /* the trailing 5u are the effects, distortion, bokeh, chromatic aberration and coma pass sets */
 constexpr uint32_t kMaxVulkanDiffusionComponents = 32u;
 constexpr uint32_t kDirFloatCount = 18u;
 enum : uint32_t {
@@ -1793,6 +1808,7 @@ struct VulkanSharedBackend {
   VkShaderModule distortionShaderModule = VK_NULL_HANDLE;
   VkShaderModule bokehShaderModule = VK_NULL_HANDLE;
   VkShaderModule chromaticAberrationShaderModule = VK_NULL_HANDLE;
+  VkShaderModule comaShaderModule = VK_NULL_HANDLE;
   VkDescriptorSetLayout coreDescriptorSetLayout = VK_NULL_HANDLE;
   VkPipelineLayout corePipelineLayout = VK_NULL_HANDLE;
   VkPipeline filmExposurePipeline = VK_NULL_HANDLE;
@@ -1807,6 +1823,7 @@ struct VulkanSharedBackend {
   VkPipeline distortionPipeline = VK_NULL_HANDLE;
   VkPipeline bokehPipeline = VK_NULL_HANDLE;
   VkPipeline chromaticAberrationPipeline = VK_NULL_HANDLE;
+  VkPipeline comaPipeline = VK_NULL_HANDLE;
   uint64_t transientBudgetBytes = 0;
 
   explicit VulkanSharedBackend(uint32_t backendGeneration) : generation(backendGeneration) {
@@ -2111,7 +2128,8 @@ private:
         !loadShaderModule("shaders/SpektraEffects.comp.spv", effectsShaderModule) ||
         !loadShaderModule("shaders/SpektraDistortion.comp.spv", distortionShaderModule) ||
         !loadShaderModule("shaders/SpektraBokeh.comp.spv", bokehShaderModule) ||
-        !loadShaderModule("shaders/SpektraChromaticAberration.comp.spv", chromaticAberrationShaderModule)) {
+        !loadShaderModule("shaders/SpektraChromaticAberration.comp.spv", chromaticAberrationShaderModule) ||
+        !loadShaderModule("shaders/SpektraComa.comp.spv", comaShaderModule)) {
       return false;
     }
 
@@ -2161,7 +2179,8 @@ private:
            createComputePipeline(effectsShaderModule, corePipelineLayout, effectsPipeline) &&
            createComputePipeline(distortionShaderModule, corePipelineLayout, distortionPipeline) &&
            createComputePipeline(bokehShaderModule, corePipelineLayout, bokehPipeline) &&
-           createComputePipeline(chromaticAberrationShaderModule, corePipelineLayout, chromaticAberrationPipeline);
+           createComputePipeline(chromaticAberrationShaderModule, corePipelineLayout, chromaticAberrationPipeline) &&
+           createComputePipeline(comaShaderModule, corePipelineLayout, comaPipeline);
   }
 
   uint64_t computeTransientBudgetBytes() const {
@@ -2191,6 +2210,10 @@ private:
     if (device != VK_NULL_HANDLE) {
       if (!poisoned.load()) {
         vkDeviceWaitIdle(device);
+      }
+      if (comaPipeline != VK_NULL_HANDLE) {
+        vkDestroyPipeline(device, comaPipeline, nullptr);
+        comaPipeline = VK_NULL_HANDLE;
       }
       if (chromaticAberrationPipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, chromaticAberrationPipeline, nullptr);
@@ -2295,6 +2318,10 @@ private:
       if (chromaticAberrationShaderModule != VK_NULL_HANDLE) {
         vkDestroyShaderModule(device, chromaticAberrationShaderModule, nullptr);
         chromaticAberrationShaderModule = VK_NULL_HANDLE;
+      }
+      if (comaShaderModule != VK_NULL_HANDLE) {
+        vkDestroyShaderModule(device, comaShaderModule, nullptr);
+        comaShaderModule = VK_NULL_HANDLE;
       }
       if (copyPipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, copyPipeline, nullptr);
@@ -3069,6 +3096,7 @@ struct VulkanRenderer::Impl {
     ScratchBuffer distortionScratch;
     ScratchBuffer bokehScratch;
     ScratchBuffer chromaticAberrationScratch;
+    ScratchBuffer comaScratch;
     ScratchBuffer filteredEnlargerResponse;
     VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
     VkDescriptorSet exposureDescriptorSet = VK_NULL_HANDLE;
@@ -3084,6 +3112,7 @@ struct VulkanRenderer::Impl {
     VkDescriptorSet distortionDescriptorSet = VK_NULL_HANDLE;
     VkDescriptorSet bokehDescriptorSet = VK_NULL_HANDLE;
     VkDescriptorSet chromaticAberrationDescriptorSet = VK_NULL_HANDLE;
+    VkDescriptorSet comaDescriptorSet = VK_NULL_HANDLE;
     VkDescriptorPool formatDescriptorPool = VK_NULL_HANDLE;
     VkDescriptorSet destinationFormatDescriptorSet = VK_NULL_HANDLE;
     VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
@@ -3210,6 +3239,7 @@ struct VulkanRenderer::Impl {
   VkShaderModule distortionShaderModule = VK_NULL_HANDLE;
   VkShaderModule bokehShaderModule = VK_NULL_HANDLE;
   VkShaderModule chromaticAberrationShaderModule = VK_NULL_HANDLE;
+  VkShaderModule comaShaderModule = VK_NULL_HANDLE;
   VkDescriptorSetLayout coreDescriptorSetLayout = VK_NULL_HANDLE;
   VkPipelineLayout corePipelineLayout = VK_NULL_HANDLE;
   VkPipeline filmExposurePipeline = VK_NULL_HANDLE;
@@ -3224,6 +3254,7 @@ struct VulkanRenderer::Impl {
   VkPipeline distortionPipeline = VK_NULL_HANDLE;
   VkPipeline bokehPipeline = VK_NULL_HANDLE;
   VkPipeline chromaticAberrationPipeline = VK_NULL_HANDLE;
+  VkPipeline comaPipeline = VK_NULL_HANDLE;
   CoreFrameResources coreFrame;
   StaticFilmResources staticFilm;
   std::vector<float> hanatosSpectraData;
@@ -3504,6 +3535,7 @@ uint64_t VulkanRenderer::Impl::transientAllocationBytes() const {
   add(coreFrame.distortionScratch);
   add(coreFrame.bokehScratch);
   add(coreFrame.chromaticAberrationScratch);
+  add(coreFrame.comaScratch);
   return bytes;
 }
 
@@ -3608,6 +3640,8 @@ void VulkanRenderer::Impl::clearBackendAliases() {
   effectsShaderModule = VK_NULL_HANDLE;
   distortionShaderModule = VK_NULL_HANDLE;
   bokehShaderModule = VK_NULL_HANDLE;
+  chromaticAberrationShaderModule = VK_NULL_HANDLE;
+  comaShaderModule = VK_NULL_HANDLE;
   coreDescriptorSetLayout = VK_NULL_HANDLE;
   corePipelineLayout = VK_NULL_HANDLE;
   filmExposurePipeline = VK_NULL_HANDLE;
@@ -3622,6 +3656,7 @@ void VulkanRenderer::Impl::clearBackendAliases() {
   distortionPipeline = VK_NULL_HANDLE;
   bokehPipeline = VK_NULL_HANDLE;
   chromaticAberrationPipeline = VK_NULL_HANDLE;
+  comaPipeline = VK_NULL_HANDLE;
   queueIndex = 0u;
 }
 
@@ -3656,6 +3691,7 @@ bool VulkanRenderer::Impl::attachBackend() {
   distortionShaderModule = backend->distortionShaderModule;
   bokehShaderModule = backend->bokehShaderModule;
   chromaticAberrationShaderModule = backend->chromaticAberrationShaderModule;
+  comaShaderModule = backend->comaShaderModule;
   coreDescriptorSetLayout = backend->coreDescriptorSetLayout;
   corePipelineLayout = backend->corePipelineLayout;
   filmExposurePipeline = backend->filmExposurePipeline;
@@ -3670,6 +3706,7 @@ bool VulkanRenderer::Impl::attachBackend() {
   distortionPipeline = backend->distortionPipeline;
   bokehPipeline = backend->bokehPipeline;
   chromaticAberrationPipeline = backend->chromaticAberrationPipeline;
+  comaPipeline = backend->comaPipeline;
   return createCommandPool();
 }
 
@@ -3733,7 +3770,8 @@ bool VulkanRenderer::Impl::createCorePipelines() {
       effectsPipeline == VK_NULL_HANDLE ||
       distortionPipeline == VK_NULL_HANDLE ||
       bokehPipeline == VK_NULL_HANDLE ||
-      chromaticAberrationPipeline == VK_NULL_HANDLE) {
+      chromaticAberrationPipeline == VK_NULL_HANDLE ||
+      comaPipeline == VK_NULL_HANDLE) {
     lastError = "Shared Vulkan core pipelines are not available.";
     return false;
   }
@@ -4806,6 +4844,7 @@ bool VulkanRenderer::Impl::ensureCoreFrameResources() {
     coreFrame.distortionDescriptorSet = descriptorSets[descriptorSetOffset + 1u];
     coreFrame.bokehDescriptorSet = descriptorSets[descriptorSetOffset + 2u];
     coreFrame.chromaticAberrationDescriptorSet = descriptorSets[descriptorSetOffset + 3u];
+    coreFrame.comaDescriptorSet = descriptorSets[descriptorSetOffset + 4u];
   }
 
   if (coreFrame.formatDescriptorPool == VK_NULL_HANDLE) {
@@ -4935,6 +4974,7 @@ void VulkanRenderer::Impl::destroyCoreFrameResources() {
   destroyScratchBuffer(coreFrame.distortionScratch);
   destroyScratchBuffer(coreFrame.bokehScratch);
   destroyScratchBuffer(coreFrame.chromaticAberrationScratch);
+  destroyScratchBuffer(coreFrame.comaScratch);
   destroyScratchBuffer(coreFrame.filteredEnlargerResponse);
   destroyScratchBuffer(coreFrame.printDiffusionRaw);
   destroyScratchBuffer(coreFrame.printRaw);
@@ -5474,6 +5514,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   const bool distortionEnabled = params.distortionEnabled;
   const bool bokehEnabled = params.bokehEnabled;
   const bool chromaticAberrationEnabled = params.chromaticAberrationEnabled;
+  const bool comaEnabled = params.comaEnabled;
   const bool preExposureRawPath = cameraDiffusionPath || halationPassEnabled;
   const bool filmDensityIntermediateEnabled = printScanPassEnabled || dirPath || grainPath;
 
@@ -5627,7 +5668,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
        !ensureSharedScratchBuffer(coreFrame.frameInts, kCoreFrameIntCount * sizeof(uint32_t), "core frame int params"))) {
     return false;
   }
-  if ((effectsEnabled || distortionEnabled || bokehEnabled || chromaticAberrationEnabled) &&
+  if ((effectsEnabled || distortionEnabled || bokehEnabled || chromaticAberrationEnabled || comaEnabled) &&
       !ensureSharedScratchBuffer(coreFrame.effectsParams, kCoreEffectsParamCount * sizeof(float), "core effects params")) {
     return false;
   }
@@ -5641,6 +5682,10 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   }
   if (chromaticAberrationEnabled &&
       !ensurePrivateScratchBuffer(coreFrame.chromaticAberrationScratch, pixelStorageByteCount, "core chromatic aberration scratch")) {
+    return false;
+  }
+  if (comaEnabled &&
+      !ensurePrivateScratchBuffer(coreFrame.comaScratch, pixelStorageByteCount, "core coma scratch")) {
     return false;
   }
   if (printScanPassEnabled &&
@@ -5892,12 +5937,13 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     }
   }
 
-  if (effectsEnabled || distortionEnabled || bokehEnabled || chromaticAberrationEnabled) {
+  if (effectsEnabled || distortionEnabled || bokehEnabled || chromaticAberrationEnabled || comaEnabled) {
     /* The effects parameter buffer mirrors the indices declared in
      * SpektraEffects.comp (0..20), SpektraDistortion.comp (21..33),
-     * SpektraBokeh.comp (34..44) and SpektraChromaticAberration.comp (45..55).
-     * Booleans are stored as 0.0 / 1.0 and the ratio, orientation and type
-     * indices as floats so the buffer stays homogeneous. */
+     * SpektraBokeh.comp (34..44), SpektraChromaticAberration.comp (45..55)
+     * and SpektraComa.comp (56..65). Booleans are stored as 0.0 / 1.0 and the
+     * ratio, orientation and type indices as floats so the buffer stays
+     * homogeneous. */
     std::array<float, kCoreEffectsParamCount> effectsParams{};
     effectsParams[0] = params.filmGateEnabled ? 1.0f : 0.0f;
     effectsParams[1] = static_cast<float>(params.filmGateRatio);
@@ -5955,6 +6001,16 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     effectsParams[53] = params.chromaticAberrationPurpleFringe;
     effectsParams[54] = params.chromaticAberrationColourBlur;
     effectsParams[55] = params.chromaticAberrationMix;
+    effectsParams[56] = params.comaEnabled ? 1.0f : 0.0f;
+    effectsParams[57] = params.comaAmount;
+    effectsParams[58] = params.comaFieldPower;
+    effectsParams[59] = params.comaOnset;
+    effectsParams[60] = params.comaOrientation;
+    effectsParams[61] = params.comaTangentialSpread;
+    effectsParams[62] = params.comaRgbScale;
+    effectsParams[63] = params.comaSharedPupil ? 1.0f : 0.0f;
+    effectsParams[64] = params.comaRadius;
+    effectsParams[65] = params.comaMix;
 
     if (!coreFrame.effectsParams.mapped) {
       lastError = "Vulkan effects parameter buffer is not mapped.";
@@ -6323,6 +6379,10 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   chromaticAberrationScratchBufferInfo.buffer = coreFrame.chromaticAberrationScratch.buffer;
   chromaticAberrationScratchBufferInfo.offset = 0;
   chromaticAberrationScratchBufferInfo.range = coreFrame.chromaticAberrationScratch.capacity;
+  VkDescriptorBufferInfo comaScratchBufferInfo{};
+  comaScratchBufferInfo.buffer = coreFrame.comaScratch.buffer;
+  comaScratchBufferInfo.offset = 0;
+  comaScratchBufferInfo.range = coreFrame.comaScratch.capacity;
 
   std::array<VkWriteDescriptorSet, 460> writes{};
   uint32_t writeCount = 0;
@@ -6676,6 +6736,15 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     writeStorageBuffer(coreFrame.chromaticAberrationDescriptorSet, 0, destinationBufferInfo);
     writeStorageBuffer(coreFrame.chromaticAberrationDescriptorSet, 1, effectsParamsBufferInfo);
     writeStorageBuffer(coreFrame.chromaticAberrationDescriptorSet, 2, chromaticAberrationScratchBufferInfo);
+  }
+  if (comaEnabled) {
+    /* The coma pass gathers each output pixel through the Seidel coma PSF into
+     * the tile-local scratch buffer, and a copy-back dispatch returns it; both
+     * dispatches bind the same three buffers, so one descriptor set serves
+     * both. The effects parameter buffer carries the coma indices 56..65. */
+    writeStorageBuffer(coreFrame.comaDescriptorSet, 0, destinationBufferInfo);
+    writeStorageBuffer(coreFrame.comaDescriptorSet, 1, effectsParamsBufferInfo);
+    writeStorageBuffer(coreFrame.comaDescriptorSet, 2, comaScratchBufferInfo);
   }
   vkUpdateDescriptorSets(device, writeCount, writes.data(), 0, nullptr);
   auto updateFormatDescriptorSet = [&](
@@ -7273,6 +7342,30 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     pushConstants._pad2 = 0u;
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, chromaticAberrationPipeline);
     vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.chromaticAberrationDescriptorSet, 0, nullptr);
+    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+    insertComputeBarrier();
+    pushConstants._pad0 = 1u; /* copy-back */
+    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+  }
+
+  if (comaEnabled) {
+    /* The coma pass runs after the E4 chromatic aberration pass and before the
+     * E1 pass: the lens coma precedes the gate and the vignette. It is not
+     * point-wise, so the gather dispatch reads the destination through the coma
+     * PSF into the tile-local scratch buffer, and a copy-back dispatch returns
+     * the scratch buffer to the destination, leaving E1 and FormatConvert
+     * untouched. Both dispatches bind the same descriptor set; push-constant
+     * _pad0 selects the mode. The leading barrier makes the preceding pass's
+     * destination writes visible to the gather; the barrier between the two
+     * dispatches makes the gather's scratch writes visible to the copy-back. */
+    insertComputeBarrier();
+    pushConstants._pad0 = 0u; /* gather */
+    pushConstants._pad1 = 0u;
+    pushConstants._pad2 = 0u;
+    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, comaPipeline);
+    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.comaDescriptorSet, 0, nullptr);
     vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
     vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
     insertComputeBarrier();

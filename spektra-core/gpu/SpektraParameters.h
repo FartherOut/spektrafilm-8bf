@@ -393,6 +393,29 @@ struct RenderParams {
   float chromaticAberrationColourBlur = 0.0f;      /* colour blur amount 0..1 */
   float chromaticAberrationMix = 1.0f;             /* overall mix 0..1 */
 
+  /* --- Effects family (E5: Coma, the Seidel/Zernike engine's first member) --
+   * The coma pass runs after the E4 (Chromatic Aberration) pass and before the
+   * E1 (Film Gate + Vignette) pass: the lens coma precedes the gate. It is not
+   * point-wise, so it gathers each output pixel through the Seidel coma PSF
+   * into a tile-local scratch buffer that a copy-back dispatch returns to the
+   * destination, leaving E1 and FormatConvert untouched. The model is the
+   * third-order Seidel coma: the wavefront W = C*H*(x^3 + x*y^2) on the unit
+   * disc, whose transverse ray aberration TA = grad W smears a point source
+   * into a comet. Rendering is a Vogel-spiral gather over the pupil, a
+   * Monte-Carlo estimate of the convolution of the source with the coma PSF.
+   * Defaults to off, so an unedited parameter set renders exactly as before.
+   * See docs/DEVELOPMENT_PLAN.md item 9. */
+  bool comaEnabled = false;
+  float comaAmount = 0.0f;              /* peak coma amount 0..1 */
+  float comaFieldPower = 1.0f;          /* radial profile exponent (0..4) */
+  float comaOnset = 0.0f;               /* radial onset 0..1 */
+  float comaOrientation = 0.0f;         /* tail rotation, degrees (-180..180) */
+  float comaTangentialSpread = 1.0f;    /* TA_y scale (0..2) */
+  float comaRgbScale = 0.0f;            /* chromatic difference of coma (-1..1) */
+  bool comaSharedPupil = true;          /* 1 = shared Vogel offsets across channels */
+  float comaRadius = 0.0f;              /* peak displacement, pixels (0..64) */
+  float comaMix = 1.0f;                 /* overall mix 0..1 */
+
   GpuRenderTilingMode gpuRenderTiling = GpuRenderTilingMode::LegacyFullFrame;
 };
 

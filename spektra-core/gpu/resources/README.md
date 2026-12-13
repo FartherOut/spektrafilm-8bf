@@ -11,7 +11,7 @@ shader compiler and no scientific Python stack.
 | File | Renderer request | Source |
 |------|------------------|--------|
 | `shaders/<Name>.comp.spv` (ten) | `shaders/<Name>.comp.spv` | compiled from `spektra-core/gpu/shaders/<Name>.comp` (vendored from the OFX tree) |
-| `shaders/SpektraEffects.comp.spv`, `shaders/SpektraDistortion.comp.spv`, `shaders/SpektraBokeh.comp.spv`, `shaders/SpektraChromaticAberration.comp.spv` | `shaders/<Name>.comp.spv` | compiled from `spektra-core/gpu/shaders/<Name>.comp` (our own) |
+| `shaders/SpektraEffects.comp.spv`, `shaders/SpektraDistortion.comp.spv`, `shaders/SpektraBokeh.comp.spv`, `shaders/SpektraChromaticAberration.comp.spv`, `shaders/SpektraComa.comp.spv` | `shaders/<Name>.comp.spv` | compiled from `spektra-core/gpu/shaders/<Name>.comp` (our own) |
 | `SpektraOutputGamutCompression.f32` | `SpektraOutputGamutCompression.f32` | `spektra-core/gpu/tools/generate_profile_curves.py` |
 
 The spectra LUTs (`SpektraArctic2026Spectra.f32`,
@@ -39,7 +39,7 @@ Run these on a machine with the toolchain (the Linux development machine has
 it). Regenerate whenever the vendored shader sources or the vendored generator
 change, then commit the result.
 
-Shaders (glslc, the same invocation the headless render test uses; all fourteen
+Shaders (glslc, the same invocation the headless render test uses; all fifteen
 GLSL sources live under `spektra-core/gpu/shaders/`):
 
 ```sh

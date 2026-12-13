@@ -1,0 +1,291 @@
+#version 450
+/* SpektraComa.comp -- the Effects family pass (E5: Coma, the Seidel/Zernike
+ * engine's first member).
+ *
+ * Runs after the E4 (Chromatic Aberration) pass and before the E1 (Film Gate +
+ * Vignette) pass: the lens coma precedes the gate. It is not point-wise, so it
+ * reads the destination buffer and writes a tile-local scratch buffer that a
+ * copy-back dispatch returns to the destination, leaving E1 and FormatConvert
+ * untouched. Two dispatches share this shader, selected by push-constant
+ * _pad0:
+ *
+ *   _pad0 == 0  gather:    sample each output pixel through the coma PSF and
+ *                          write the tile-local scratch buffer.
+ *   _pad0 == 1  copy-back: copy the scratch buffer back to the destination.
+ *
+ * The model is the third-order Seidel coma, built from first principles.
+ *
+ * The coma wavefront is W = C*H*(x^3 + x*y^2) in pupil coordinates (x, y) on
+ * the unit disc, where C is the coma coefficient, H the normalised field
+ * height and rho^3*cos(theta) = x^3 + x*y^2. The transverse ray aberration is
+ * the wavefront gradient,
+ *
+ *   TA = grad W = C*H*(3x^2 + y^2, 2xy),
+ *
+ * whose magnitude peaks at 3*C*H on the pupil rim along the x axis. The coma
+ * point-spread function is the pushforward of the uniform pupil measure under
+ * TA: a point source is smeared into a comet whose dense head sits at the
+ * source and whose sparse tail flares in the direction TA points. Rendering is
+ * therefore a Vogel-spiral gather over the unit disc,
+ *
+ *   output(q) = mean_i source(q - TA(x_i, y_i)),
+ *
+ * a Monte-Carlo estimate of the convolution of the source with the coma PSF.
+ * The comet shape (dense head toward the centre, sparse tail flaring radially
+ * outward) emerges automatically from the TA field.
+ *
+ * The pupil x axis is aligned with the radial direction from the frame centre
+ * (plus the orientation control), so by default the tail points radially
+ * outward. The field profile H = t^fieldPower, with
+ * t = clamp((rNorm - onset) / (1 - onset), 0, 1), makes the coma grow with the
+ * distance from the centre; fieldPower = 1 is the physical linear-in-H law.
+ * The tangential spread scales the TA_y component. The RGB scale gives each
+ * channel its own coma coefficient (the chromatic difference of coma),
+ * normalised by maxK = 1 + 0.5*|rgbScale| so the peak displacement stays within
+ * the radius ceiling.
+ *
+ * Indexing follows the vendored ScannerPost convention: the active rect is the
+ * sub-rectangle of the tile buffer that needs processing, and full-frame pixel
+ * coordinates are recovered as gid + (tileOriginX, tileOriginY). Sample
+ * coordinates are clamped to the tile buffer; the gather radius is covered by
+ * the tile overlap (estimateVulkanTileOverlap). See
+ * docs/EFFECTS_FAMILY_REFERENCES.md and the provenance ledger.
+ */
+
+layout(local_size_x = 32, local_size_y = 8, local_size_z = 1) in;
+
+const float GOLDEN_ANGLE = 2.39996322972865332; /* pi * (3 - sqrt(5)) */
+const float PI = 3.14159265358979323846;
+const uint K_COMA_SAMPLES = 32u;
+
+/* Coma parameter indices, extending the E1 (0..20), E2 (21..33), E3 (34..44)
+ * and E4 (45..55) buffers. Booleans are stored as 0.0 / 1.0 so the buffer
+ * stays homogeneous. */
+const uint kComaEnabled = 56u;
+const uint kComaAmount = 57u;            /* peak coma amount 0..1 */
+const uint kComaFieldPower = 58u;        /* radial profile exponent 0..4 */
+const uint kComaOnset = 59u;             /* radial onset 0..1 */
+const uint kComaOrientation = 60u;       /* tail rotation, degrees -180..180 */
+const uint kComaTangentialSpread = 61u;  /* TA_y scale 0..2 */
+const uint kComaRgbScale = 62u;          /* chromatic difference of coma -1..1 */
+const uint kComaSharedPupil = 63u;       /* 1 = shared Vogel offsets */
+const uint kComaRadius = 64u;            /* peak displacement, pixels 0..64 */
+const uint kComaMix = 65u;               /* overall mix 0..1 */
+
+layout(std430, binding = 0) buffer DestinationPixels {
+  vec4 destinationPixels[];
+};
+
+layout(std430, binding = 1) readonly buffer EffectsParams {
+  float effectsParams[];
+};
+
+layout(std430, binding = 2) buffer ComaScratch {
+  vec4 comaScratch[];
+};
+
+layout(push_constant) uniform CoreParams {
+  uint width;
+  uint height;
+  float filmExposureEv;
+  float filmGamma;
+  uint exposureCount;
+  int inputColorSpace;
+  int rgbToRawMethod;
+  uint colorSpaceCount;
+  uint transferLutSize;
+  float colorDecodeMin;
+  float colorDecodeMax;
+  uint hanatosWidth;
+  uint hanatosHeight;
+  uint _pad0;
+  uint _pad1;
+  uint _pad2;
+  int filmPushPullMode;
+  float filmPushPullStops;
+  uint fullWidth;
+  uint fullHeight;
+  uint tileOriginX;
+  uint tileOriginY;
+  uint activeOriginX;
+  uint activeOriginY;
+  uint activeWidth;
+  uint activeHeight;
+} params;
+
+float f(uint index) {
+  return effectsParams[index];
+}
+
+/* Bilinear sample of the destination buffer, clamped to the tile buffer. The
+ * sampler treats destinationPixels[i] as sitting at coordinate i. */
+vec4 sampleDestinationClamped(vec2 pos) {
+  const vec2 maxCoord = vec2(params.width - 1.0, params.height - 1.0);
+  const vec2 clamped = clamp(pos, vec2(0.0), maxCoord);
+  const ivec2 i0 = ivec2(floor(clamped));
+  const vec2 frac = clamped - vec2(i0);
+  const ivec2 i1 = min(i0 + ivec2(1), ivec2(params.width - 1, params.height - 1));
+
+  const uint base = uint(i0.y) * params.width;
+  const vec4 c00 = destinationPixels[base + uint(i0.x)];
+  const vec4 c10 = destinationPixels[base + uint(i1.x)];
+  const vec4 c01 = destinationPixels[uint(i1.y) * params.width + uint(i0.x)];
+  const vec4 c11 = destinationPixels[uint(i1.y) * params.width + uint(i1.x)];
+
+  const vec4 c0 = mix(c00, c10, frac.x);
+  const vec4 c1 = mix(c01, c11, frac.x);
+  return mix(c0, c1, frac.y);
+}
+
+/* Vogel-spiral gather of the coma PSF around a tile-buffer position. The
+ * spiral samples the unit-disc pupil uniformly (r = sqrt((i+0.5)/N)); each
+ * sample's transverse aberration TA = C*(3x^2 + y^2, spread*2xy) is rotated by
+ * the field angle plus the orientation control and subtracted from the sample
+ * position. C is the per-channel coma coefficient (peak displacement 3*C);
+ * phaseOffset decorrelates the per-channel spirals when the pupil is not
+ * shared. A sub-pixel coefficient needs no blur, so the centre sample is
+ * returned unchanged. */
+vec3 gatherComa(vec2 q, float C, float angle, float spread, float phaseOffset) {
+  if (C < 1e-6) {
+    return sampleDestinationClamped(q).rgb;
+  }
+  const float ca = cos(angle);
+  const float sa = sin(angle);
+  vec3 accum = vec3(0.0);
+  for (uint i = 0u; i < K_COMA_SAMPLES; ++i) {
+    const float fi = float(i) + 0.5;
+    const float sr = sqrt(fi / float(K_COMA_SAMPLES));
+    const float theta = fi * GOLDEN_ANGLE + phaseOffset;
+    const vec2 pupil = vec2(cos(theta), sin(theta)) * sr;
+    const vec2 taPupil = C * vec2(3.0 * pupil.x * pupil.x + pupil.y * pupil.y,
+                                  spread * 2.0 * pupil.x * pupil.y);
+    const vec2 ta = vec2(ca * taPupil.x - sa * taPupil.y,
+                         sa * taPupil.x + ca * taPupil.y);
+    accum += sampleDestinationClamped(q - ta).rgb;
+  }
+  return accum / float(K_COMA_SAMPLES);
+}
+
+/* The worst-case |TA| of the coma transverse aberration
+ * (3x^2 + y^2, spread*2xy) over the unit-disc pupil, as a function of the
+ * tangential spread. For spread <= sqrt(3) the peak sits at the pupil edge on
+ * the pupil x axis and equals 3; beyond that the peak moves to an interior
+ * point and grows to spread*sqrt((spread^2+3)/(spread^2-1)), reaching about
+ * 3.055 at spread = 2. Dividing the coma coefficient by this keeps the peak
+ * displacement equal to the radius for every spread, so the tangential spread
+ * only reshapes the comet and can never push the gather past the tile overlap
+ * the radius ceiling reserves. */
+float maxComaTa(float spread) {
+  const float s2 = spread * spread;
+  if (s2 <= 3.0) {
+    return 3.0;
+  }
+  return spread * sqrt((s2 + 3.0) / (s2 - 1.0));
+}
+
+void main() {
+  const uvec2 activeGid = gl_GlobalInvocationID.xy;
+  const uint activeWidth = params.activeWidth == 0u ? params.width : params.activeWidth;
+  const uint activeHeight = params.activeHeight == 0u ? params.height : params.activeHeight;
+  if (activeGid.x >= activeWidth || activeGid.y >= activeHeight) {
+    return;
+  }
+
+  const uvec2 gid = activeGid + uvec2(params.activeOriginX, params.activeOriginY);
+  if (gid.x >= params.width || gid.y >= params.height) {
+    return;
+  }
+  const uint index = gid.y * params.width + gid.x;
+
+  if (params._pad0 == 1u) {
+    /* Copy-back: return the gathered scratch buffer to the destination. */
+    destinationPixels[index] = comaScratch[index];
+    return;
+  }
+
+  /* Full-frame pixel coordinates and the radial profile. The radial distance is
+   * the geometric distance from the frame centre to the pixel centre,
+   * normalised to the half-diagonal so the corners sit at rNorm = 1. */
+  const uvec2 fullPixel = gid + uvec2(params.tileOriginX, params.tileOriginY);
+  const vec2 fullSize = vec2(params.fullWidth, params.fullHeight);
+  const vec2 frameCentre = fullSize * 0.5;
+  const float halfDiag = length(fullSize) * 0.5;
+
+  const vec2 d = vec2(fullPixel) + 0.5 - frameCentre;
+  const float dLen = length(d);
+  const float rNorm = clamp(dLen / max(halfDiag, 1e-4), 0.0, 1.0);
+
+  /* Field profile: the coma grows from the onset radius to the frame edge.
+   * fieldPower = 1 is the physical linear-in-H law; fieldPower = 0 gives a
+   * uniform coma (guarded, since 0^0 is undefined). */
+  const float fieldPower = clamp(f(kComaFieldPower), 0.0, 4.0);
+  const float onset = clamp(f(kComaOnset), 0.0, 1.0);
+  const float t = clamp((rNorm - onset) / max(1.0 - onset, 1e-4), 0.0, 1.0);
+  const float H = fieldPower == 0.0 ? 1.0 : pow(t, fieldPower);
+
+  /* Peak displacement in pixels, before the per-channel chromatic split. The
+   * radius ceiling (64) matches the tile-overlap reservation, so the gather
+   * radius and the reserved overlap cannot drift apart. */
+  const float amount = clamp(f(kComaAmount), 0.0, 1.0);
+  const float radius = clamp(f(kComaRadius), 0.0, 64.0);
+  const float D = amount * radius * H;
+
+  const vec2 q = vec2(gid);
+  const vec4 original = sampleDestinationClamped(q);
+  vec3 gathered;
+
+  if (D < 0.5) {
+    /* Sub-pixel displacement: the gather is the identity. */
+    gathered = original.rgb;
+  } else {
+    /* The pupil x axis is aligned with the radial direction from the frame
+     * centre, plus the orientation control, so the tail points radially
+     * outward by default. */
+    const float fieldAngle = dLen > 1e-6 ? atan(d.y, d.x) : 0.0;
+    const float orientation = clamp(f(kComaOrientation), -180.0, 180.0) * PI / 180.0;
+    const float angle = fieldAngle + orientation;
+    const float spread = clamp(f(kComaTangentialSpread), 0.0, 2.0);
+    const float rgbScale = clamp(f(kComaRgbScale), -1.0, 1.0);
+    const bool sharedPupil = f(kComaSharedPupil) > 0.5;
+
+    /* maxK normalises the per-channel split so the peak displacement stays
+     * within D: k_c = 1 + 0.5*rgbScale*o_c with o = (+1, 0, -1), and
+     * maxK = 1 + 0.5*|rgbScale| bounds every k_c. The coma coefficient C is
+     * further divided by the worst-case |TA| for the given tangential spread
+     * (maxComaTa), so the peak displacement is exactly D for every spread:
+     * the spread control reshapes the comet but cannot push the gather past
+     * the radius, and the radius ceiling and the tile overlap cannot drift. */
+    const float maxK = 1.0 + 0.5 * abs(rgbScale);
+    const float C = D / (maxComaTa(spread) * maxK);
+
+    if (rgbScale == 0.0 && sharedPupil) {
+      /* Fast path: achromatic and a shared pupil, so all three channels share
+       * one gather. */
+      gathered = gatherComa(q, C, angle, spread, 0.0);
+    } else {
+      /* Chromatic difference of coma: each channel gets its own coefficient
+       * k_c = 1 + 0.5*rgbScale*o_c with o = (+1, 0, -1). When the pupil is not
+       * shared, each channel's Vogel spiral carries a 2*pi/3 phase offset so
+       * the sampling decorrelates between channels. */
+      const float CR = C * (1.0 + 0.5 * rgbScale);
+      const float CG = C;
+      const float CB = C * (1.0 - 0.5 * rgbScale);
+      const float phaseG = sharedPupil ? 0.0 : 2.0 * PI / 3.0;
+      const float phaseB = sharedPupil ? 0.0 : 4.0 * PI / 3.0;
+      gathered = vec3(
+        gatherComa(q, CR, angle, spread, 0.0).r,
+        gatherComa(q, CG, angle, spread, phaseG).g,
+        gatherComa(q, CB, angle, spread, phaseB).b
+      );
+    }
+  }
+
+  /* Alpha is unmodified: sampled at the pixel's own position, not gathered. */
+  vec4 result = vec4(gathered, original.a);
+
+  /* Overall mix against the unmodified input. */
+  const float mixAmount = clamp(f(kComaMix), 0.0, 1.0);
+  result = mix(original, result, mixAmount);
+
+  comaScratch[index] = result;
+}

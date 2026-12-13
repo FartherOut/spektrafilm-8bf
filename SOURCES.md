@@ -146,7 +146,7 @@ section indexes the sources and the phase that uses each.
 | Liu, Geng, Liu and Klette, "Star-effect simulation for photography" (Computers & Graphics 61, 2016) | consulted only (no code or text reproduced) | A dedicated starburst/diffraction-simulation paper, cited by LensStyle as prior physical-simulation work (no released implementation). Identified via LensStyle's reference list; a pointer for a future starburst phase (deferred from E3). |
 | Photivra/engine (`pupil-vignetting.ts`) | Apache-2.0 | E1/E3 cat's-eye and pupil-vignetting concept reference only. |
 | stosifian/Aberrations | none (approach only) | E5 Zernike-expansion approach to first-order aberrations. |
-| Published Seidel/Zernike/Petzval optics | public-domain science | E5 coma, astigmatism, spherical aberration; E6 Petzval sum and field curvature. |
+| Published Seidel/Zernike/Petzval optics | public-domain science | E5 coma (third-order Seidel wavefront and transverse aberration, implemented in `SpektraComa.comp`); astigmatism, spherical aberration; E6 Petzval sum and field curvature. |
 
 The darktable rows refer to the upstream darktable tree
 (<https://github.com/darktable-org/darktable>) read at research time; this is
@@ -257,13 +257,13 @@ since been dropped (see "Data submodules (removed)" above).
 ## Vendored GPU shaders (the ten OFX compute shaders)
 
 The Vulkan renderer's ten core compute shaders are vendored at
-`spektra-core/gpu/shaders/`, alongside our own four effects shaders, copied
+`spektra-core/gpu/shaders/`, alongside our own five effects shaders, copied
 file-by-file from the spektrafilm OFX plug-in's `shaders/vulkan/` tree
 (<https://github.com/chaert-s/spektrafilm-ofx>, GPL-3.0, Aedan Diez), at commit
 `86476afc`. They are byte-for-byte copies of that tree's GLSL.
 
 The headless render test (`spektra-core/gpu/test/run_render_test.sh`) compiles
-all fourteen GLSL sources under `spektra-core/gpu/shaders/` to SPIR-V with
+all fifteen GLSL sources under `spektra-core/gpu/shaders/` to SPIR-V with
 `glslc`; the shipping build embeds the committed SPIR-V modules under
 `spektra-core/gpu/resources/shaders/`, which are byte-identical to that output.
 The compiled modules are derivative works under the OFX tree's GPL-3.0-or-later;

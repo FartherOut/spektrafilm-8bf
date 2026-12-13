@@ -339,6 +339,22 @@ void sf_params_init(sf_params_block *b)
   b->chromatic_aberration_purple_fringe = 0.0f;
   b->chromatic_aberration_colour_blur = 0.0f;
   b->chromatic_aberration_mix = 1.0f;
+
+  /* Effects family (E5): off by default, so an unedited block renders exactly
+   * as before. The neutral defaults match the renderer's RenderParams: no coma,
+   * a linear radial profile starting at the centre, no orientation offset, a
+   * neutral tangential spread, no chromatic difference of coma, a shared pupil,
+   * and a full mix. */
+  b->coma_on = 0;
+  b->coma_amount = 0.0f;
+  b->coma_field_power = 1.0f;
+  b->coma_onset = 0.0f;
+  b->coma_orientation = 0.0f;
+  b->coma_tangential_spread = 1.0f;
+  b->coma_rgb_scale = 0.0f;
+  b->coma_shared_pupil = 1;
+  b->coma_radius = 0.0f;
+  b->coma_mix = 1.0f;
 }
 
 int sf_params_validate(const sf_params_block *b)
@@ -658,5 +674,33 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->chromatic_aberration_colour_blur)) return 106;
   if(!(b->chromatic_aberration_mix >= 0.0f && b->chromatic_aberration_mix <= 1.0f) ||
      !isfinite(b->chromatic_aberration_mix)) return 107;
+
+  /* Effects family (E5): the on/off and shared-pupil flags are 0 or 1; the
+   * amount is 0..1; the field power matches the shader's clamp (0..4); the
+   * onset is 0..1; the orientation is degrees (-180..180); the tangential
+   * spread scales the TA_y component (0..2, where 1 is the physical Seidel
+   * law and the peak displacement stays within the radius ceiling); the RGB
+   * scale is the chromatic difference of coma (-1..1, normalised by maxK in
+   * the shader); the radius ceiling matches the renderer's kVulkanComaRadiusPx
+   * tile overlap, so the gather radius and the reserved overlap cannot drift
+   * apart; the mix is 0..1. */
+  if(b->coma_on < 0 || b->coma_on > 1) return 108;
+  if(!(b->coma_amount >= 0.0f && b->coma_amount <= 1.0f) ||
+     !isfinite(b->coma_amount)) return 109;
+  if(!(b->coma_field_power >= 0.0f && b->coma_field_power <= 4.0f) ||
+     !isfinite(b->coma_field_power)) return 110;
+  if(!(b->coma_onset >= 0.0f && b->coma_onset <= 1.0f) ||
+     !isfinite(b->coma_onset)) return 111;
+  if(!(b->coma_orientation >= -180.0f && b->coma_orientation <= 180.0f) ||
+     !isfinite(b->coma_orientation)) return 112;
+  if(!(b->coma_tangential_spread >= 0.0f && b->coma_tangential_spread <= 2.0f) ||
+     !isfinite(b->coma_tangential_spread)) return 113;
+  if(!(b->coma_rgb_scale >= -1.0f && b->coma_rgb_scale <= 1.0f) ||
+     !isfinite(b->coma_rgb_scale)) return 114;
+  if(b->coma_shared_pupil < 0 || b->coma_shared_pupil > 1) return 115;
+  if(!(b->coma_radius >= 0.0f && b->coma_radius <= 64.0f) ||
+     !isfinite(b->coma_radius)) return 116;
+  if(!(b->coma_mix >= 0.0f && b->coma_mix <= 1.0f) ||
+     !isfinite(b->coma_mix)) return 117;
   return 0;
 }
