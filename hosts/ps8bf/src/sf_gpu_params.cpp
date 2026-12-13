@@ -323,9 +323,17 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->grainUniformityR = b->grain_uniformity_rgb[0];
   out->grainUniformityG = b->grain_uniformity_rgb[1];
   out->grainUniformityB = b->grain_uniformity_rgb[2];
-  out->grainDensityMinR = b->grain_density_min_rgb[0];
-  out->grainDensityMinG = b->grain_density_min_rgb[1];
-  out->grainDensityMinB = b->grain_density_min_rgb[2];
+  /* The GUI and every stored preset hold these as multipliers on the stock's
+   * grain density floor (the dialog tooltip says "multiplier ... Default 1"),
+   * but the renderer consumes absolute densities. Passing 1.0 through as an
+   * absolute floor shifts the particle model onto its clamp boundary, where
+   * the shader's zero clamp rectifies the noise into bright mottling in the
+   * shadows. Scale by the renderer's stock-agnostic default so the multiplier
+   * means what the dialog says it means. */
+  const RenderParams grainDefaults{};
+  out->grainDensityMinR = b->grain_density_min_rgb[0] * grainDefaults.grainDensityMinR;
+  out->grainDensityMinG = b->grain_density_min_rgb[1] * grainDefaults.grainDensityMinG;
+  out->grainDensityMinB = b->grain_density_min_rgb[2] * grainDefaults.grainDensityMinB;
   /* A blur below 0 is the "the stock's own" sentinel; keep the renderer
    * default (final blur 11.8 um, dye cloud 1.0 um). */
   if(b->grain_final_blur_um > 0.0) out->grainFinalBlurUm = b->grain_final_blur_um;

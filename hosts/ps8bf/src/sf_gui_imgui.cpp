@@ -2144,11 +2144,11 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "%.3f", "Middle sub-layer particle-area scale. Default 1.", &changed);
     sf_row_f("Layer 2 scale", &b->grain_particle_scale_layer[2], 0.1f, 8.0f, 1.0f,
              "%.3f", "Finest sub-layer particle-area scale. Default 1.", &changed);
-    sf_row_f("Density min R", &b->grain_density_min_rgb[0], 0.0f, 1.0f, 1.0f, "%.3f",
+    sf_row_f("Density min R", &b->grain_density_min_rgb[0], 0.0f, 1.0f, 0.05f, "%.3f",
              "Red multiplier on the stock's grain density floor. Default 1.", &changed);
-    sf_row_f("Density min G", &b->grain_density_min_rgb[1], 0.0f, 1.0f, 1.0f, "%.3f",
+    sf_row_f("Density min G", &b->grain_density_min_rgb[1], 0.0f, 1.0f, 0.05f, "%.3f",
              "Green multiplier on the stock's grain density floor. Default 1.", &changed);
-    sf_row_f("Density min B", &b->grain_density_min_rgb[2], 0.0f, 1.0f, 1.0f, "%.3f",
+    sf_row_f("Density min B", &b->grain_density_min_rgb[2], 0.0f, 1.0f, 0.05f, "%.3f",
              "Blue multiplier on the stock's grain density floor. Default 1.", &changed);
   }
 
