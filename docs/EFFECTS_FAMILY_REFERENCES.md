@@ -1,11 +1,12 @@
 # Effects family — open-source references and optical research
 
-Status: **research complete, 2026-12-10**. This doc records the open-source
-references we will reimplement against, the licence gate, the decisions taken,
-and the Petzval swirl research. It is the evidence base for the Effects family
-phase plan in `docs/DEVELOPMENT_PLAN.md` (item 9). The mirror target, the OFX
-0.3.12 parameter schema, is in `docs/EFFECTS_FAMILY_FINDINGS.md`; this doc does
-not repeat it.
+Status: **research complete, 2026-12-10**; film-body references added
+2026-12-13 (`docs/DEVELOPMENT_PLAN.md` item 17). This doc records the
+open-source references we will reimplement against, the licence gate, the
+decisions taken, and the Petzval swirl research. It is the evidence base for
+the Effects family phase plan in `docs/DEVELOPMENT_PLAN.md` (item 9). The
+mirror target, the OFX 0.3.12 parameter schema, is in
+`docs/EFFECTS_FAMILY_FINDINGS.md`; this doc does not repeat it.
 
 The Effects family source is not available anywhere public (see
 `docs/EFFECTS_FAMILY_FINDINGS.md`). Everything below is an independent
@@ -441,6 +442,95 @@ the r² Petzval sag; cat's-eye via `catEye`); E6 adds only the rotational swirl.
   circle, so the signal is intrinsically small (peak ~0.021 on both reference
   GPUs); the checkerboard's dense field of edges makes the signal robust
   without relying on a single feature landing on the aperture's soft edge.
+
+## Film-body effects family (F1 to F3, item 17)
+
+The E family models the lens and the gate; the F family models the **film
+body itself**: light that reaches the film through a bad seal, dust and hairs
+stuck in the gate or on the emulsion, scratches from the transport, and the
+film strip's own transport features. The references below were researched
+2026-12-12/13; none is vendored.
+
+### References
+
+| Reference | Licence | What it gives |
+|---|---|---|
+| Ivanova, Williamson and Henderson 2023, "Simulating analogue film damage to analyse and improve artefact restoration on high-resolution scans" (Computer Graphics Forum 42(2), arXiv 2302.10004) | consulted only (no code or text reproduced) | Physically motivated per-artifact models for high-resolution scans: the dust, scratch and hair generative model the F2 density/size/count controls are built on. |
+| AbsoluteDegradation (arXiv 2607.02131) | consulted only (no code or text reproduced) | The scratch model: a physically grounded width (5 to 40 micrometres) and a sinc²-Gaussian hybrid kernel standing in for the Fraunhofer diffraction point spread of a narrow slit, plus the polarity split bright (emulsion abrasion) against dark (surface contamination) that justifies F2's stage control. |
+| Scratch-iridescence diffraction work (arXiv 1705.06086) | consulted only (no code or text reproduced) | Wave-optical diffraction for the spectral sheen of a scratch; deferred, recorded as the anchor if the sheen phase is picked up. |
+| KS-1870 135-format geometry, via SMPTE 56-2005, the Kodak 135 specifications and the ISO 1007 preview geometry | standards data, consulted and not redistributed | The F3 perforation geometry (below). No standard text or data files are reproduced; only the dimensional facts are used. |
+
+### F1 light leaks: sensitometry, not a paper
+
+There is no dedicated leak paper, and none is needed: a leak is stray exposure
+reaching the film, and the sensitometry basis (Hurter and Driffield) is
+published science. The model is additive exposure before the tone response,
+per channel, `E_total = E_scene + E_leak(x)`, implemented in the in-camera
+branch of `SpektraFilmBody.comp`. Five archetypes cover the physical failure
+modes: the veiled seal leak, the cassette/back edge burn, the start-of-roll
+flash burn, the hinge-side streak and the full-frame fog wash. The seed picks
+which frame edge a directional leak comes from (0 left, 1 right, 2 top,
+3 bottom).
+
+### F2 dust, scratches and hairs: one effect, a stage control
+
+The two damage classes live at different points of the film's life, and the
+polarity split follows from that (the AbsoluteDegradation bright-against-dark
+distinction, mapped to the physical stage): in-camera dust and hairs occlude
+the scene light **before** development, so they are multiplicative
+darkenings in the exposure domain; post-development scratches abrade the
+emulsion and appear **bright** at the scan stage, so they are additive
+brightenings on the destination. One effect with a **stage** control (0
+in-camera, 1 post-development, 2 both) sets the polarity and the domain, so
+the two classes can coexist. Hairs get an independent rim sub-option (off, rim
+one side or the other), modelling hairs stuck in the film gate during loading
+and unloading. Hair width is 30 to 60 micrometres (the KS-1870 scale), and
+the scratch width control is in micrometres mapped through the same scale.
+
+### F3 sprocket holes and film edge: a standards problem
+
+The 135 (KS-1870) perforation geometry is exact and standardised. Fact-checked
+2026-12-13 against SMPTE 56-2005, the Kodak 135 specifications, the ISO 1007
+preview geometry and the public KS-1870 summary: film width 34.98 mm, image
+36 x 24 mm, perforation pitch 4.750 mm, perforation 2.794 x 1.981 mm rounded
+rectangle with a 0.51 mm corner fillet. The transport runs along the frame's
+long axis, so about eight perforations span the 36 mm frame length along each
+edge (36 / 4.75 ≈ 7.6); the earlier "three per frame along each edge" line in
+`docs/DEVELOPMENT_PLAN.md` was a motion-picture notation mix-up and is fixed.
+F3 is a presentation overlay in the edge margin, run at the end of the chain
+like the E-family passes: it assumes the canvas spans the film width, as a
+scan with margins does, tints the base across the margin band and punches the
+perforation rows through it. Pixels inside the image area are left untouched.
+Edge markings (frame numbers, edge codes) and the other gauges (120, 110,
+motion-picture KS/BH) are later extensions; 135 is the only format for the
+first cut.
+
+### Placement and pipeline (settled 2026-12-13)
+
+F1 light leaks and F2's in-camera dust and hairs act in the **exposure
+domain, before the film's tone response**: a pass immediately after
+`SpektraFilmExposure` and before halation/diffusion and `SpektraCurveDevelop`,
+interacting with the H&D curve the way real stray light does. F2's
+post-development scratches remain additive at the scan stage (the
+destination). F3 is the presentation overlay at the end. All F-family passes
+are point-wise, so there is no tile-local scratch, no copy-back and no new
+`estimateVulkanTileOverlap` contribution.
+
+One log-domain trap is worth recording: `filmRaw` holds `log10(rgb *
+exposure)`, and the exposure pass floors a black pixel at `log10(1e-10)`,
+about -10. The in-camera branches must use the raw values as they stand;
+clamping negative log exposures at zero erases the toe of the H&D curve and
+shifts the whole image tone. A multiplicative dust transmittance is an
+additive shift in the log10 domain, which keeps the shift local to the speck.
+
+### Parameters
+
+F1 occupies `effectsParams` 68..74 (on, amount, type, seed, colour RGB), F2
+75..84 (on, stage, seed, density, size, scratch count, scratch width in
+micrometres, hair on, hair count, hair edge), F3 85..87 (on, base density,
+spare). `kCoreEffectsParamCount` is 88 and `SF_PARAMS_BLOCK_VERSION` is 30;
+host validation codes 120..136 cover the new fields. Seeds are unvalidated,
+matching `grain_seed`.
 
 ## Recommended implementation order
 

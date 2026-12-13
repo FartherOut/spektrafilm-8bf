@@ -260,7 +260,27 @@ static const sf_pfield sf_pfields[] =
   PF(coma_radius, PT_F32),
   PF(coma_mix, PT_F32),
   PF(swirl_on, PT_I32),
-  PF(swirl_strength, PT_F32)
+  PF(swirl_strength, PT_F32),
+  PF(film_leaks_on, PT_I32),
+  PF(film_leak_amount, PT_F32),
+  PF(film_leak_type, PT_I32),
+  PF(film_leak_seed, PT_I32),
+  PF(film_leak_color_r, PT_F32),
+  PF(film_leak_color_g, PT_F32),
+  PF(film_leak_color_b, PT_F32),
+  PF(film_dust_on, PT_I32),
+  PF(film_dust_stage, PT_I32),
+  PF(film_dust_seed, PT_I32),
+  PF(film_dust_density, PT_F32),
+  PF(film_dust_size, PT_F32),
+  PF(film_scratch_count, PT_I32),
+  PF(film_scratch_width_um, PT_F32),
+  PF(film_hair_on, PT_I32),
+  PF(film_hair_count, PT_I32),
+  PF(film_hair_edge, PT_I32),
+  PF(film_sprocket_on, PT_I32),
+  PF(film_sprocket_base_density, PT_F32),
+  PF(film_sprocket_reserved, PT_I32)
 };
 
 #define SF_PF_COUNT (sizeof sf_pfields / sizeof sf_pfields[0])

@@ -1,0 +1,409 @@
+#version 450
+/* SpektraFilmBody.comp -- the film-body effects family (F1: Light Leaks and
+ * F2: Dust, Scratches and Hairs).
+ *
+ * Two dispatches share this shader, selected by push-constant _pad0:
+ *
+ *   _pad0 == 0  in-camera:    read and write the film raw buffer in place,
+ *                             between the exposure pass and halation / develop.
+ *                             The leak adds light in the exposure domain and
+ *                             the dust and hairs occlude it, so the H&D curve
+ *                             responds to the combined exposure (the Hurter &
+ *                             Driffield sensometric reading of a leak: it is
+ *                             scene light, not a display overlay). _pad1 tells
+ *                             the shader whether the raw buffer is linear
+ *                             (the pre-exposure raw path) or log10 exposure.
+ *   _pad0 == 1  post-development:
+ *                             read and write the destination buffer in place,
+ *                             after the E1 pass and before the format convert.
+ *                             F2's post-development stage is the scan-side
+ *                             abrasion: additive brightening where the emulsion
+ *                             is lifted, matching the bright = abrasion, dark =
+ *                             contamination reading of AbsoluteDegradation
+ *                             (arXiv 2607.02131). Contamination stays in the
+ *                             in-camera stage; only the brightening runs here.
+ *
+ * The in-camera stage is point-wise, so it needs no tile-local scratch and no
+ * copy-back dispatch; the post-development stage is point-wise as well.
+ *
+ * F1 light leaks are modelled from first principles (no dedicated paper; the
+ * sensitometry basis is Hurter & Driffield): light entering through a faulty
+ * seal, a burnt cassette edge, a flash at the start of the roll, a hinge-side
+ * streak or a full-frame fog wash adds exposure E_leak(x) to the scene
+ * exposure, E_total = E_scene + E_leak, per channel and before the tone
+ * response. In the log10 domain the combination is a log-add-exp,
+ * log10(10^a + 10^b), so a weak leak lifts the toe gently and a strong one
+ * saturates the highlights, exactly as an added exposure would.
+ *
+ * F2 dust and hairs occlude the scene light before development: each particle
+ * carries a transmittance, the occlusions multiply, and the result is applied
+ * as log10(t) in the log domain (a multiplicative density shift) or as a linear
+ * scale on the raw path. Hairs are quadratic Bezier curves with a physical
+ * width (30..60 um through the KS-1870 scale); the optional rim is the
+ * diffraction fringe a hair edge throws on the lit side. Post-development
+ * scratches are straight-to-slightly-curved lines of configurable width in
+ * micrometres, brightening the destination.
+ *
+ * Indexing follows the vendored ScannerPost convention: the active rect is the
+ * sub-rectangle of the tile buffer that needs processing, and full-frame pixel
+ * coordinates are recovered as gid + (tileOriginX, tileOriginY). Effects and
+ * particle fields are frame-wide, so they are evaluated in full-frame space.
+ */
+
+layout(local_size_x = 32, local_size_y = 8, local_size_z = 1) in;
+
+const float PI = 3.14159265358979323846;
+const float kLog2To10 = 3.321928094887362;    /* log2(10) */
+const float kLog10To2 = 0.3010299956639812;   /* log10(2) */
+const float kLnToLog10 = 0.4342944819032518;  /* log10(e) */
+
+/* Film-body parameter indices (the effects parameter buffer, 68..87). */
+const uint kFilmLeaksEnabled = 68u;
+const uint kFilmLeakAmount = 69u;
+const uint kFilmLeakType = 70u;
+const uint kFilmLeakSeed = 71u;
+const uint kFilmLeakColorR = 72u;
+const uint kFilmLeakColorG = 73u;
+const uint kFilmLeakColorB = 74u;
+const uint kFilmDustEnabled = 75u;
+const uint kFilmDustStage = 76u;
+const uint kFilmDustSeed = 77u;
+const uint kFilmDustDensity = 78u;
+const uint kFilmDustSize = 79u;
+const uint kFilmScratchCount = 80u;
+const uint kFilmScratchWidthUm = 81u;
+const uint kFilmHairEnabled = 82u;
+const uint kFilmHairCount = 83u;
+const uint kFilmHairEdge = 84u;
+
+layout(std430, binding = 0) buffer FilmRawPixels {
+  vec4 filmRaw[];
+};
+
+layout(std430, binding = 1) readonly buffer EffectsParams {
+  float effectsParams[];
+};
+
+layout(std430, binding = 2) buffer DestinationPixels {
+  vec4 destinationPixels[];
+};
+
+layout(push_constant) uniform CoreParams {
+  uint width;
+  uint height;
+  float filmExposureEv;
+  float filmGamma;
+  uint exposureCount;
+  int inputColorSpace;
+  int rgbToRawMethod;
+  uint colorSpaceCount;
+  uint transferLutSize;
+  float colorDecodeMin;
+  float colorDecodeMax;
+  uint hanatosWidth;
+  uint hanatosHeight;
+  uint _pad0;
+  uint _pad1;
+  uint _pad2;
+  int filmPushPullMode;
+  float filmPushPullStops;
+  uint fullWidth;
+  uint fullHeight;
+  uint tileOriginX;
+  uint tileOriginY;
+  uint activeOriginX;
+  uint activeOriginY;
+  uint activeWidth;
+  uint activeHeight;
+} params;
+
+float f(uint index) {
+  return effectsParams[index];
+}
+
+bool flag(uint index) {
+  return effectsParams[index] > 0.5;
+}
+
+uint spektraHash(uint x) {
+  x ^= x >> 16u;
+  x *= 0x7feb352du;
+  x ^= x >> 15u;
+  x *= 0x846ca68bu;
+  x ^= x >> 16u;
+  return x;
+}
+
+float rand01(uint seed) {
+  return (float(spektraHash(seed) & 0x00ffffffu) + 0.5) / 16777216.0;
+}
+
+uint mixSeed(uint seed, uint value) {
+  return spektraHash(seed ^ (value + 0x9e3779b9u + (seed << 6u) + (seed >> 2u)));
+}
+
+/* log10(10^a + 10^b), stable for far-apart a and b. */
+float logAddExp10(float a, float b) {
+  const float m = max(a, b);
+  const float n = min(a, b);
+  return m + log2(1.0 + exp2((n - m) * kLog2To10)) * kLog10To2;
+}
+
+/* Smooth value noise over the full-frame pixel grid, seeded per lattice point. */
+float valueNoise(vec2 p, uint seed) {
+  const vec2 cell = floor(p);
+  const vec2 frac = p - cell;
+  const vec2 w = frac * frac * (3.0 - 2.0 * frac);
+  const uint cx = uint(cell.x);
+  const uint cy = uint(cell.y);
+  const float a = rand01(mixSeed(seed, cx * 0x1f123bb5u + cy * 0x5f356495u));
+  const float b = rand01(mixSeed(seed, (cx + 1u) * 0x1f123bb5u + cy * 0x5f356495u));
+  const float c = rand01(mixSeed(seed, cx * 0x1f123bb5u + (cy + 1u) * 0x5f356495u));
+  const float d = rand01(mixSeed(seed, (cx + 1u) * 0x1f123bb5u + (cy + 1u) * 0x5f356495u));
+  return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);
+}
+
+vec2 fullFrameDims() {
+  return vec2(max(params.fullWidth, max(params.width, 1u)), max(params.fullHeight, max(params.height, 1u)));
+}
+
+/* F1: the leak field in normalised full-frame coordinates, per archetype.
+ * The leak edge is chosen by the seed (0 left, 1 right, 2 top, 3 bottom); the
+ * field decays from that edge into the frame, with the archetype setting the
+ * decay shape and the along-edge texture. */
+float leakField(vec2 uv, uint type, uint seed) {
+  const uint edge = spektraHash(seed ^ 0x51ed270bu) & 3u;
+  float d;
+  float along;
+  if (edge == 0u) {
+    d = uv.x;
+    along = uv.y;
+  } else if (edge == 1u) {
+    d = 1.0 - uv.x;
+    along = uv.y;
+  } else if (edge == 2u) {
+    d = uv.y;
+    along = uv.x;
+  } else {
+    d = 1.0 - uv.y;
+    along = uv.x;
+  }
+  const vec2 noiseCoord = vec2(along, d) * 9.0;
+
+  if (type == 1u) {
+    /* Cassette / back edge burn: a hard, narrow band hugging the edge, with
+     * hot spots where the foam pressed against the film. */
+    const float band = exp(-(d / 0.085) * (d / 0.085));
+    return band * (0.7 + 0.6 * valueNoise(noiseCoord * vec2(3.0, 1.0), seed ^ 0x2f6e02b7u));
+  }
+  if (type == 2u) {
+    /* Start-of-roll flash burn: a strong wash over the leading part of the
+     * roll, brightest at the leading edge and decaying along transport. */
+    const float gradient = 0.55 + 0.45 * (1.0 - uv.x);
+    return gradient * (0.85 + 0.3 * valueNoise(uv * 5.0, seed ^ 0x7a3d1f5bu));
+  }
+  if (type == 3u) {
+    /* Hinge-side streak: light through a hinge-side gap, striated along the
+     * edge by the hinge hardware. */
+    const float falloff = exp(-d / 0.19);
+    const float streaks = 0.4 + 0.6 * pow(0.5 + 0.5 * sin(along * PI * 9.0 + rand01(seed ^ 0x4d4f7d97u) * 6.2831853), 0.7);
+    return falloff * streaks;
+  }
+  if (type == 4u) {
+    /* Full-frame fog wash: a uniform lift, with a gentle large-scale texture. */
+    return 0.85 + 0.3 * valueNoise(uv * 3.0, seed ^ 0x13b6a1e3u);
+  }
+  /* Type 0, veiled seal leak: a soft glow from the edge, veiled by the seal
+   * gap's irregularity. */
+  return exp(-d / 0.33) * (0.65 + 0.55 * valueNoise(noiseCoord, seed ^ 0x6c078965u));
+}
+
+/* F2 in-camera: dust and hair occlusion and the hair rim, evaluated at the
+ * full-frame pixel position p. Returns (transmittance, rim boost). */
+vec2 dustAndHairOcclusion(vec2 p, vec2 dims) {
+  float occlusion = 0.0;
+  float rim = 0.0;
+
+  const float dustCount = f(kFilmDustDensity);
+  const float dustRadiusPx = max(f(kFilmDustSize) * 0.022 * dims.y, 0.75);
+  const uint dustSeed = uint(f(kFilmDustSeed));
+  for (uint i = 0u; i < 64u; ++i) {
+    if (float(i) >= dustCount) {
+      break;
+    }
+    const uint seed = mixSeed(dustSeed, i * 0x9e3779b9u + 0x68bc21ebu);
+    const vec2 center = vec2(rand01(seed), rand01(seed ^ 0x2f6e02b7u)) * dims;
+    const float strength = 0.45 + 0.5 * rand01(seed ^ 0x1b873593u);
+    const float dist = length(p - center);
+    occlusion += strength * (1.0 - smoothstep(dustRadiusPx * 0.35, dustRadiusPx, dist));
+  }
+
+  const float hairCount = f(kFilmHairCount);
+  const uint hairSeed = mixSeed(dustSeed, 0x51ed270bu);
+  const int hairEdge = int(f(kFilmHairEdge) + 0.5);
+  /* Hair width 30..60 um through the KS-1870 film-width scale, with a
+   * sub-pixel floor so a hair stays visible on small frames. */
+  const float umPerPx = 34.98 * 1000.0 / dims.y;
+  const float hairWidthPx = max((30.0 + 30.0 * rand01(hairSeed ^ 0x0a5b3cd1u)) * 1.0e-3 / umPerPx, 0.9);
+  for (uint i = 0u; i < 8u; ++i) {
+    if (float(i) >= hairCount || !flag(kFilmHairEnabled)) {
+      break;
+    }
+    const uint seed = mixSeed(hairSeed, i * 0xc2b2ae35u + 0x27d4eb2fu);
+    const vec2 p0 = vec2(rand01(seed), rand01(seed ^ 0x165667b1u)) * dims;
+    const vec2 span = (vec2(rand01(seed ^ 0x9e3779b9u), rand01(seed ^ 0x85ebca6bu)) - 0.5) * 1.6 * dims;
+    const vec2 p2 = clamp(p0 + span, vec2(0.0), dims - 1.0);
+    const vec2 mid = 0.5 * (p0 + p2);
+    const vec2 perp = normalize(vec2(-(p2 - p0).y, (p2 - p0).x) + vec2(1.0e-6, 0.0));
+    const vec2 p1 = mid + perp * (rand01(seed ^ 0xc2b2ae35u) - 0.5) * 0.35 * length(p2 - p0);
+
+    /* Distance to the quadratic Bezier, sampled as a polyline. */
+    float bestDist = 1.0e9;
+    vec2 bestPoint = p0;
+    vec2 bestTangent = vec2(1.0, 0.0);
+    const int samples = 20;
+    for (int s = 0; s <= samples; ++s) {
+      const float t = float(s) / float(samples);
+      const float u = 1.0 - t;
+      const vec2 point = u * u * p0 + 2.0 * u * t * p1 + t * t * p2;
+      const float dist = length(p - point);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestPoint = point;
+        bestTangent = normalize(2.0 * u * (p1 - p0) + 2.0 * t * (p2 - p1) + vec2(1.0e-6, 0.0));
+      }
+    }
+
+    const float body = 1.0 - smoothstep(hairWidthPx * 0.4, hairWidthPx, bestDist);
+    occlusion += 0.92 * body;
+    if (hairEdge != 0) {
+      /* The diffraction fringe on the lit side of the hair: a thin bright ring
+       * just outside the hair edge on the requested side. */
+      const float side = hairEdge == 1 ? 1.0 : -1.0;
+      const vec2 offset = p - bestPoint;
+      const float sideSign = sign(dot(offset, vec2(-bestTangent.y, bestTangent.x)));
+      const float ring = exp(-pow((bestDist - hairWidthPx * 1.6) / (hairWidthPx * 0.9), 2.0));
+      rim += 0.5 * ring * step(0.0, side * sideSign) * (1.0 - body);
+    }
+  }
+
+  const float transmittance = clamp(1.0 - min(occlusion, 0.985) + min(rim, 0.35), 0.015, 1.0);
+  return vec2(transmittance, rim);
+}
+
+/* F2 post-development: additive abrasion brightening of the destination.
+ * Returns the brightness lift at the full-frame pixel position p. */
+float postDevAbrasion(vec2 p, vec2 dims) {
+  const float count = f(kFilmScratchCount);
+  const uint seed = uint(f(kFilmDustSeed)) ^ 0x3b9fcb41u;
+  /* The frame length stands in for the 36 mm 135 frame width, so the scratch
+   * width in micrometres maps to pixels through the same KS-1870 scale. */
+  const float umPerPx = 36.0 * 1000.0 / dims.x;
+  const float widthPx = max(f(kFilmScratchWidthUm) * 1.0e-3 / umPerPx, 0.7);
+  float lift = 0.0;
+  for (uint i = 0u; i < 16u; ++i) {
+    if (float(i) >= count) {
+      break;
+    }
+    const uint scratchSeed = mixSeed(seed, i * 0x9e3779b9u + 0x1b873593u);
+    const vec2 a = vec2(0.08 + 0.84 * rand01(scratchSeed), 0.08 + 0.84 * rand01(scratchSeed ^ 0x2f6e02b7u)) * dims;
+    const vec2 dir = (vec2(rand01(scratchSeed ^ 0x85ebca6bu), rand01(scratchSeed ^ 0xc2b2ae35u)) - 0.5) * 2.0;
+    const float lengthPx = (0.3 + 0.7 * rand01(scratchSeed ^ 0x51ed270bu)) * length(dims);
+    const vec2 b = clamp(a + normalize(dir + vec2(1.0e-6, 0.0)) * lengthPx, vec2(0.0), dims - 1.0);
+    const vec2 mid = 0.5 * (a + b);
+    const vec2 perp = normalize(vec2(-(b - a).y, (b - a).x) + vec2(1.0e-6, 0.0));
+    const vec2 control = mid + perp * (rand01(scratchSeed ^ 0x6c078965u) - 0.5) * 0.12 * length(b - a);
+
+    float bestDist = 1.0e9;
+    const int samples = 10;
+    for (int s = 0; s <= samples; ++s) {
+      const float t = float(s) / float(samples);
+      const float u = 1.0 - t;
+      const vec2 point = u * u * a + 2.0 * u * t * control + t * t * b;
+      bestDist = min(bestDist, length(p - point));
+    }
+    const float coverage = 1.0 - smoothstep(widthPx * 0.35, widthPx, bestDist);
+    lift += 0.45 * coverage * (0.6 + 0.4 * rand01(scratchSeed ^ 0x7a3d1f5bu));
+  }
+  return lift;
+}
+
+void main() {
+  const uvec2 activeGid = gl_GlobalInvocationID.xy;
+  const uint activeWidth = params.activeWidth == 0u ? params.width : params.activeWidth;
+  const uint activeHeight = params.activeHeight == 0u ? params.height : params.activeHeight;
+  if (activeGid.x >= activeWidth || activeGid.y >= activeHeight) {
+    return;
+  }
+
+  const uvec2 gid = activeGid + uvec2(params.activeOriginX, params.activeOriginY);
+  if (gid.x >= params.width || gid.y >= params.height) {
+    return;
+  }
+  const uint index = gid.y * params.width + gid.x;
+  const vec2 dims = fullFrameDims();
+  const vec2 absoluteGid = vec2(gid) + vec2(params.tileOriginX, params.tileOriginY);
+
+  if (params._pad0 == 1u) {
+    /* Post-development stage: F2's abrasion brightening on the destination. */
+    if (!flag(kFilmDustEnabled)) {
+      return;
+    }
+    const int stage = int(f(kFilmDustStage) + 0.5);
+    if (stage != 1 && stage != 2) {
+      return;
+    }
+    vec4 pixel = destinationPixels[index];
+    const float lift = postDevAbrasion(absoluteGid + 0.5, dims);
+    pixel.rgb = min(pixel.rgb + vec3(lift), vec3(1.0));
+    destinationPixels[index] = pixel;
+    return;
+  }
+
+  /* In-camera stage: F1 light leaks and F2 dust / hairs on the film raw
+   * buffer, before the tone response. The raw buffer holds log10 exposure on
+   * the normal path (the exposure pass floors a black pixel at log10(1e-10),
+   * about -10), so the log-domain branches use the raw values as they stand:
+   * clamping them at zero would erase the toe of the H&D curve. */
+  vec4 pixel = filmRaw[index];
+  const bool linearDomain = params._pad1 == 1u;
+
+  if (flag(kFilmLeaksEnabled)) {
+    const uint type = uint(clamp(f(kFilmLeakType), 0.0, 4.0));
+    const uint seed = uint(f(kFilmLeakSeed));
+    const float amount = f(kFilmLeakAmount);
+    const vec3 color = vec3(f(kFilmLeakColorR), f(kFilmLeakColorG), f(kFilmLeakColorB));
+    const vec2 uv = (absoluteGid + 0.5) / dims;
+    const float field = leakField(uv, type, seed);
+    /* The leak exposure, relative to the scene exposure scale: amount 1 with a
+     * full-white colour peaks near 3x the local scene exposure. */
+    const vec3 leak = color * (amount * 3.0) * field;
+    if (linearDomain) {
+      pixel.rgb = max(pixel.rgb, vec3(0.0)) + leak;
+    } else {
+      const vec3 leakLog = log(max(leak, vec3(1.0e-12))) * kLog10To2;
+      pixel.rgb = vec3(
+        logAddExp10(pixel.rgb.r, leakLog.r),
+        logAddExp10(pixel.rgb.g, leakLog.g),
+        logAddExp10(pixel.rgb.b, leakLog.b)
+      );
+    }
+  }
+
+  const int stage = int(f(kFilmDustStage) + 0.5);
+  const bool dustInCamera = flag(kFilmDustEnabled) && (stage == 0 || stage == 2);
+  if (dustInCamera) {
+    const vec2 occlusion = dustAndHairOcclusion(absoluteGid + 0.5, dims);
+    const float transmittance = occlusion.x;
+    if (linearDomain) {
+      pixel.rgb = max(pixel.rgb, vec3(0.0)) * transmittance;
+    } else {
+      /* A multiplicative transmittance is an additive shift in the log10
+       * exposure domain. */
+      const float shift = log(max(transmittance, 1.0e-12)) * kLog10To2;
+      pixel.rgb = pixel.rgb + vec3(shift);
+    }
+  }
+
+  filmRaw[index] = pixel;
+}

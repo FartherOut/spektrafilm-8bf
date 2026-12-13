@@ -127,11 +127,12 @@ so they are not pinned in git.
 
 ## Effects-family references (consulted, not vendored)
 
-The Effects family (`docs/DEVELOPMENT_PLAN.md` item 9) reimplements lens and
-film effects from published optics and open-source references. None of these
-sources is vendored, compiled or shipped; each is a reference we study and
-reimplement against, so no redistribution condition is triggered. The full
-mapping, licence gate and per-formula provenance are in
+The Effects family (`docs/DEVELOPMENT_PLAN.md` items 9 and 17) reimplements lens
+and film-body effects from published optics, published damage models and
+open-source references. None of these sources is vendored, compiled or shipped;
+each is a reference we study and reimplement against, so no redistribution
+condition is triggered. The full mapping, licence gate and per-formula
+provenance are in
 [`docs/EFFECTS_FAMILY_REFERENCES.md`](docs/EFFECTS_FAMILY_REFERENCES.md); this
 section indexes the sources and the phase that uses each.
 
@@ -147,6 +148,10 @@ section indexes the sources and the phase that uses each.
 | Photivra/engine (`pupil-vignetting.ts`) | Apache-2.0 | E1/E3 cat's-eye and pupil-vignetting concept reference only. |
 | stosifian/Aberrations | none (approach only) | E5 Zernike-expansion approach to first-order aberrations. |
 | Published Seidel/Zernike/Petzval optics | public-domain science | E5 coma (third-order Seidel wavefront and transverse aberration, implemented in `SpektraComa.comp`); astigmatism, spherical aberration; E6 Petzval swirl (rotational kernel orientation θ = k·r², implemented in `SpektraBokeh.comp`), with the field-curvature and cat's-eye ingredients already supplied by E3. |
+| Ivanova, Williamson and Henderson, "Simulating analogue film damage to analyse and improve artefact restoration on high-resolution scans" (Computer Graphics Forum 42(2), arXiv 2302.10004) | consulted only (no code or text reproduced) | F2 dust and scratch models (physically motivated per-artifact models for high-resolution scans), implemented in `SpektraFilmBody.comp`. |
+| AbsoluteDegradation (arXiv 2607.02131) | consulted only (no code or text reproduced) | F2 scratch width (5 to 40 micrometres), the sinc²-Gaussian hybrid kernel standing in for the Fraunhofer diffraction point spread of a narrow slit, and the bright (emulsion abrasion) versus dark (surface contamination) polarity split, implemented in `SpektraFilmBody.comp`. |
+| Scratch-iridescence diffraction work (arXiv 1705.06086) | consulted only (no code or text reproduced) | A pointer for F2's deferred spectral-sheen extension (wave-optical diffraction); not implemented in the first cut. |
+| KS-1870 135-format geometry, via SMPTE 56-2005, the Kodak 135 specifications and the ISO 1007 preview geometry | standards data, consulted and not redistributed | F3 perforation geometry (pitch 4.750 mm, perforation 2.794 x 1.981 mm rounded rectangle, film width 34.98 mm, image 36 x 24 mm), implemented in `SpektraFilmSprocket.comp`; no standard text or data files are reproduced. |
 
 The darktable rows refer to the upstream darktable tree
 (<https://github.com/darktable-org/darktable>) read at research time; this is

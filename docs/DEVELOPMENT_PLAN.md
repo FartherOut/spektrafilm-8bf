@@ -273,9 +273,10 @@ inside, and each is stated where it is enforced.
       stuck in the film gate during loading and unloading.
     - **F3 Sprocket holes and film edge.** The 135 format's perforation geometry
       is exact and standardised: KS-1870, pitch 4.750 mm, perforation 2.794 mm
-      wide by 1.981 mm high (a rounded rectangle), film width 34.98 mm, eight
-      perforations per frame and three per frame along each edge, specified by
-      ANSI/SMPTE ST 139 (KS-type) and the KS-1870 standard. (ISO 491 is
+      wide by 1.981 mm high (a rounded rectangle), film width 34.98 mm, with
+      about eight perforations spanning the 36 mm frame length along each edge
+      (36 / 4.75 ≈ 7.6), fact-checked 2026-12-13 against SMPTE 56-2005, the
+      Kodak 135 specifications and the ISO 1007 preview geometry. (ISO 491 is
       motion-picture DH/BH, not this format.) This is a standards problem, not a
       research-paper problem. Design settled 2026-12-12: a **separate category**
       from the E1 film gate, which masks the image; F3 renders the film strip's

@@ -1,0 +1,162 @@
+#version 450
+/* SpektraFilmSprocket.comp -- the film-body effects family (F3: Sprocket Holes
+ * and Film Edge).
+ *
+ * A presentation overlay in the edge margins, run at the end of the chain
+ * (after the E1 pass, before the format convert), reading and writing the
+ * destination buffer in place. It renders the transport features of KS-1870
+ * 135 (35 mm) still film outside the image area: the film base tint across the
+ * edge margins and the perforation row punched through them, exactly like the
+ * E-family passes that precede it in the chain.
+ *
+ * The geometry is the KS-1870 135 format, fact-checked 2026-12-13 against
+ * SMPTE 56-2005, the Kodak 135 specifications, the ISO 1007 preview geometry
+ * and the public KS-1870 summary: film width 34.98 mm, image 36 x 24 mm,
+ * perforation pitch 4.750 mm, perforation 2.794 x 1.981 mm rounded rectangle
+ * with a 0.51 mm corner fillet. The transport runs along the frame's long
+ * axis, so a landscape frame gets the perforation rows top and bottom and a
+ * portrait frame gets them left and right; about eight perforations span the
+ * 36 mm frame length along each edge (36 / 4.75 = 7.6).
+ *
+ * The overlay assumes the canvas spans the film width, as a scan with margins
+ * does: the band between the image edge and the frame edge carries the base
+ * tint and the perforations. Pixels inside the image area are left untouched.
+ *
+ * Indexing follows the vendored ScannerPost convention: the active rect is the
+ * sub-rectangle of the tile buffer that needs processing, and full-frame pixel
+ * coordinates are recovered as gid + (tileOriginX, tileOriginY). The overlay
+ * is frame-wide, so it is evaluated in full-frame space.
+ */
+
+layout(local_size_x = 32, local_size_y = 8, local_size_z = 1) in;
+
+/* KS-1870 135-format geometry, millimetres. */
+const float kFilmWidthMm = 34.98;
+const float kImageHeightMm = 24.0;
+const float kPerfLengthMm = 2.794;   /* along the transport */
+const float kPerfHeightMm = 1.981;   /* across the film width */
+const float kPerfRadiusMm = 0.51;    /* corner fillet */
+const float kPerfPitchMm = 4.750;
+
+/* Film-body parameter indices (the effects parameter buffer, 85..87). */
+const uint kFilmSprocketEnabled = 85u;
+const uint kFilmSprocketBaseDensity = 86u;
+
+layout(std430, binding = 0) buffer DestinationPixels {
+  vec4 destinationPixels[];
+};
+
+layout(std430, binding = 1) readonly buffer EffectsParams {
+  float effectsParams[];
+};
+
+layout(push_constant) uniform CoreParams {
+  uint width;
+  uint height;
+  float filmExposureEv;
+  float filmGamma;
+  uint exposureCount;
+  int inputColorSpace;
+  int rgbToRawMethod;
+  uint colorSpaceCount;
+  uint transferLutSize;
+  float colorDecodeMin;
+  float colorDecodeMax;
+  uint hanatosWidth;
+  uint hanatosHeight;
+  uint _pad0;
+  uint _pad1;
+  uint _pad2;
+  int filmPushPullMode;
+  float filmPushPullStops;
+  uint fullWidth;
+  uint fullHeight;
+  uint tileOriginX;
+  uint tileOriginY;
+  uint activeOriginX;
+  uint activeOriginY;
+  uint activeWidth;
+  uint activeHeight;
+} params;
+
+float f(uint index) {
+  return effectsParams[index];
+}
+
+bool flag(uint index) {
+  return effectsParams[index] > 0.5;
+}
+
+void main() {
+  const uvec2 activeGid = gl_GlobalInvocationID.xy;
+  const uint activeWidth = params.activeWidth == 0u ? params.width : params.activeWidth;
+  const uint activeHeight = params.activeHeight == 0u ? params.height : params.activeHeight;
+  if (activeGid.x >= activeWidth || activeGid.y >= activeHeight) {
+    return;
+  }
+
+  const uvec2 gid = activeGid + uvec2(params.activeOriginX, params.activeOriginY);
+  if (gid.x >= params.width || gid.y >= params.height) {
+    return;
+  }
+  if (!flag(kFilmSprocketEnabled)) {
+    return;
+  }
+  const uint index = gid.y * params.width + gid.x;
+
+  const vec2 dims = vec2(max(params.fullWidth, max(params.width, 1u)), max(params.fullHeight, max(params.height, 1u)));
+  const vec2 p = vec2(gid) + vec2(params.tileOriginX, params.tileOriginY) + 0.5;
+
+  /* The transport runs along the frame's long axis: 135 landscape puts the
+   * perforation rows top and bottom, portrait puts them left and right. The
+   * film width spans the frame's short axis. */
+  const bool transportX = dims.x >= dims.y;
+  const float acrossPx = transportX ? p.y : p.x;
+  const float transportPx = transportX ? p.x : p.y;
+  const float acrossTotalPx = transportX ? dims.y : dims.x;
+  const float transportTotalPx = transportX ? dims.x : dims.y;
+  /* The film width spans the short axis, so the canvas maps acrossTotalPx
+   * pixels to kFilmWidthMm millimetres. */
+  const float mmPerPx = kFilmWidthMm / acrossTotalPx;
+  const float acrossMm = acrossPx * mmPerPx;
+  const float transportMm = transportPx * mmPerPx;
+
+  /* Distance from the frame centre along the film width, in millimetres. The
+   * image area spans +/- 12 mm; everything outside it is edge margin. */
+  const float centreMm = kFilmWidthMm * 0.5;
+  const float imageHalfMm = kImageHeightMm * 0.5;
+  const float distFromCentreMm = abs(acrossMm - centreMm);
+  if (distFromCentreMm <= imageHalfMm) {
+    return;
+  }
+
+  /* The film base across the margin, punched through by the perforations. */
+  vec3 colour = vec3(clamp(f(kFilmSprocketBaseDensity), 0.0, 1.0));
+
+  /* The perforation row: n holes centred along the transport axis, about
+   * eight across a 36 mm frame length (36 / 4.75 = 7.6). The count comes
+   * from the full frame length, not the pixel's own position, so the row is
+   * one centred row rather than a count that grows along the frame. */
+  const float transportTotalMm = transportTotalPx * mmPerPx;
+  float nPerfs = floor(transportTotalMm / kPerfPitchMm + 0.5);
+  nPerfs = max(nPerfs, 1.0);
+  const float rowStartMm = (transportTotalMm - (nPerfs - 1.0) * kPerfPitchMm) * 0.5;
+  const float nearestMm = rowStartMm + clamp(round((transportMm - rowStartMm) / kPerfPitchMm), 0.0, nPerfs - 1.0) * kPerfPitchMm;
+  const float dxMm = abs(transportMm - nearestMm);
+
+  /* The perforation centre sits midway through the margin band, measured as a
+   * distance from the frame centre along the film width. */
+  const float perfCentreAcrossMm = centreMm - (centreMm - imageHalfMm) * 0.5;
+  const float dyMm = abs(distFromCentreMm - perfCentreAcrossMm);
+
+  /* Rounded-rectangle signed distance in millimetres, one pixel of edge
+   * softness for a clean hole. */
+  const vec2 q = vec2(dxMm, dyMm) - vec2(kPerfLengthMm * 0.5 - kPerfRadiusMm, kPerfHeightMm * 0.5 - kPerfRadiusMm);
+  const float dMm = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - kPerfRadiusMm;
+  const float hole = 1.0 - smoothstep(-0.5 * mmPerPx, 0.5 * mmPerPx, dMm);
+  colour = mix(colour, vec3(0.0), hole);
+
+  vec4 pixel = destinationPixels[index];
+  pixel.rgb = colour;
+  destinationPixels[index] = pixel;
+}

@@ -450,6 +450,35 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->swirlEnabled = b->swirl_on != 0;
   out->swirlStrength = b->swirl_strength;
 
+  /* --- film-body effects family (F1 light leaks, F2 dust/scratches/hairs,
+   * F3 sprocket holes and film edge) -----------------------------------------
+   * Defaults off, so an unedited block renders exactly as before. F1 and F2's
+   * in-camera stage act in the exposure domain, before the tone response; F2's
+   * post-development stage lifts the destination; F3 overlays the edge margin.
+   * The fields are passed straight through; sf_params_validate() has already
+   * bounded them. */
+  out->filmLeaksEnabled = b->film_leaks_on != 0;
+  out->filmLeakAmount = b->film_leak_amount;
+  out->filmLeakType = b->film_leak_type;
+  out->filmLeakSeed = b->film_leak_seed;
+  out->filmLeakColorR = b->film_leak_color_r;
+  out->filmLeakColorG = b->film_leak_color_g;
+  out->filmLeakColorB = b->film_leak_color_b;
+
+  out->filmDustEnabled = b->film_dust_on != 0;
+  out->filmDustStage = b->film_dust_stage;
+  out->filmDustSeed = b->film_dust_seed;
+  out->filmDustDensity = b->film_dust_density;
+  out->filmDustSize = b->film_dust_size;
+  out->filmScratchCount = b->film_scratch_count;
+  out->filmScratchWidthUm = b->film_scratch_width_um;
+  out->filmHairEnabled = b->film_hair_on != 0;
+  out->filmHairCount = b->film_hair_count;
+  out->filmHairEdge = b->film_hair_edge;
+
+  out->filmSprocketEnabled = b->film_sprocket_on != 0;
+  out->filmSprocketBaseDensity = b->film_sprocket_base_density;
+
   /* Fields the host does not expose keep their RenderParams{} defaults:
    * renderOutput, the hdr_* family, grainAnimate, the grainSynthesis_* family.
    * The host's legacy sim-build grain scales (grain_blur, grain_granularity,

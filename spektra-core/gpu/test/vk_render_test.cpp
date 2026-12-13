@@ -49,6 +49,19 @@
  *                     strong swirl must visibly rotate the bokeh, and the
  *                     rotation (theta = k * r^2) must change the corners much
  *                     more than the centre, all staying finite.
+ *   film             the film-body effects family (F1 light leaks, F2
+ *                     dust/scratches/hairs, F3 sprocket holes and film edge)
+ *                     over a checkerboard and a uniform dark grey: a
+ *                     full-strength cassette burn must appear and concentrate
+ *                     at a frame edge, leaving the centre untouched (the dark
+ *                     uniform scene keeps the leak's spatial profile from
+ *                     being swamped by the toe response of the checkerboard's
+ *                     black cells, and keeps the exposure-domain work away
+ *                     from the print simulation's flat near-white response),
+ *                     in-camera dust must darken sparse pixels,
+ *                     post-development scratches must brighten sparse pixels,
+ *                     and the sprocket overlay must change only the edge
+ *                     margins, all staying finite.
  *
  * A "devices" mode is also available: it enumerates the compute-capable physical
  * devices and prints their indices in the renderer's enumeration order. The
@@ -1509,6 +1522,264 @@ bool runSwirlRender(const char *resourceDir) {
   return true;
 }
 
+/* Film-body effects family (F1 light leaks, F2 dust/scratches/hairs, F3
+ * sprocket holes and film edge). Renders a 3 px-cell checkerboard four times
+ * (baseline, leak, in-camera dust, post-dev scratches, sprocket overlay) and
+ * checks the qualitative behaviour of each effect. The checkerboard keeps
+ * every region busy, so an effect that fires anywhere shows up against it. */
+bool runFilmRender(const char *resourceDir) {
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 64, height = 48;
+
+  /* Two scenes. The checkerboard (3 px cells, bright 1.0 / dark 0.0) keeps
+   * every region busy for the sparse effects. The leak concentration check
+   * needs a uniform scene instead: a checkerboard's black cells sit at the
+   * bottom of the exposure range, where even a faint leak lifts them
+   * enormously, so the leak's spatial profile would be swamped by the toe
+   * response. The uniform grey is deliberately dark: the in-camera effects
+   * act before the tone response, and the print simulation's response is
+   * nearly flat near its white point, so a midtone scene keeps the exposure
+   * domain's work visible in the output. */
+  std::vector<float> checker;
+  checker.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0.0f);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float *px = &checker[(static_cast<size_t>(y) * width + x) * 4];
+      const float v = (((x / 3) + (y / 3)) % 2 == 0) ? 1.0f : 0.0f;
+      px[0] = v;
+      px[1] = v;
+      px[2] = v;
+      px[3] = 1.0f;
+    }
+  }
+  std::vector<float> grey;
+  grey.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0.0f);
+  for (size_t i = 0; i < grey.size(); i += 4) {
+    grey[i] = 0.35f;
+    grey[i + 1] = 0.35f;
+    grey[i + 2] = 0.35f;
+    grey[i + 3] = 1.0f;
+  }
+
+  auto renderWith = [&](const std::vector<float> &src, const spektrafilm::RenderParams &params,
+                        std::vector<float> &out, const char *label) -> bool {
+    std::vector<float> destination(src.size(), 0.0f);
+
+    spektrafilm::ImageView srcView{};
+    srcView.data = src.data();
+    srcView.width = width;
+    srcView.height = height;
+    srcView.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    srcView.components = 4;
+    srcView.bytesPerComponent = 4;
+
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+
+    if (!renderer.render(srcView, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "film render (%s) failed: %s\n", label, renderer.lastError().c_str());
+      return false;
+    }
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      for (int c = 0; c < 4; ++c) {
+        if (!std::isfinite(destination[i + c])) {
+          std::fprintf(stderr, "film render (%s) produced a non-finite component\n", label);
+          return false;
+        }
+      }
+    }
+    out = std::move(destination);
+    return true;
+  };
+
+  /* Mean absolute difference (RGB) over a rectangular band of the frame. */
+  auto bandMeanAbsDiff = [&](const std::vector<float> &a, const std::vector<float> &b,
+                             int x0, int y0, int x1, int y1) -> double {
+    double sum = 0.0;
+    int n = 0;
+    for (int y = y0; y < y1; ++y) {
+      for (int x = x0; x < x1; ++x) {
+        const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+        for (int c = 0; c < 3; ++c) {
+          sum += std::abs(static_cast<double>(a[i + c]) - static_cast<double>(b[i + c]));
+          ++n;
+        }
+      }
+    }
+    return n > 0 ? sum / static_cast<double>(n) : 0.0;
+  };
+
+  /* Extreme signed difference (darkest / brightest change) over the whole
+   * frame: the dust and the scratches are sparse, so the mean is a weak
+   * detector and the extremes are the sensitive ones. */
+  auto minMaxDiff = [&](const std::vector<float> &a, const std::vector<float> &b,
+                        double &minDiff, double &maxDiff) -> void {
+    minDiff = 0.0;
+    maxDiff = 0.0;
+    for (size_t i = 0; i < a.size(); i += 4) {
+      for (int c = 0; c < 3; ++c) {
+        const double d = static_cast<double>(a[i + c]) - static_cast<double>(b[i + c]);
+        minDiff = std::min(minDiff, d);
+        maxDiff = std::max(maxDiff, d);
+      }
+    }
+  };
+
+  std::vector<float> baselineGrey, baseline, leaked, dusty, scratched, sprocketed;
+  {
+    /* Baselines: the film-body family off, once per scene. */
+    spektrafilm::RenderParams p;
+    if (!renderWith(grey, p, baselineGrey, "baseline grey") ||
+        !renderWith(checker, p, baseline, "baseline")) {
+      return false;
+    }
+  }
+  {
+    /* F1: a full-strength white leak, type 1 (the cassette / back edge burn):
+     * a hard, narrow band hugging one frame edge (the seed picks which), so
+     * the edge band must change far more than the centre and the centre must
+     * stay essentially untouched. */
+    spektrafilm::RenderParams p;
+    p.filmLeaksEnabled = true;
+    p.filmLeakAmount = 1.0f;
+    p.filmLeakType = 1;
+    p.filmLeakSeed = 1;
+    p.filmLeakColorR = 1.0f;
+    p.filmLeakColorG = 1.0f;
+    p.filmLeakColorB = 1.0f;
+    if (!renderWith(grey, p, leaked, "leak")) {
+      return false;
+    }
+  }
+  {
+    /* F2 in-camera: dense dust occludes the scene light before development,
+     * so specks must come out darker than the baseline. The dark uniform
+     * scene keeps the occlusions' exposure-domain work away from both the
+     * toe (the checkerboard's black cells) and the flat near-white response
+     * (its bright cells), where the darkening would be invisible. */
+    spektrafilm::RenderParams p;
+    p.filmDustEnabled = true;
+    p.filmDustStage = 0;
+    p.filmDustSeed = 1;
+    p.filmDustDensity = 64.0f;
+    p.filmDustSize = 1.0f;
+    if (!renderWith(grey, p, dusty, "dust")) {
+      return false;
+    }
+  }
+  {
+    /* F2 post-development: the abrasion brightens the destination, so sparse
+     * pixels must come out brighter than the baseline. */
+    spektrafilm::RenderParams p;
+    p.filmDustEnabled = true;
+    p.filmDustStage = 1;
+    p.filmDustSeed = 1;
+    p.filmScratchCount = 8;
+    p.filmScratchWidthUm = 5.0f;
+    if (!renderWith(checker, p, scratched, "scratched")) {
+      return false;
+    }
+  }
+  {
+    /* F3: the sprocket overlay tints the edge margins outside the image area
+     * and leaves the centre untouched. The frame is 64x48 and spans the
+     * 34.98 mm film width across the short axis, so the margin bands are the
+     * outer 8 px top and bottom (the image area spans the middle 24 mm). */
+    spektrafilm::RenderParams p;
+    p.filmSprocketEnabled = true;
+    p.filmSprocketBaseDensity = 0.5f;
+    if (!renderWith(checker, p, sprocketed, "sprocketed")) {
+      return false;
+    }
+  }
+
+  /* Compute every diagnostic first, then assert, so a failure still prints
+   * the full distribution. The leak's centre band is the middle half of the
+   * frame, far from every edge, so a narrow edge burn leaves it untouched. */
+  const double leakTop = bandMeanAbsDiff(leaked, baselineGrey, 0, 0, width, 8);
+  const double leakBottom = bandMeanAbsDiff(leaked, baselineGrey, 0, height - 8, width, height);
+  const double leakLeft = bandMeanAbsDiff(leaked, baselineGrey, 0, 0, 8, height);
+  const double leakRight = bandMeanAbsDiff(leaked, baselineGrey, width - 8, 0, width, height);
+  const double leakCentre = bandMeanAbsDiff(leaked, baselineGrey, width / 4, height / 4,
+                                            width - width / 4, height - height / 4);
+  const double leakEdge = std::max(std::max(leakTop, leakBottom), std::max(leakLeft, leakRight));
+
+  double dustMin = 0.0, dustMax = 0.0;
+  minMaxDiff(dusty, baselineGrey, dustMin, dustMax);
+  const double dustMean = bandMeanAbsDiff(dusty, baselineGrey, 0, 0, width, height);
+
+  double scratchMin = 0.0, scratchMax = 0.0;
+  minMaxDiff(scratched, baseline, scratchMin, scratchMax);
+
+  const double sprocketTop = bandMeanAbsDiff(sprocketed, baseline, 0, 0, width, 8);
+  const double sprocketBottom = bandMeanAbsDiff(sprocketed, baseline, 0, height - 8, width, height);
+  const double sprocketCentre = bandMeanAbsDiff(sprocketed, baseline, 8, 12, width - 8, height - 12);
+
+  std::printf("  diagnostics: leak edge %g (t %g b %g l %g r %g) centre %g | "
+              "dust mean %g min %g max %g | scratch min %g max %g | "
+              "sprocket top %g bottom %g centre %g\n",
+              leakEdge, leakTop, leakBottom, leakLeft, leakRight, leakCentre,
+              dustMean, dustMin, dustMax, scratchMin, scratchMax,
+              sprocketTop, sprocketBottom, sprocketCentre);
+
+  /* --- F1: the leak must appear and concentrate at a frame edge. --- */
+  if (!(leakEdge > 0.02 && leakCentre < leakEdge / 5.0)) {
+    std::fprintf(stderr,
+                 "light leak did not concentrate at an edge (edge %g, centre %g)\n",
+                 leakEdge, leakCentre);
+    return false;
+  }
+  std::printf("  light leak OK (edge %g, centre %g)\n", leakEdge, leakCentre);
+
+  /* --- F2 in-camera: the dust must darken sparse pixels. --- */
+  if (!(dustMin < -0.02 && dustMean > 0.002)) {
+    std::fprintf(stderr,
+                 "in-camera dust did not darken the image (mean %g, min %g)\n",
+                 dustMean, dustMin);
+    return false;
+  }
+  std::printf("  in-camera dust OK (mean %g, min %g)\n", dustMean, dustMin);
+
+  /* --- F2 post-development: the scratches must brighten sparse pixels. --- */
+  if (!(scratchMax > 0.05)) {
+    std::fprintf(stderr, "post-development scratches did not brighten the image (max %g)\n",
+                 scratchMax);
+    return false;
+  }
+  std::printf("  post-development scratches OK (max %g)\n", scratchMax);
+
+  /* --- F3: the edge margins must change and the centre must not. --- */
+  if (!(sprocketTop > 0.05 && sprocketBottom > 0.05 && sprocketCentre < 1e-5)) {
+    std::fprintf(stderr,
+                 "sprocket overlay did not stay in the edge margins "
+                 "(top %g, bottom %g, centre %g)\n",
+                 sprocketTop, sprocketBottom, sprocketCentre);
+    return false;
+  }
+  std::printf("  sprocket overlay OK (top %g, bottom %g, centre %g)\n",
+              sprocketTop, sprocketBottom, sprocketCentre);
+
+  std::printf("film render OK\n");
+  (void)resourceDir;
+  return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -1521,6 +1792,7 @@ int main(int argc, char **argv) {
   const bool chromatic = std::strcmp(mode, "chromatic") == 0;
   const bool coma = std::strcmp(mode, "coma") == 0;
   const bool swirl = std::strcmp(mode, "swirl") == 0;
+  const bool film = std::strcmp(mode, "film") == 0;
 
   /* Point the renderer at a resource directory when the caller has not. The
    * driver always sets SPEKTRAFILM_RESOURCE_DIR to its build directory; this
@@ -1574,6 +1846,8 @@ int main(int argc, char **argv) {
     ok = runComaRender(resourceDir);
   } else if (swirl) {
     ok = runSwirlRender(resourceDir);
+  } else if (film) {
+    ok = runFilmRender(resourceDir);
   } else {
     /* The copy path is selected by the renderer through this env flag. */
     envSet("SPEKTRAFILM_VULKAN_COPY_PASS", "1");
