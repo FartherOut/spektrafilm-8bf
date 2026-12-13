@@ -575,11 +575,17 @@ static void sf_tip(const char *tip)
 /* Collapsing group header with an optional hover tooltip looked up from the
  * ported OFX tooltip table (sf_tooltips.h). tip_key may be NULL for a group the
  * table has no entry for; the header then behaves like a plain CollapsingHeader.
- * Returns the open state, so it drops into the existing `if(...)` patterns. */
+ * depth steps the header right by one indent per nesting level (the Effects
+ * hierarchy), so an open submenu is visibly nested under its parent; the rows
+ * inside the group stay full width because the row grid is measured once for
+ * the whole pane. Returns the open state, so it drops into the existing
+ * `if(...)` patterns. */
 static bool sf_group_header(const char *label, const char *tip_key = NULL,
-                            ImGuiTreeNodeFlags flags = 0)
+                            ImGuiTreeNodeFlags flags = 0, int depth = 0)
 {
+  if(depth > 0) ImGui::Indent(depth * ImGui::GetStyle().IndentSpacing);
   bool open = ImGui::CollapsingHeader(label, flags);
+  if(depth > 0) ImGui::Unindent();
   if(tip_key && ImGui::IsItemHovered())
   {
     const char *tip = spektrafilm::tooltipForParam(tip_key);
@@ -2219,9 +2225,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   if(sf_group_header("Effects", NULL))
   {
     /* ------------------------------------------------------- Lens effects */
-    if(sf_group_header("Lens effects", NULL))
+    if(sf_group_header("Lens effects", NULL, 0, 1))
     {
-      if(sf_group_header("Vignette", NULL))
+      if(sf_group_header("Vignette", NULL, 0, 2))
       {
         sf_row_check("Enable vignette", &b->vignette_on,
                      "Radial darkening towards the frame corners, the way "
@@ -2256,7 +2262,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         ImGui::EndDisabled();
       }
 
-      if(sf_group_header("Lens distortion", NULL))
+      if(sf_group_header("Lens distortion", NULL, 0, 2))
       {
         sf_row_check("Enable lens distortion", &b->distortion_on,
                      "Geometric warp of the frame: the Nuke radial model or "
@@ -2295,7 +2301,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         ImGui::EndDisabled();
       }
 
-      if(sf_group_header("Bokeh", NULL))
+      if(sf_group_header("Bokeh", NULL, 0, 2))
       {
         sf_row_check("Enable bokeh", &b->bokeh_on,
                      "Defocus blur with a chosen aperture shape. There is no "
@@ -2331,7 +2337,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         ImGui::EndDisabled();
       }
 
-      if(sf_group_header("Chromatic aberration", NULL))
+      if(sf_group_header("Chromatic aberration", NULL, 0, 2))
       {
         sf_row_check("Enable chromatic aberration",
                      &b->chromatic_aberration_on,
@@ -2373,7 +2379,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         ImGui::EndDisabled();
       }
 
-      if(sf_group_header("Coma", NULL))
+      if(sf_group_header("Coma", NULL, 0, 2))
       {
         sf_row_check("Enable coma", &b->coma_on,
                      "Third-order Seidel coma: off-axis points smear into "
@@ -2405,7 +2411,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         ImGui::EndDisabled();
       }
 
-      if(sf_group_header("Petzval swirl", NULL))
+      if(sf_group_header("Petzval swirl", NULL, 0, 2))
       {
         sf_row_check("Enable Petzval swirl", &b->swirl_on,
                      "Rotational swirl of the vintage Petzval portrait lens. "
@@ -2420,9 +2426,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     }
 
     /* ------------------------------------------------- Camera body effects */
-    if(sf_group_header("Camera body effects", NULL))
+    if(sf_group_header("Camera body effects", NULL, 0, 1))
     {
-      if(sf_group_header("Film gate", NULL))
+      if(sf_group_header("Film gate", NULL, 0, 2))
       {
         sf_row_check("Enable film gate", &b->film_gate_on,
                      "Rounded-rectangle mask of the frame, as in a scanner or "
@@ -2457,7 +2463,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         ImGui::EndDisabled();
       }
 
-      if(sf_group_header("Light leaks", NULL))
+      if(sf_group_header("Light leaks", NULL, 0, 2))
       {
         sf_row_check("Enable light leaks", &b->film_leaks_on,
                      "Stray light reaching the film through a bad seal or a "
@@ -2485,9 +2491,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     }
 
     /* --------------------------------------- Film handling and presentation */
-    if(sf_group_header("Film handling and presentation", NULL))
+    if(sf_group_header("Film handling and presentation", NULL, 0, 1))
     {
-      if(sf_group_header("Dust, scratches and hairs", NULL))
+      if(sf_group_header("Dust, scratches and hairs", NULL, 0, 2))
       {
         sf_row_check("Enable dust, scratches and hairs", &b->film_dust_on,
                      "Dust, scratches and hairs on the film. The stage sets "
@@ -2526,7 +2532,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         ImGui::EndDisabled();
       }
 
-      if(sf_group_header("Sprocket holes and film edge", NULL))
+      if(sf_group_header("Sprocket holes and film edge", NULL, 0, 2))
       {
         sf_row_check("Enable sprocket holes and film edge",
                      &b->film_sprocket_on,
