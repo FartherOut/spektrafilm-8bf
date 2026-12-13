@@ -343,6 +343,159 @@ bool runFullRender(const char *resourceDir) {
   return true;
 }
 
+/* Process negative (mode 2) diagnostic: the dedicated GPU path has not been
+ * validated end to end, so this renders a gradient through it and reports the
+ * output range per channel instead of asserting a target. When
+ * SPEKTRAFILM_DUMP_PPM names a file the clamped 8-bit result is written there
+ * for eyeballing. */
+bool runProcessNegativeRender(const char *resourceDir) {
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  /* Large enough that the tiled planner actually tiles. */
+  const int width = 512, height = 384;
+  std::vector<float> source;
+  makeGradient(source, width, height);
+  std::vector<float> destination(source.size(), 0.0f);
+
+  spektrafilm::ImageView src{};
+  src.data = source.data();
+  src.width = width;
+  src.height = height;
+  src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+  src.components = 4;
+  src.bytesPerComponent = 4;
+
+  spektrafilm::MutableImageView dst{};
+  dst.data = destination.data();
+  dst.width = width;
+  dst.height = height;
+  dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+  dst.components = 4;
+  dst.bytesPerComponent = 4;
+
+  spektrafilm::RenderWindow window{};
+  window.x1 = 0;
+  window.y1 = 0;
+  window.x2 = width;
+  window.y2 = height;
+
+  spektrafilm::RenderParams params;
+  params.process = spektrafilm::ProcessMode::ProcessNegative;
+  params.inputColorSpace = spektrafilm::ColorSpace::Srgb;
+  params.outputColorSpace = spektrafilm::ColorSpace::Srgb;
+  /* The user's in-host block: Kodak Ektar 100 (renderer index 0) on Kodak
+   * Ektacolor Edge (renderer index 2). */
+  params.film = 0;
+  params.paper = 2;
+  /* The host bridge always selects tiled rendering; match it. */
+  params.gpuRenderTiling = spektrafilm::GpuRenderTilingMode::Tiled;
+
+  /* Render the same gradient twice: once as sRGB-encoded and once as
+   * ProPhoto-encoded. The host's process-negative path is reached with
+   * non-sRGB documents, and the decode/projection chain differs per space. */
+  spektrafilm::ColorSpace spaces[2] = {spektrafilm::ColorSpace::Srgb, spektrafilm::ColorSpace::ProPhotoRgb};
+  const char *labels[2] = {"srgb", "prophoto"};
+  for (int s = 0; s < 2; ++s) {
+    params.inputColorSpace = spaces[s];
+    params.outputColorSpace = spaces[s];
+    std::fill(destination.begin(), destination.end(), 0.0f);
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "process-negative render (%s) failed: %s\n", labels[s],
+                   renderer.lastError().c_str());
+      return false;
+    }
+
+  float lo[3] = {1.0e30f, 1.0e30f, 1.0e30f};
+  float hi[3] = {-1.0e30f, -1.0e30f, -1.0e30f};
+  double sum[3] = {0.0, 0.0, 0.0};
+  size_t count = 0;
+  int nonFinite = 0;
+  for (size_t i = 0; i < destination.size(); i += 4) {
+    for (int c = 0; c < 3; ++c) {
+      const float v = destination[i + static_cast<size_t>(c)];
+      if (!std::isfinite(v)) {
+        ++nonFinite;
+        continue;
+      }
+      lo[c] = std::min(lo[c], v);
+      hi[c] = std::max(hi[c], v);
+      sum[c] += static_cast<double>(v);
+    }
+    ++count;
+  }
+  if (nonFinite != 0) {
+    std::fprintf(stderr, "process-negative render produced %d non-finite components\n", nonFinite);
+    return false;
+  }
+  for (int c = 0; c < 3; ++c) {
+    std::printf("processneg %s channel %d: min=%.6f max=%.6f mean=%.6f\n", labels[s], c, lo[c], hi[c],
+                count != 0 ? sum[c] / static_cast<double>(count) : 0.0);
+  }
+
+  if (const char *dump = std::getenv("SPEKTRAFILM_DUMP_PPM"); dump != nullptr && *dump != '\0') {
+    char path[512];
+    std::snprintf(path, sizeof(path), "%s.%s", dump, labels[s]);
+    std::FILE *f = std::fopen(path, "wb");
+    if (f == nullptr) {
+      std::fprintf(stderr, "cannot open PPM dump %s\n", path);
+      return false;
+    }
+    std::fprintf(f, "P6\n%d %d\n255\n", width, height);
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      unsigned char px[3];
+      for (int c = 0; c < 3; ++c) {
+        const float v = destination[i + static_cast<size_t>(c)];
+        const float clamped = std::min(std::max(v, 0.0f), 1.0f);
+        px[c] = static_cast<unsigned char>(lroundf(clamped * 255.0f));
+      }
+      std::fwrite(px, 1, 3, f);
+    }
+    std::fclose(f);
+    std::printf("processneg dump written to %s\n", path);
+  }
+
+  /* The near-white control: a process-negative scan of a bright scene is
+   * itself near-white with faint detail, and mode 2 must turn it into a
+   * contrasty positive, not echo the near-white input. */
+  {
+    spektrafilm::RenderParams neg = params;
+    std::vector<float> negSource = source;
+    for (size_t i = 0; i < negSource.size(); i += 4) {
+      const float v = negSource[i];
+      negSource[i] = 0.9f - 0.1f * v;
+      negSource[i + 1] = 0.9f - 0.1f * v;
+      negSource[i + 2] = 0.9f - 0.1f * v;
+    }
+    spektrafilm::ImageView negSrc = src;
+    negSrc.data = negSource.data();
+    std::fill(destination.begin(), destination.end(), 0.0f);
+    if (!renderer.render(negSrc, dst, window, neg, 0.0)) {
+      std::fprintf(stderr, "process-negative control (%s) failed: %s\n", labels[s],
+                   renderer.lastError().c_str());
+      return false;
+    }
+    float lo = 1.0e30f, hi = -1.0e30f, sum = 0.0;
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      for (int c = 0; c < 3; ++c) {
+        const float v = destination[i + static_cast<size_t>(c)];
+        lo = std::min(lo, v);
+        hi = std::max(hi, v);
+        sum += v;
+      }
+    }
+    std::printf("processneg control %s: min=%.6f max=%.6f mean=%.6f\n", labels[s], lo, hi,
+                sum / (static_cast<double>(destination.size()) / 4.0 * 3.0));
+  }
+  }
+
+  (void)resourceDir;
+  return true;
+}
+
 /* Space-preserving output: the bridge sets outputColorSpace == inputColorSpace so
  * the render comes back encoded in whatever space the host handed us. This
  * exercises that path specifically, which the default full render (ArriLogC4 in,
@@ -1793,6 +1946,7 @@ int main(int argc, char **argv) {
   const bool coma = std::strcmp(mode, "coma") == 0;
   const bool swirl = std::strcmp(mode, "swirl") == 0;
   const bool film = std::strcmp(mode, "film") == 0;
+  const bool processneg = std::strcmp(mode, "processneg") == 0;
 
   /* Point the renderer at a resource directory when the caller has not. The
    * driver always sets SPEKTRAFILM_RESOURCE_DIR to its build directory; this
@@ -1848,6 +2002,8 @@ int main(int argc, char **argv) {
     ok = runSwirlRender(resourceDir);
   } else if (film) {
     ok = runFilmRender(resourceDir);
+  } else if (processneg) {
+    ok = runProcessNegativeRender(resourceDir);
   } else {
     /* The copy path is selected by the renderer through this env flag. */
     envSet("SPEKTRAFILM_VULKAN_COPY_PASS", "1");

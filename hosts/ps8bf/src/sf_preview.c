@@ -269,6 +269,12 @@ unsigned char *sf_gpu_preview_render_image(const float *src, int sw, int sh,
     return NULL;
   }
 
+  /* The chain writes space-preserving output, so the crop gets the same display
+   * transform as the whole-image path: without it a non-sRGB document shows its
+   * raw document-encoded bytes in the crop view while the fit view shows the
+   * converted sRGB, and the two views disagree. */
+  sf_preview_display(render_buf, (size_t)crop_w * (size_t)crop_h, b);
+
   /* Blit the rendered result into the output buffer, centred with dark bars. */
   memset(rgb, 0, (size_t)out_w * (size_t)out_h * 3u);
   {
