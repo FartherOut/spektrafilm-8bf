@@ -2,7 +2,7 @@
 /* vk_tex_smoke.cpp — Vulkan preview-texture smoke test (Phase 3 of the GPU plan).
  *
  * Exercises the preview-texture upload path (hosts/ps8bf/src/sf_vulkan_tex.cpp)
- * end-to-end on a real ICD and a real X11 surface. This is the path the parameter
+ * end-to-end on a real ICD and a real Wayland surface. This is the path the parameter
  * dialog's Vulkan preview uses and the one that failed in the 2026-12-08 in-host
  * validation ("preview texture upload failed"); it had never been runtime-tested,
  * because the Windows dialog wiring is not reachable from Linux.
@@ -25,19 +25,18 @@
  * staging-memory, submit or descriptor-set failure all surface here.
  *
  * This is the Linux counterpart of the Windows dialog's preview upload: the same
- * sf_vulkan_tex module and the same frame ordering, with an X11 surface in place
+ * sf_vulkan_tex module and the same frame ordering, with a Wayland surface in place
  * of the Win32 one.
  *
  * Exit codes:
- *   0  the path works, or no display / Vulkan runtime / device is present
+ *   0  the path works, or no compositor / Vulkan runtime / device is present
  *      (SKIP)
- *   1  a display and device are present but the path failed (FAIL)
+ *   1  a compositor and device are present but the path failed (FAIL)
  *
- * The SKIP case keeps the Linux gate green on machines without an X display or a
+ * The SKIP case keeps the Linux gate green on machines without a Wayland session or a
  * Vulkan ICD; any real failure still fails the gate.
  */
-#define VK_USE_PLATFORM_XLIB_KHR 1
-#include <X11/Xlib.h>
+#define VK_USE_PLATFORM_WAYLAND_KHR 1
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -47,33 +46,7 @@
 #include "sf_vulkan_gui.h"
 #include "sf_vulkan_imgui.h"
 #include "sf_vulkan_tex.h"
-
-/* The window handle handed to the surface-creation callback. */
-typedef struct {
-    Display *display;
-    Window   window;
-} sf_gui_window;
-
-/* Resolve vkCreateXlibSurfaceKHR through the instance and create the surface.
- * This mirrors what the Windows glue does with vkCreateWin32SurfaceKHR. */
-static VkResult sf_gui_create_xlib_surface(VkInstance instance,
-                                           void *platform_data,
-                                           VkSurfaceKHR *out_surface)
-{
-    sf_gui_window *w = (sf_gui_window *)platform_data;
-
-    PFN_vkCreateXlibSurfaceKHR pfn = (PFN_vkCreateXlibSurfaceKHR)
-        vkGetInstanceProcAddr(instance, "vkCreateXlibSurfaceKHR");
-    if (!pfn)
-        return VK_ERROR_EXTENSION_NOT_PRESENT;
-
-    VkXlibSurfaceCreateInfoKHR info = {};
-    info.sType  = VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR;
-    info.dpy    = w->display;
-    info.window = w->window;
-
-    return pfn(instance, &info, NULL, out_surface);
-}
+#include "sf_wayland_surface.h"
 
 /* Fill a w*h RGBA8 buffer with a deterministic gradient so the upload has real
  * (non-zero) bytes to move. */
@@ -116,37 +89,29 @@ int main(void)
 {
     /* 1. display (SKIP when there is none, as the other smokes skip without a
      *    Vulkan ICD). */
-    Display *display = XOpenDisplay(NULL);
-    if (!display) {
-        printf("SKIP: no X display (%s)\n",
-               getenv("DISPLAY") ? "XOpenDisplay failed" : "DISPLAY unset");
+    struct sf_wl_window win;
+    if (!sf_wl_open(&win)) {
+        printf("SKIP: no Wayland display (%s)\n",
+               getenv("WAYLAND_DISPLAY") ? "wl_display_connect failed" : "WAYLAND_DISPLAY unset");
         return 0;
     }
 
-    int screen = DefaultScreen(display);
-    Window root = RootWindow(display, screen);
-
-    /* 2. a minimal window, mapped and synchronised so the X server knows about
-     *    it before the surface is created. */
+    /* 2. a minimal toplevel, configured and acknowledged so the compositor knows
+     *    about it before the surface is created. */
     const int W = 320, H = 240;
-    Window window = XCreateSimpleWindow(display, root, 0, 0, W, H, 0, 0, 0);
-    if (window == None) {
-        printf("SKIP: could not create an X window\n");
-        XCloseDisplay(display);
+    if (!sf_wl_create(&win, W, H)) {
+        printf("SKIP: could not create a Wayland toplevel\n");
+        sf_wl_close(&win);
         return 0;
     }
-    XMapWindow(display, window);
-    XSync(display, False);
-
-    sf_gui_window win = { display, window };
 
     /* 3. the GUI framework. */
-    sf_vulkan_gui *g = sf_vulkan_gui_create(VK_KHR_XLIB_SURFACE_EXTENSION_NAME,
-                                            sf_gui_create_xlib_surface, &win,
+    sf_vulkan_gui *g = sf_vulkan_gui_create(VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME,
+                                            sf_wl_create_surface_cb, &win,
                                             W, H);
     if (!g) {
         const char *err = sf_vulkan_gui_last_error();
-        XCloseDisplay(display);
+        sf_wl_close(&win);
         if (strstr(err, "loader") || strstr(err, "physical device") ||
             strstr(err, "no Vulkan")) {
             printf("SKIP: GUI framework unavailable (%s)\n", err);
@@ -175,7 +140,7 @@ int main(void)
         printf("FAIL: sf_vulkan_imgui_init: %s\n", sf_vulkan_imgui_last_error());
         ImGui::DestroyContext();
         sf_vulkan_gui_destroy(g);
-        XCloseDisplay(display);
+        sf_wl_close(&win);
         return 1;
     }
     if (sf_vulkan_imgui_last_error()[0] != '\0') {
@@ -184,7 +149,7 @@ int main(void)
         sf_vulkan_imgui_shutdown();
         ImGui::DestroyContext();
         sf_vulkan_gui_destroy(g);
-        XCloseDisplay(display);
+        sf_wl_close(&win);
         return 1;
     }
 
@@ -195,7 +160,7 @@ int main(void)
         sf_vulkan_imgui_shutdown();
         ImGui::DestroyContext();
         sf_vulkan_gui_destroy(g);
-        XCloseDisplay(display);
+        sf_wl_close(&win);
         return 1;
     }
 
@@ -322,7 +287,7 @@ int main(void)
     sf_vulkan_imgui_shutdown();
     ImGui::DestroyContext();
     sf_vulkan_gui_destroy(g);
-    XCloseDisplay(display);
+    sf_wl_close(&win);
 
     if (rc == 0)
         printf("OK: preview texture upload path works end-to-end\n");

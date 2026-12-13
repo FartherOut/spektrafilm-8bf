@@ -27,18 +27,19 @@ CXXFLAGS ?= -std=gnu++17 -O2 -g -Wall -Wextra
 GPU     := $(CORE)/gpu
 VK_INCS := -I$(CORE)/third_party/vulkan-headers/include -I$(GPU)
 VK_SRC  := $(GPU)/test/vk_smoke.c $(GPU)/sf_vulkan.c $(GPU)/sf_vulkan_device.c
-# The windowed GUI smoke test (phase 3): the GUI framework + the loader, linked
-# against X11 for the test's surface. It does not need the compute device
-# framework, so it is a separate source list from VK_SRC above.
+# The windowed GUI smoke test (phase 3): the GUI framework + the loader, with a
+# Wayland surface for the test (see sf_wayland_surface.h below). It does not
+# need the compute device framework, so it is a separate source list from
+# VK_SRC above.
 VK_GUI_SRC := $(GPU)/test/vk_gui_smoke.c $(GPU)/sf_vulkan_gui.c $(GPU)/sf_vulkan.c
 # The ImGui + Vulkan GUI smoke test (phase 3): Dear ImGui core + the ImGui Vulkan
 # backend + the sf_vulkan_imgui integration module + the GUI framework + the
-# loader, linked against X11. The ImGui backend and the integration module are
-# C++; the GUI framework and the loader are C (they use C-only initialisers), so
-# the two language groups are compiled with their own compiler and linked
+# loader, with a Wayland surface. The ImGui backend and the integration module
+# are C++; the GUI framework and the loader are C (they use C-only initialisers),
+# so the two language groups are compiled with their own compiler and linked
 # together (objects in build/vki_*.o). The test drives ImGui with a fixed display
 # size (no platform input backend) and presents a few frames through
-# sf_vulkan_gui on an X11 surface.
+# sf_vulkan_gui on a Wayland surface.
 VKI_INCS   := -I$(PSRC) -I$(GPU) \
               -I$(CORE)/third_party/vulkan-headers/include \
               -I$(IMGUI) -I$(IMGUI)/backends
@@ -60,22 +61,59 @@ VKT_CXX_SRC := $(GPU)/test/vk_tex_smoke.cpp $(PSRC)/sf_vulkan_imgui.cpp \
                $(IMGUI)/imgui_tables.cpp $(IMGUI)/imgui_widgets.cpp \
                $(IMGUI)/backends/imgui_impl_vulkan.cpp
 
+# The windowed smokes are Wayland clients (xdg-shell), not X11: on a Wayland
+# desktop the X11 path went through XWayland and was fragile in real sessions.
+# The xdg-shell protocol is not vendored, so wayland-scanner generates the
+# client header and code from the system protocol XML at build time. Without
+# the client library, the scanner or a protocol XML the windowed targets are
+# not built at all and run.sh skips them; vk_smoke stays headless either way.
+WL_CFLAGS := $(shell pkg-config --cflags wayland-client 2>/dev/null)
+WL_LIBS   := $(shell pkg-config --libs wayland-client 2>/dev/null)
+XDG_XML   := $(shell for f in /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml \
+                     /usr/share/qt6/wayland/protocols/xdg-shell/xdg-shell.xml; do \
+                     [ -f "$$f" ] && echo "$$f" && break; done)
+HAVE_WAYLAND := $(shell if command -v wayland-scanner >/dev/null 2>&1 && \
+                        [ -n "$(WL_LIBS)" ] && [ -n "$(XDG_XML)" ]; then echo yes; fi)
+WL_GEN_DIR := build/gen
+WL_GEN_H   := $(WL_GEN_DIR)/xdg-shell-client-protocol.h
+WL_GEN_C   := $(WL_GEN_DIR)/xdg-shell-client-protocol.c
+WL_OBJ     := build/obj/xdg_shell.o
+
+ifeq ($(HAVE_WAYLAND),yes)
+WINDOWED_TARGETS := build/vk_gui_smoke build/vk_imgui_smoke build/vk_tex_smoke
+else
+WINDOWED_TARGETS :=
+endif
+
 .PHONY: all clean
 
-all: build/vk_smoke build/vk_gui_smoke build/vk_imgui_smoke build/vk_tex_smoke
+all: build/vk_smoke $(WINDOWED_TARGETS)
+
+$(WL_GEN_H): $(XDG_XML)
+	@mkdir -p $(WL_GEN_DIR)
+	wayland-scanner client-header $< $@
+
+$(WL_GEN_C): $(XDG_XML)
+	@mkdir -p $(WL_GEN_DIR)
+	wayland-scanner private-code $< $@
+
+$(WL_OBJ): $(WL_GEN_C)
+	@mkdir -p build/obj
+	$(CC) $(CFLAGS) $(WL_CFLAGS) -I$(WL_GEN_DIR) -c $< -o $@
 
 build/vk_smoke: $(VK_SRC)
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(VK_INCS) -DVK_NO_PROTOTYPES $(VK_SRC) -ldl -o $@
 
-build/vk_gui_smoke: $(VK_GUI_SRC)
+build/vk_gui_smoke: $(VK_GUI_SRC) $(WL_GEN_H) $(WL_OBJ)
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(VK_INCS) -DVK_NO_PROTOTYPES $(VK_GUI_SRC) -lX11 -ldl -o $@
+	$(CC) $(CFLAGS) $(VK_INCS) -I$(WL_GEN_DIR) $(WL_CFLAGS) -DVK_NO_PROTOTYPES \
+	  $(VK_GUI_SRC) $(WL_OBJ) $(WL_LIBS) -ldl -o $@
 
 # Mixed C/C++: the C group (GUI framework + loader) and the C++ group (test +
 # integration module + Dear ImGui) are compiled with their own compiler into
 # build/vki_*.o, then linked. set -e stops at the first failing compile.
-build/vk_imgui_smoke: $(VKI_C_SRC) $(VKI_CXX_SRC)
+build/vk_imgui_smoke: $(VKI_C_SRC) $(VKI_CXX_SRC) $(WL_GEN_H) $(WL_OBJ)
 	@mkdir -p build
 	@set -e; objs=""; \
 	for src in $(VKI_C_SRC); do \
@@ -85,15 +123,15 @@ build/vk_imgui_smoke: $(VKI_C_SRC) $(VKI_CXX_SRC)
 	done; \
 	for src in $(VKI_CXX_SRC); do \
 	  b="$${src##*/}"; o="build/vki_$${b%.cpp}.o"; \
-	  $(CXX) $(CXXFLAGS) $(VKI_INCS) $(VKI_DEFS) -c "$$src" -o "$$o"; \
+	  $(CXX) $(CXXFLAGS) $(VKI_INCS) -I$(WL_GEN_DIR) $(WL_CFLAGS) $(VKI_DEFS) -c "$$src" -o "$$o"; \
 	  objs="$$objs $$o"; \
 	done; \
-	$(CXX) $$objs -lX11 -ldl -o $@
+	$(CXX) $$objs $(WL_OBJ) $(WL_LIBS) -ldl -o $@
 
 # Mixed C/C++ again: the preview-texture smoke test. Same object scheme as
 # vk_imgui_smoke (objects in build/vkt_*.o), with sf_vulkan_tex.cpp added to the
 # C++ group.
-build/vk_tex_smoke: $(VKT_C_SRC) $(VKT_CXX_SRC)
+build/vk_tex_smoke: $(VKT_C_SRC) $(VKT_CXX_SRC) $(WL_GEN_H) $(WL_OBJ)
 	@mkdir -p build
 	@set -e; objs=""; \
 	for src in $(VKT_C_SRC); do \
@@ -103,10 +141,10 @@ build/vk_tex_smoke: $(VKT_C_SRC) $(VKT_CXX_SRC)
 	done; \
 	for src in $(VKT_CXX_SRC); do \
 	  b="$${src##*/}"; o="build/vkt_$${b%.cpp}.o"; \
-	  $(CXX) $(CXXFLAGS) $(VKI_INCS) $(VKI_DEFS) -c "$$src" -o "$$o"; \
+	  $(CXX) $(CXXFLAGS) $(VKI_INCS) -I$(WL_GEN_DIR) $(WL_CFLAGS) $(VKI_DEFS) -c "$$src" -o "$$o"; \
 	  objs="$$objs $$o"; \
 	done; \
-	$(CXX) $$objs -lX11 -ldl -o $@
+	$(CXX) $$objs $(WL_OBJ) $(WL_LIBS) -ldl -o $@
 
 clean:
 	rm -rf build
