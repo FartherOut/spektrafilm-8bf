@@ -187,6 +187,15 @@ recorded in the header.
     implemented but not covered by an automated render test. A small case in the
     GPU render test confirming mode 2 differs from mode 1 would make the claim
     measured rather than assumed. Optional; lands in the final phase.
+15. **Lens simulation replan (proposal, scope decision pending).** Replan the
+    lens distortion section from generic barrel/pincushion and projection
+    types into a simulation of real camera lenses: a built-in library of named
+    profiles (vintage and modern stills, vintage and corrected anamorphic,
+    vintage and modern cine) that set E1 to E6 as one coherent package, with
+    the radial model completed by a third term so the measured lensfun data
+    lands exactly. Research, measured data table, phase plan and the open
+    scope questions are in `docs/LENS_SIMULATION_RESEARCH.md`; the work is not
+    started and waits on the user's answers to those questions.
 
 ## To establish
 
