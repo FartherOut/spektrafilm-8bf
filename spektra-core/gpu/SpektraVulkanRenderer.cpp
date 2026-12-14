@@ -5559,6 +5559,16 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   const bool bokehEnabled = params.bokehEnabled;
   const bool chromaticAberrationEnabled = params.chromaticAberrationEnabled;
   const bool comaEnabled = params.comaEnabled;
+  /* The E2 to E5 gather passes read the destination up to their gather radius
+   * away from the tile centre, so the core passes must have written the
+   * destination across the centre-plus-gather-radius region before the first
+   * gather runs. That radius joins the active-rect budget here and is
+   * consumed just before the E2 warp, when the core passes are done. */
+  const uint32_t effectGatherRadius = std::max(
+    distortionEnabled ? kVulkanDistortionWarpRadiusPx : 0u,
+    std::max(bokehEnabled ? kVulkanBokehRadiusPx : 0u,
+             std::max(chromaticAberrationEnabled ? kVulkanChromaticAberrationRadiusPx : 0u,
+                      comaEnabled ? kVulkanComaRadiusPx : 0u)));
   /* The film-body family: F1 light leaks and F2's in-camera dust and hairs act
    * on the film raw buffer between the exposure pass and halation / develop;
    * F2's post-development stage lifts the destination after the E1 pass; F3
@@ -7000,7 +7010,8 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     dirRadius +
     grainRadius +
     printDiffusionRadius +
-    scannerPostRadius;
+    scannerPostRadius +
+    effectGatherRadius;
   auto setActiveForRemainingRadius = [&]() {
     if (!activeRectShrinkEnabled) {
       setActiveRect(ActiveRect{0u, 0u, pushConstants.width, pushConstants.height});
@@ -7492,6 +7503,11 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
     vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
   }
+  /* The gather passes run over the centre inflated by the reserved gather
+   * radius so that each pass's copy-back leaves the destination valid across
+   * the region the next gather reads; the point-wise passes after them only
+   * need the centre. */
+  consumeSpatialRadius(effectGatherRadius);
 
   if (effectsEnabled) {
     /* The effects pass is point-wise and runs over the current active rect

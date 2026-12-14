@@ -25,7 +25,9 @@
 #      (Chromatic Aberration), "coma" the E5 pass (Coma), "swirl" the E6 pass
 #      (Petzval swirl, which extends the E3 Bokeh pass), "film" the film-body
 #      effects family (F1 light leaks, F2 dust/scratches/hairs, F3 sprocket
-#      holes and film edge). Each mode is run once per compute-capable device,
+#      holes and film edge), "tiling" the tiled planner's consistency against
+#      the full-frame path on a large frame. Each mode is run once per
+#      compute-capable device,
 #      so the GPU path is validated across vendors
 #      and driver implementations rather than against a single highest-scoring card.
 #
@@ -38,7 +40,7 @@
 # default is python3. See regenerate_profile_curves.sh for the remedy message.
 #
 # Usage:
-#   run_render_test.sh [copy|full|space|effects|distortion|bokeh|chromatic|coma|swirl|film|processneg]   (default: full)
+#   run_render_test.sh [copy|full|space|effects|distortion|bokeh|chromatic|coma|swirl|tiling|film|processneg]   (default: full)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

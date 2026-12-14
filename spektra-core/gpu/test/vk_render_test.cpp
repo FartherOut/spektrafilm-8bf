@@ -1175,6 +1175,156 @@ bool runBokehRender(const char *resourceDir) {
   return true;
 }
 
+/* Tiling consistency: the host bridge always selects the tiled planner, so
+ * every Windows render of a large image runs through it. The tiled path must
+ * be indistinguishable from the full-frame path: the working tiles carry the
+ * full-frame source and the overlap margins reserve every spatial gather, so
+ * the tile centres must come out value-for-value equal to a full-frame render.
+ * This test renders one deterministic high-contrast frame with the spatial
+ * effects family on (distortion, vignette, bokeh + swirl, chromatic, coma)
+ * both ways and asserts the maximum per-component difference is negligible;
+ * the worst-difference pixel coordinates are printed so a seam regression
+ * points straight at the tile boundary that produced it. */
+bool runTilingConsistencyRender(const char *resourceDir) {
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 2048, height = 1536;
+  std::vector<float> source(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0.0f);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float *px = &source[(static_cast<size_t>(y) * width + x) * 4];
+      /* Gradient plus diagonals plus a dot grid plus a checker block: sharp
+       * features at every orientation so a misaligned warp or a per-tile
+       * re-instantiated effect is impossible to miss. */
+      const float grad = static_cast<float>(x) / static_cast<float>(width);
+      const float diag = ((x + y) / 64) % 2 == 0 ? 0.25f : 0.05f;
+      const bool dot = (x % 128 == 64) && (y % 128 == 64);
+      const bool checker = x >= width / 4 && x < width / 2 && y >= height / 4 && y < height / 2 &&
+                           ((x / 32) + (y / 32)) % 2 == 0;
+      const float v = dot ? 1.0f : (checker ? (grad * 0.6f + 0.2f) : diag);
+      px[0] = v;
+      px[1] = v * 0.8f;
+      px[2] = 1.0f - v * 0.6f;
+      px[3] = 1.0f;
+    }
+  }
+
+  auto renderWith = [&](const spektrafilm::GpuRenderTilingMode tiling, std::vector<float> &out,
+                        const char *label) -> bool {
+    std::vector<float> destination(source.size(), 0.0f);
+
+    spektrafilm::ImageView src{};
+    src.data = source.data();
+    src.width = width;
+    src.height = height;
+    src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    src.components = 4;
+    src.bytesPerComponent = 4;
+
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+
+    spektrafilm::RenderParams params;
+    params.gpuRenderTiling = tiling;
+    /* Bisect knob: SF_TILING_EFFECTS names the effects to enable, comma
+     * separated (vignette,distortion,bokeh,chromatic,coma). Empty means all. */
+    const std::string effectsEnv = getenv("SF_TILING_EFFECTS") ? getenv("SF_TILING_EFFECTS") : "";
+    const bool all = effectsEnv.empty();
+    const auto want = [&](const char *name) {
+      return all || effectsEnv.find(name) != std::string::npos;
+    };
+    if (want("vignette")) {
+      params.vignetteEnabled = true;
+      params.vignetteAmount = 0.4f;
+    }
+    if (want("distortion")) {
+      params.distortionEnabled = true;
+      params.distortionK1 = 0.05f;
+    }
+    if (want("bokeh")) {
+      params.bokehEnabled = true;
+      params.bokehRadius = 24.0f;
+      params.bokehFieldPower = 0.5f;
+      params.swirlEnabled = true;
+      params.swirlStrength = 90.0f;
+    }
+    if (want("chromatic")) {
+      params.chromaticAberrationEnabled = true;
+      params.chromaticAberrationLateralAmountR = 0.002f;
+      params.chromaticAberrationLateralAmountB = -0.002f;
+      params.chromaticAberrationAxialRadius = 8.0f;
+    }
+    if (want("coma")) {
+      params.comaEnabled = true;
+      params.comaAmount = 0.5f;
+      params.comaRadius = 16.0f;
+    }
+
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "tiling render (%s) failed: %s\n", label, renderer.lastError().c_str());
+      return false;
+    }
+    out = std::move(destination);
+    return true;
+  };
+
+  std::vector<float> tiled, fullFrame;
+  if (!renderWith(spektrafilm::GpuRenderTilingMode::Tiled, tiled, "tiled")) {
+    return false;
+  }
+  if (!renderWith(spektrafilm::GpuRenderTilingMode::LegacyFullFrame, fullFrame, "full-frame")) {
+    return false;
+  }
+
+  double maxDiff = 0.0;
+  int worstX = 0, worstY = 0;
+  size_t differing = 0;
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const size_t base = (static_cast<size_t>(y) * width + x) * 4;
+      for (int c = 0; c < 3; ++c) {
+        const double d = std::abs(static_cast<double>(tiled[base + c]) -
+                                  static_cast<double>(fullFrame[base + c]));
+        if (d > maxDiff) {
+          maxDiff = d;
+          worstX = x;
+          worstY = y;
+        }
+        if (d > 1e-4) {
+          ++differing;
+        }
+      }
+    }
+  }
+
+  std::printf("  tiling max abs diff %g at (%d, %d), %zu differing components\n",
+              maxDiff, worstX, worstY, differing);
+  if (!(maxDiff < 1e-3)) {
+    std::fprintf(stderr, "tiled render diverges from full-frame render (max abs diff %g)\n",
+                 maxDiff);
+    return false;
+  }
+
+  std::printf("tiling consistency OK\n");
+  (void)resourceDir;
+  return true;
+}
+
 /* E4: Chromatic Aberration. The pass is not point-wise (the lateral remap and
  * the axial gather both read neighbouring pixels), so it reads the destination
  * into a tile-local scratch buffer that a copy-back dispatch returns to the
@@ -2038,6 +2188,7 @@ int main(int argc, char **argv) {
   const bool chromatic = std::strcmp(mode, "chromatic") == 0;
   const bool coma = std::strcmp(mode, "coma") == 0;
   const bool swirl = std::strcmp(mode, "swirl") == 0;
+  const bool tiling = std::strcmp(mode, "tiling") == 0;
   const bool film = std::strcmp(mode, "film") == 0;
   const bool processneg = std::strcmp(mode, "processneg") == 0;
 
@@ -2093,6 +2244,8 @@ int main(int argc, char **argv) {
     ok = runComaRender(resourceDir);
   } else if (swirl) {
     ok = runSwirlRender(resourceDir);
+  } else if (tiling) {
+    ok = runTilingConsistencyRender(resourceDir);
   } else if (film) {
     ok = runFilmRender(resourceDir);
   } else if (processneg) {
