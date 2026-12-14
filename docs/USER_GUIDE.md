@@ -425,11 +425,16 @@ than a second strength multiplier.
   flaring radially. *Amount* and *Field power* set how much and how fast it
   grows from the centre, *Onset* where it starts, *Orientation* which way the
   tails point, *Tangential spread* how wide, *RGB scale* the chromatic
-  difference, *Shared pupil* whether the channels share one pupil. *Radius* and
-  *Mix* bound and blend it.
+  difference, *Shared pupil* whether the channels share one pupil. The peak
+  displacement is *Amount* times *Radius* pixels at the frame edge, so raise
+  both together; *Mix* blends the pass back towards the uncomated image.
 - *Petzval swirl*: the rotational swirl of a vintage Petzval portrait lens,
   where the out-of-focus highlights spiral. It works through the bokeh pass, so
   turn bokeh on first; *Strength* is the rotation at the field edge in degrees.
+  The swirl rotates the bokeh kernel, so a circular aperture cannot show it:
+  give the aperture a shape with *Blades* (3 or more) or *Cat's eye*, which is
+  what the real Petzval lenses do, their off-axis highlights clipping into
+  rotating ellipses. The Helios and Biotar profiles set both.
 
 **Camera body effects** sit in the camera:
 

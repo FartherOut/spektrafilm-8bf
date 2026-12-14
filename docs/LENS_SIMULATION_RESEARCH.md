@@ -284,7 +284,11 @@ Conventions recorded with the fit:
 - **Swirl**: Helios-44 and Biotar enable E3 and E6 with the swirl strength at
   90 degrees of edge rotation. lensfun carries no swirl measurement; the
   strength and direction are an artistic approximation of the character,
-  documented as such in the GUI tooltip and the source table.
+  documented as such in the GUI tooltip and the source table. The swirl
+  rotates the bokeh kernel, which a rotationally symmetric kernel cannot show,
+  so both profiles also set the aperture shape the real lenses have: Helios-44
+  eight blades, and a cat's-eye clip of 0.60 on both, the off-axis clipping
+  that is the physical origin of the Petzval swirl.
 - **Source data**: the Helios entry is the base KMZ Helios-44 58 mm f/2 (the
   ptlens coefficients in `slr-ussr.xml`), not the later -2/-4 variants.
 

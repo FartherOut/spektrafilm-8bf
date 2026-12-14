@@ -1096,54 +1096,62 @@ struct sf_lens_profile
   int has_tca;            /* lensfun TCA edge scale fitted to E4 */
   float lat_r, lat_b;
   int swirl;              /* Petzval swirl profile: enables E3 and E6 */
+  /* The aperture shape the swirl needs to be visible: the swirl rotates the
+   * bokeh kernel, which a rotationally symmetric (circular, unclipped) kernel
+   * cannot show. Helios-44-2 has eight blades; the Petzval swirl of both
+   * lenses comes from the off-axis cat's-eye shape rotating across the
+   * field, so both carry a cat's-eye clip. */
+  int blades;
+  float cat_eye;
 };
 
 static const sf_lens_profile SF_LENS_PROFILES[] = {
   /* 0: Custom, leaves every value as-is. */
-  { 0.0f, 0.0f, 0.0f, 1.0f, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 0.0f, 0 },
+  { 0.0f, 0.0f, 0.0f, 1.0f, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 0.0f, 0,
+    0, 0.0f },
   /* 1: Helios-44 58 mm, ptlens (-0.00006, -0.00202, 0.00992) at f/2. The
    * swirl of the double-Gauss is its signature; the swirl strength and
    * direction are an artistic approximation, not a measurement. */
   { +0.01486f, -0.01477f, +0.00633f, 1.006343f,
     1, 0.6287f, 0.45f, 0.90f, 0.6462f, 1.0000f,
-    1, +0.000070f, -0.000172f, 1 },
+    1, +0.000070f, -0.000172f, 1, 8, 0.60f },
   /* 2: Zeiss Biotar 58 mm, ptlens (0.00485921, -0.0152192, 0.0170975);
    * the other swirl lens of the pair. */
   { +0.01539f, -0.02085f, +0.00976f, 1.004166f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    1, -0.000013f, -0.000001f, 1 },
+    1, -0.000013f, -0.000001f, 1, 0, 0.60f },
   /* 3: Zeiss Tessar 50 mm, ptlens (-0.00106042, -0.00203377, 0.00474299). */
   { +0.00563f, -0.00788f, +0.00320f, 1.000908f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    1, +0.000106f, -0.000092f, 0 },
+    1, +0.000106f, -0.000092f, 0, 0, 0.0f },
   /* 4: Super-Takumar 50 mm, poly3 k1 = -0.0055; near-pure, tiny negative
    * distortion with a slight barrel bias. */
   { -0.00541f, -0.00006f, 0.0f, 0.994530f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    1, +0.000150f, -0.000111f, 0 },
+    1, +0.000150f, -0.000111f, 0, 0, 0.0f },
   /* 5: Canon FD 50 mm f/1.4, ptlens (-0.00283862, 0.00747813, -0.0157141). */
   { -0.01985f, +0.02024f, -0.00913f, 0.991368f,
     1, 0.7587f, 0.45f, 0.90f, 0.6113f, 1.0000f,
-    1, +0.000073f, -0.000013f, 0 },
+    1, +0.000073f, -0.000013f, 0, 0, 0.0f },
   /* 6: MIR-1B 37 mm, ptlens (-0.00258, 0.00265, -0.00597) at f/2.8; the
    * strongest measured TCA of the set. */
   { -0.00826f, +0.00642f, -0.00319f, 0.995013f,
     1, 0.7338f, 0.45f, 0.90f, 0.6287f, 1.0000f,
-    1, +0.000717f, -0.000392f, 0 },
+    1, +0.000717f, -0.000392f, 0, 0, 0.0f },
   /* 7: Nikon AF-S DX 12-24 mm at 12 mm, ptlens (-0.016006, 0.024041, 0);
    * the mustache distortion of the ultra-wide zoom. */
   { +0.01887f, -0.01448f, +0.00356f, 1.007921f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0, 0.0f, 0.0f, 0 },
+    0, 0.0f, 0.0f, 0, 0, 0.0f },
   /* 8: Zeiss Distagon T* 35 mm f/2, ptlens (0.00786, -0.02862, 0.01911). */
   { +0.00646f, -0.02106f, +0.01026f, 0.995527f,
     1, 0.7137f, 0.45f, 0.90f, 0.7162f, 1.0000f,
-    1, +0.000152f, +0.000143f, 0 },
+    1, +0.000152f, +0.000143f, 0, 0, 0.0f },
   /* 9: Zeiss Otus 85 mm, poly3 k1 = 0.001793; the modern near-perfect
    * reference, an almost pure identity warp. */
   { +0.00180f, -0.00001f, 0.0f, 1.001796f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0, 0.0f, 0.0f, 0 },
+    0, 0.0f, 0.0f, 0, 0, 0.0f },
 };
 
 #define SF_LENS_PROFILE_COUNT ((int)(sizeof SF_LENS_PROFILES / sizeof SF_LENS_PROFILES[0]))
@@ -1196,13 +1204,17 @@ static void sf_apply_lens_profile(sf_params_block *b, int idx)
   }
 
   /* E3 and E6: the swirl profiles. The swirl only acts while the bokeh pass
-   * runs, so enabling it enables the bokeh too; the remaining bokeh fields
-   * keep their defaults. */
+   * runs, so enabling it enables the bokeh too. The swirl rotates the bokeh
+   * kernel, so a rotationally symmetric (circular, unclipped) aperture shows
+   * nothing; the profile's blade count and cat's-eye clip give the rotation
+   * something to turn. The remaining bokeh fields keep their defaults. */
   if(p->swirl)
   {
     b->bokeh_on = 1;
     b->swirl_on = 1;
     b->swirl_strength = 90.0f;
+    b->bokeh_blades = p->blades;
+    b->bokeh_cat_eye = p->cat_eye;
   }
 }
 
@@ -2630,7 +2642,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                      "comets. Runs before the gate. Default off.", &changed);
         ImGui::BeginDisabled(b->coma_on == 0);
         sf_row_f("Amount", &b->coma_amount, 0.0f, 1.0f, 0.0f, "%.3f",
-                 "Peak coma amount. Default 0.", &changed);
+                 "Coma strength. The peak displacement is Amount times Radius "
+                 "pixels at the frame edge, so Radius must be above zero too. "
+                 "Default 0.", &changed);
         sf_row_f("Field power", &b->coma_field_power, 0.0f, 4.0f, 1.0f, "%.2f",
                  "Radial profile exponent of the coma. Default 1,00.", &changed);
         sf_row_f("Onset", &b->coma_onset, 0.0f, 1.0f, 0.0f, "%.3f",
@@ -2649,7 +2663,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                      "Share the sampling offsets between the channels; on "
                      "keeps the comet's colour together. Default on.", &changed);
         sf_row_f("Radius", &b->coma_radius, 0.0f, 64.0f, 0.0f, "%.1f",
-                 "Peak displacement in pixels. Default 0.", &changed);
+                 "Peak displacement in pixels at the frame edge. The pass is "
+                 "the identity until Amount times Radius reaches about a "
+                 "pixel, so raise both together. Default 0.", &changed);
         sf_row_f("Mix", &b->coma_mix, 0.0f, 1.0f, 1.0f, "%.3f",
                  "Overall mix of the pass. Default 1,000.", &changed);
         ImGui::EndDisabled();
@@ -2660,9 +2676,12 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         {
           int ch0 = changed;
           sf_row_check("Enable Petzval swirl", &b->swirl_on,
-                       "Rotational swirl of the vintage Petzval portrait lens. "
-                       "It rides the bokeh pass, so it only shows while bokeh "
-                       "is on. Default off.", &changed);
+                       "Rotational swirl of the vintage Petzval portrait "
+                       "lens. It rides the bokeh pass, so it only shows while "
+                       "bokeh is on, and the swirl rotates the bokeh kernel, "
+                       "so a circular aperture shows nothing: raise Blades "
+                       "above 0 or Cat's eye above 0 to see it. Default off.",
+                       &changed);
           if(changed != ch0) c->lens_profile = 0;
         }
         ImGui::BeginDisabled(b->swirl_on == 0);
