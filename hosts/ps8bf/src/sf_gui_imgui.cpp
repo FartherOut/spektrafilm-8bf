@@ -1491,6 +1491,7 @@ static void sf_imgui_presets_group(sf_imgui_ctx *c, int *changed)
   float bw;
 
   if(!sf_group_header("Presets")) return;
+  ImGui::PushID("Presets");
 
   if(g_preset_list_dirty)
   {
@@ -1635,6 +1636,7 @@ static void sf_imgui_presets_group(sf_imgui_ctx *c, int *changed)
     ImGui::TextColored(g_preset_msg_err ? ImVec4(1.00f, 0.45f, 0.45f, 1.0f)
                                         : ImVec4(0.55f, 0.80f, 0.55f, 1.0f),
                        "%s", g_preset_msg);
+  ImGui::PopID();
 }
 
 static void sf_imgui_settings_pane(sf_imgui_ctx *c)
@@ -1655,6 +1657,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   /* ------------------------------------------------------ Colour Management */
   if(sf_group_header("Colour Management", "colorGroup", ImGuiTreeNodeFlags_DefaultOpen))
   {
+    ImGui::PushID("Colour Management");
     sf_row_combo("Processing mode", &b->process_mode, SF_PROCESS_MODE_LABELS,
                  SF_PROCESS_MODE_COUNT,
                  "Processing mode: print simulation (neg + print + scan), scan "
@@ -1785,11 +1788,13 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "the engine offers, so it can be an approximation: compare it with "
              "Input transfer above, which is the one actually used.");
     }
+    ImGui::PopID();
   }
 
   /* ------------------------------------------------------------- Engine */
   if(sf_group_header("Engine"))
   {
+    ImGui::PushID("Engine");
     sf_row_i("LUT size", &b->lut_steps, 0, 33, 17,
              "Cube resolution of the engine's internal tables; 0 renders exact "
              "per-pixel spectra. Higher is more accurate and slower. 9 is the "
@@ -1799,11 +1804,13 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     sf_row_d("Pixel size um", &b->pixel_um, 0.5f, 40.0f, 4.0f, "%.2f",
              "Physical size of one image pixel on the film; all spatial stages "
              "scale by it. Default 4,00, range 0,50..40,00 um.", &changed);
+    ImGui::PopID();
   }
 
   /* --------------------------------------------------------------- Film */
   if(sf_group_header("Film", "filmGroup", ImGuiTreeNodeFlags_DefaultOpen))
   {
+    ImGui::PushID("Film");
     {
       int v = b->film_index;
       sf_row_combo("Stock", &v, SF_FILMS_LABELS, SF_FILMS_COUNT,
@@ -1864,11 +1871,13 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     sf_row_d("Film gamma", &b->film_gamma, 0.25f, 4.0f, 1.0f, "%.3f",
              "Scales the film density-curve slope; 1,0 keeps the stock "
              "profile's own. Default 1,000, range 0,250..4,000.", &changed);
+    ImGui::PopID();
   }
 
   /* -------------------------------------------------------- DIR Couplers */
   if(sf_group_header("DIR Couplers", "couplerGroup"))
   {
+    ImGui::PushID("DIR Couplers");
     sf_row_check("Enable DIR couplers", &b->couplers_active,
                  "DIR coupler redevelopment for contrast and interlayer colour "
                  "interaction. Default on.", &changed);
@@ -1933,11 +1942,13 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     sf_row_d("B -> R/G gamma G", &b->dir_gamma_b_rg[1], 0.0f, 1.0f, 0.0f, "%.3f",
              "Interlayer DIR gamma from the blue donor layer into the green "
              "receiver. Default 0 (stock).", &changed);
+    ImGui::PopID();
   }
 
   /* -------------------------------------------------------------- Print */
   if(sf_group_header("Print", "printGroup", ImGuiTreeNodeFlags_DefaultOpen))
   {
+    ImGui::PushID("Print");
     {
       int v = b->paper_index;
       sf_row_combo("Paper", &v, SF_PAPERS_LABELS, SF_PAPERS_COUNT,
@@ -2005,11 +2016,13 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "Green printer-light trim; needs spectral APD data. Default 0.", &changed);
     sf_row_f("Printer point B", &b->printer_lights_b, -24.0f, 24.0f, 0.0f, "%.2f",
              "Blue printer-light trim; needs spectral APD data. Default 0.", &changed);
+    ImGui::PopID();
   }
 
   /* ---------------------------------------------------------- Film Plane */
   if(sf_group_header("Film Plane", "enlargerGroup"))
   {
+    ImGui::PushID("Film Plane");
     sf_row_f("Scale", &b->enlarger_scale, 1.0f, 4.0f, 1.0f, "%.3f",
              "Film plane pixel size as an enlarger scale: grain and every blur "
              "radius measured in micrometres (halation, scanner) scale against "
@@ -2023,11 +2036,13 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "Vertical pan of the grain synthesis window, as a percentage of "
              "the frame height. Repositions the grain pattern only, never the "
              "picture. 0.0 is centred. Default 0,00.", &changed);
+    ImGui::PopID();
   }
 
   /* ----------------------------------------------------------- Halation */
   if(sf_group_header("Halation", "halationGroup"))
   {
+    ImGui::PushID("Halation");
     sf_row_check("Enable halation", &b->halation_on,
                  "Film halation and near-emulsion scatter around highlights. "
                  "Default off.", &changed);
@@ -2156,11 +2171,13 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                                sf_effective_pixel_um(b, c->sw, c->sh),
                            "halation");
     }
+    ImGui::PopID();
   }
 
   /* ---------------------------------------------------------- Diffusion */
   if(sf_group_header("Diffusion", "diffusionGroup"))
   {
+    ImGui::PushID("Diffusion");
     ImGui::TextDisabled("Camera");
     sf_row_check("Enable camera diffusion", &b->diffusion_on,
                  "A photographic diffusion filter in the camera path, applied in "
@@ -2247,11 +2264,13 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
       sf_slow_preview_note(std::fmax(cam, prn) / sf_effective_pixel_um(b, c->sw, c->sh),
                            "diffusion");
     }
+    ImGui::PopID();
   }
 
   /* -------------------------------------------------------------- Grain */
   if(sf_group_header("Grain", "grainGroup"))
   {
+    ImGui::PushID("Grain");
     sf_row_check("Enable grain", &b->grain_on,
                  "Enable production grain (layered dye-cloud grain on the "
                  "developed density). Default off.", &changed);
@@ -2312,11 +2331,13 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "Green multiplier on the stock's grain density floor. Default 1.", &changed);
     sf_row_f("Density min B", &b->grain_density_min_rgb[2], 0.0f, 1.0f, 0.05f, "%.3f",
              "Blue multiplier on the stock's grain density floor. Default 1.", &changed);
+    ImGui::PopID();
   }
 
   /* ------------------------------------------------------------ Scanner */
   if(sf_group_header("Scanner", "scannerGroup"))
   {
+    ImGui::PushID("Scanner");
     sf_row_f("Optical blur px", &b->scan_blur, 0.0f, 20.0f, 0.0f, "%.3f",
              "Gaussian blur of the scanner lens; 0 bypasses optical blur. "
              "Default 0.", &changed);
@@ -2349,11 +2370,13 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     sf_row_d("White level", &b->scan_white_level, 0.0f, 1.0f, 0.98f, "%.4f",
              "Input level treated as scanner white when white correction is "
              "enabled. Default 0,9800.", &changed);
+    ImGui::PopID();
   }
 
   /* ------------------------------------------------------ Camera Filters */
   if(sf_group_header("Camera Filters", "filteringGroup"))
   {
+    ImGui::PushID("Camera Filters");
     sf_row_check("Filter UV", &b->camera_uv_filter_enabled,
                  "Apply camera-side UV cut before film exposure (spectral "
                  "feasibility work pending). Default off.", &changed);
@@ -2364,6 +2387,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "feasibility work pending). Default off.", &changed);
     sf_row_f("IR cut nm", &b->camera_ir_cut_nm, 600.0f, 760.0f, 675.0f, "%.0f",
              "IR cut centre wavelength, nm. Default 675, range 600..760.", &changed);
+    ImGui::PopID();
   }
 
   /* ---------------------------------------------------------------- Effects */
@@ -2376,11 +2400,14 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
    * to the render params through sf_gpu_params.cpp, nothing else to wire. */
   if(sf_group_header("Effects", NULL))
   {
+    ImGui::PushID("Effects");
     /* ------------------------------------------------------- Lens effects */
     if(sf_group_header("Lens effects", NULL, 0, 1))
     {
+      ImGui::PushID("Lens effects");
       if(sf_group_header("Vignette", NULL, 0, 2))
       {
+        ImGui::PushID("Vignette");
         sf_row_check("Enable vignette", &b->vignette_on,
                      "Radial darkening towards the frame corners, the way "
                      "light falls off in a lens. Default off.", &changed);
@@ -2432,10 +2459,12 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
           if(changed != ch0) c->lens_profile = 0;
         }
         ImGui::EndDisabled();
+        ImGui::PopID();
       }
 
       if(sf_group_header("Lens distortion", NULL, 0, 2))
       {
+        ImGui::PushID("Lens distortion");
         {
           int ch0 = changed;
           sf_row_check("Enable lens distortion", &b->distortion_on,
@@ -2535,10 +2564,12 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "Fisheye projection focal length in mm; used by the fisheye "
                  "types. Default 0.", &changed);
         ImGui::EndDisabled();
+        ImGui::PopID();
       }
 
       if(sf_group_header("Bokeh", NULL, 0, 2))
       {
+        ImGui::PushID("Bokeh");
         {
           int ch0 = changed;
           sf_row_check("Enable bokeh", &b->bokeh_on,
@@ -2575,10 +2606,12 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         sf_row_f("Softness", &b->bokeh_softness, 0.0f, 1.0f, 0.1f, "%.3f",
                  "Softness of the aperture edge. Default 0,100.", &changed);
         ImGui::EndDisabled();
+        ImGui::PopID();
       }
 
       if(sf_group_header("Chromatic aberration", NULL, 0, 2))
       {
+        ImGui::PushID("Chromatic aberration");
         {
           int ch0 = changed;
           sf_row_check("Enable chromatic aberration",
@@ -2633,10 +2666,12 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         sf_row_f("Mix", &b->chromatic_aberration_mix, 0.0f, 1.0f, 1.0f, "%.3f",
                  "Overall mix of the pass. Default 1,000.", &changed);
         ImGui::EndDisabled();
+        ImGui::PopID();
       }
 
       if(sf_group_header("Coma", NULL, 0, 2))
       {
+        ImGui::PushID("Coma");
         sf_row_check("Enable coma", &b->coma_on,
                      "Third-order Seidel coma: off-axis points smear into "
                      "comets. Runs before the gate. Default off.", &changed);
@@ -2669,10 +2704,12 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         sf_row_f("Mix", &b->coma_mix, 0.0f, 1.0f, 1.0f, "%.3f",
                  "Overall mix of the pass. Default 1,000.", &changed);
         ImGui::EndDisabled();
+        ImGui::PopID();
       }
 
       if(sf_group_header("Petzval swirl", NULL, 0, 2))
       {
+        ImGui::PushID("Petzval swirl");
         {
           int ch0 = changed;
           sf_row_check("Enable Petzval swirl", &b->swirl_on,
@@ -2693,14 +2730,18 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
           if(changed != ch0) c->lens_profile = 0;
         }
         ImGui::EndDisabled();
+        ImGui::PopID();
       }
+      ImGui::PopID();
     }
 
     /* ------------------------------------------------- Camera body effects */
     if(sf_group_header("Camera body effects", NULL, 0, 1))
     {
+      ImGui::PushID("Camera body effects");
       if(sf_group_header("Film gate", NULL, 0, 2))
       {
+        ImGui::PushID("Film gate");
         sf_row_check("Enable film gate", &b->film_gate_on,
                      "Rounded-rectangle mask of the frame, as in a scanner or "
                      "a copy stand. Default off.", &changed);
@@ -2737,10 +2778,12 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                      "Measure the coma field profile from the gate interior. "
                      "Off uses the full frame. Default on.", &changed);
         ImGui::EndDisabled();
+        ImGui::PopID();
       }
 
       if(sf_group_header("Light leaks", NULL, 0, 2))
       {
+        ImGui::PushID("Light leaks");
         sf_row_check("Enable light leaks", &b->film_leaks_on,
                      "Stray light reaching the film through a bad seal or a "
                      "leak in the camera body, added to the scene exposure "
@@ -2763,14 +2806,18 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         sf_row_f("Colour B", &b->film_leak_color_b, 0.0f, 1.0f, 0.6f, "%.3f",
                  "Leak colour, linear. Default 0,600.", &changed);
         ImGui::EndDisabled();
+        ImGui::PopID();
       }
+      ImGui::PopID();
     }
 
     /* --------------------------------------- Film handling and presentation */
     if(sf_group_header("Film handling and presentation", NULL, 0, 1))
     {
+      ImGui::PushID("Film handling and presentation");
       if(sf_group_header("Dust, scratches and hairs", NULL, 0, 2))
       {
+        ImGui::PushID("Dust, scratches and hairs");
         sf_row_check("Enable dust, scratches and hairs", &b->film_dust_on,
                      "Dust, scratches and hairs on the film. The stage sets "
                      "when they act: in-camera particles darken the scene "
@@ -2806,10 +2853,12 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                      "rim.", &changed);
         ImGui::EndDisabled();
         ImGui::EndDisabled();
+        ImGui::PopID();
       }
 
       if(sf_group_header("Sprocket holes and film edge", NULL, 0, 2))
       {
+        ImGui::PushID("Sprocket holes and film edge");
         sf_row_check("Enable sprocket holes and film edge",
                      &b->film_sprocket_on,
                      "Presentation overlay in the edge margin: tints the film "
@@ -2822,8 +2871,11 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  0.0f, 1.0f, 0.0f, "%.3f",
                  "Tint density of the film base in the margin. Default 0.", &changed);
         ImGui::EndDisabled();
+        ImGui::PopID();
       }
+      ImGui::PopID();
     }
+    ImGui::PopID();
   }
 
   /* How long the preview waits depends on how the change arrived. A slider
