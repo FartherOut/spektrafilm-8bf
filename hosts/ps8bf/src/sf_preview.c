@@ -4,7 +4,9 @@
  * sf_gpu_preview_render_image() pushes the pane-sized 1:1 region of the user's
  * actual image (and sf_gpu_preview_render_fit() a supersampled whole-frame view)
  * through the Vulkan renderer the final render uses, so film/paper/process/
- * exposure and the spatial stages behave exactly as they will on the full frame.
+ * exposure and the spatial stages behave exactly as they will on the full frame:
+ * the crop renders as the render window inside the full frame, so effects anchor
+ * to the image and panning only moves the viewport.
  * Every path finishes with sf_preview_display(), which converts the
  * space-preserving (document-space) result to sRGB for the plain, unmanaged
  * preview control. No host pixels, no Win32 here (the control wiring lives in
@@ -213,7 +215,10 @@ static void preview_box(const float *src, int sw, int sh,
 /* True 1:1 GPU preview: renders the out_w x out_h region of the source at
  * native pixel scale through the Vulkan renderer. The region is centred on the
  * pan point and clamped to the source; when the image is smaller than the pane
- * the result is blitted centred with a neutral dark bar. */
+ * the result is blitted centred with a neutral dark bar. The crop renders as
+ * the render window inside the full frame, so the renderer anchors the effects
+ * to the image (the source view's extent), not to the viewport: panning moves
+ * the window, and the vignette, halation and grain stay put. */
 unsigned char *sf_gpu_preview_render_image(const float *src, int sw, int sh,
                                            const sf_params_block *b, int out_w,
                                            int out_h, char **err)
@@ -238,7 +243,9 @@ unsigned char *sf_gpu_preview_render_image(const float *src, int sw, int sh,
   if(cy < 0) cy = 0;
   if(cy + crop_h > sh) cy = sh - crop_h;
 
-  /* Allocate the render buffer and copy the crop into it. */
+  /* Allocate the render buffer; the renderer writes the rendered crop into it.
+   * The full source is passed alongside, so the renderer sees the crop as a
+   * window into the frame and resolves the effects against the full frame. */
   render_buf = (float *)malloc((size_t)crop_w * (size_t)crop_h * 3u * sizeof(float));
   rgb = (unsigned char *)malloc((size_t)out_w * (size_t)out_h * 3u);
   if(!render_buf || !rgb)
@@ -247,16 +254,9 @@ unsigned char *sf_gpu_preview_render_image(const float *src, int sw, int sh,
     return NULL;
   }
 
-  for(y = 0; y < crop_h; y++)
-    for(x = 0; x < crop_w; x++)
-    {
-      const float *s = src + ((size_t)(cy + y) * (size_t)sw + (size_t)(cx + x)) * 3u;
-      float *d = render_buf + ((size_t)y * (size_t)crop_w + (size_t)x) * 3u;
-      d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
-    }
-
-  /* Render through the GPU. */
-  if(sf_gpu_render_frame(render_buf, crop_w, crop_h, b) != 0)
+  /* Render the crop window through the GPU. */
+  if(sf_gpu_render_window(src, sw, sh, render_buf, crop_w, crop_h,
+                          cx, cy, cx + crop_w, cy + crop_h, b) != 0)
   {
     gpu_err = (char *)sf_gpu_render_error();
     if(err)

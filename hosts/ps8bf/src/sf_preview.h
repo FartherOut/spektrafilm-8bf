@@ -36,9 +36,11 @@ void sf_preview_display(float *rgb, size_t npix, const sf_params_block *b);
  * renderer, so every preview pixel matches the full-resolution render at 100%
  * zoom. The region is centred on the pan point (see sf_preview_set_pan) and
  * clamped to the source; when the image is smaller than the pane the result is
- * blitted centred with a neutral dark bar. The source buffer is never
- * modified. Returns malloc'd packed RGB (out_w*out_h*3) to free(), or NULL on
- * failure (setting *err when non-NULL, if available). */
+ * blitted centred with a neutral dark bar. The crop renders as the render
+ * window inside the full frame, so effects anchor to the image, not to the
+ * viewport. The source buffer is never modified. Returns malloc'd packed RGB
+ * (out_w*out_h*3) to free(), or NULL on failure (setting *err when non-NULL, if
+ * available). */
 unsigned char *sf_gpu_preview_render_image(const float *src, int sw, int sh,
                                            const sf_params_block *b, int out_w,
                                            int out_h, char **err);

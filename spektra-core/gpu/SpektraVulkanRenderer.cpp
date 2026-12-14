@@ -8387,6 +8387,15 @@ bool VulkanRenderer::Impl::renderTiledBootstrap(
     lastError = "The requested tiled render window does not fit inside the Vulkan source or destination image view.";
     return false;
   }
+  /* The effects coordinate space is the source view's extent, not the window's:
+   * when the window is a sub-region of the source (the host's 1:1 crop preview)
+   * the effects anchor to the full frame and moving the window does not drag
+   * them. When the window is the whole source, as in the final render, this
+   * equals the window extent and the full-frame behaviour is unchanged. The
+   * fit checks above guarantee source.width >= fullWidth and
+   * source.height >= fullHeight. */
+  const int32_t coordWidth = source.width;
+  const int32_t coordHeight = source.height;
   if (envFlagEnabledOrDefault("SPEKTRAFILM_VULKAN_GRAIN_PASS", true) &&
       params.grainEnabled &&
       params.grainModel == GrainModel::GrainSynthesis) {
@@ -8450,8 +8459,11 @@ bool VulkanRenderer::Impl::renderTiledBootstrap(
     return false;
   }
 
+  /* The staged source is the whole source view at full-frame coordinates, so
+   * the shaders index it with absolute full-frame pixel positions no matter
+   * where the window sits inside it. */
   const uint64_t fullSourcePixelCount =
-    static_cast<uint64_t>(fullWidth) * static_cast<uint64_t>(fullHeight);
+    static_cast<uint64_t>(coordWidth) * static_cast<uint64_t>(coordHeight);
   const uint64_t fullSourceByteCount64 = fullSourcePixelCount * 4u * sizeof(float);
   if (fullSourcePixelCount == 0u ||
       fullSourceByteCount64 > static_cast<uint64_t>(std::numeric_limits<VkDeviceSize>::max()) ||
@@ -8477,18 +8489,24 @@ bool VulkanRenderer::Impl::renderTiledBootstrap(
     updateSharedDiagnostics();
     return false;
   }
-  if (!fullSourcePixels.empty()) {
-    std::memcpy(coreFrame.sourceStaging.mapped, fullSourcePixels.data(), static_cast<size_t>(fullSourceByteCount));
-  } else if (!copySourceToFloatStaging(
-               source,
-               window,
-               fullWidth,
-               fullHeight,
-               static_cast<float *>(coreFrame.sourceStaging.mapped)
-             )) {
-    lastError = "The requested tiled full-frame source upload does not fit inside the Vulkan source image view.";
-    updateSharedDiagnostics();
-    return false;
+  {
+    const RenderWindow sourceWindow{
+      source.x1,
+      source.y1,
+      source.x1 + source.width,
+      source.y1 + source.height
+    };
+    if (!copySourceToFloatStaging(
+                 source,
+                 sourceWindow,
+                 coordWidth,
+                 coordHeight,
+                 static_cast<float *>(coreFrame.sourceStaging.mapped)
+               )) {
+      lastError = "The requested tiled full-frame source upload does not fit inside the Vulkan source image view.";
+      updateSharedDiagnostics();
+      return false;
+    }
   }
   if (!flushMappedScratchBuffer(coreFrame.sourceStaging, fullSourceByteCount, "core tiled full-frame source staging") ||
       !copyBufferImmediate(
@@ -8565,10 +8583,10 @@ bool VulkanRenderer::Impl::renderTiledBootstrap(
       tileDestination.bytesPerComponent = destination.bytesPerComponent;
 
       activeTileContext.enabled = true;
-      activeTileContext.fullWidth = static_cast<uint32_t>(fullWidth);
-      activeTileContext.fullHeight = static_cast<uint32_t>(fullHeight);
-      activeTileContext.tileOriginX = static_cast<uint32_t>(workingX0 - window.x1);
-      activeTileContext.tileOriginY = static_cast<uint32_t>(workingY0 - window.y1);
+      activeTileContext.fullWidth = static_cast<uint32_t>(coordWidth);
+      activeTileContext.fullHeight = static_cast<uint32_t>(coordHeight);
+      activeTileContext.tileOriginX = static_cast<uint32_t>(workingX0 - source.x1);
+      activeTileContext.tileOriginY = static_cast<uint32_t>(workingY0 - source.y1);
       activeTileContext.centerOriginX = static_cast<uint32_t>(centerX0 - workingX0);
       activeTileContext.centerOriginY = static_cast<uint32_t>(centerY0 - workingY0);
       activeTileContext.centerWidth = static_cast<uint32_t>(centerWidth);

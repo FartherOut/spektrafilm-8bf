@@ -27,6 +27,19 @@ extern "C" {
  * report the error and not render. */
 int sf_gpu_render_frame(float *rgb, int w, int h, const sf_params_block *pb);
 
+/* Render the (win_x1, win_y1)-(win_x2, win_y2) window of the sw x sh
+ * interleaved f32 RGB source in *src into the dw x dh interleaved f32 RGB
+ * destination in *dst, using the settings in *pb. The window must be inside the
+ * source and match the destination's size. The renderer's spatial effects
+ * anchor to the full source frame, not to the window, so the crop pixels come
+ * out identical to what sf_gpu_render_frame would put in the same pixels of a
+ * full-frame render. Returns 0 on success; sf_gpu_render_error() then gives a
+ * short reason. */
+int sf_gpu_render_window(const float *src, int sw, int sh,
+                         float *dst, int dw, int dh,
+                         int win_x1, int win_y1, int win_x2, int win_y2,
+                         const sf_params_block *pb);
+
 /* A short, NUL-terminated reason for the most recent sf_gpu_render_frame
  * failure. Valid until the next call. */
 const char *sf_gpu_render_error(void);

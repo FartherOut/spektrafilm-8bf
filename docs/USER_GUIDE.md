@@ -42,7 +42,9 @@ preview runs the same pipeline as the final render, so what you see is what OK
 writes back.
 
 - **Whole image** fits the frame into the preview. **1:1 crop** shows it at
-  native pixel scale; drag it to pan. Judge grain and halation on **1:1 crop**.
+  native pixel scale; drag it to pan. The effects stay anchored to the image
+  while you pan, so the crop shows exactly what the final render puts there.
+  Judge grain and halation on **1:1 crop**.
 - A slider renders when you let go of the mouse button, and a wheel renders once
   you stop rolling. Nothing renders while you drag.
 - Every number is a slider with a box beside it. Hover for a tooltip naming the
