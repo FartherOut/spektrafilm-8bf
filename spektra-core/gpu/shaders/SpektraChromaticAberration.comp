@@ -62,6 +62,14 @@ const uint kCAPurpleFringe = 53u;     /* purple fringe tint 0..1 */
 const uint kCAColourBlur = 54u;       /* colour blur amount 0..1 */
 const uint kCAMix = 55u;              /* overall mix 0..1 */
 
+/* Film gate world rect: active flag, half width and half height in pixels
+ * (centred on the frame), published by the renderer so this pass can treat
+ * the gate interior as the image area. Chromatic aberration has no affect
+ * flag: it always follows the gate when the gate is active. */
+const uint kGateWorldActive = 89u;
+const uint kGateWorldHalfW = 90u;
+const uint kGateWorldHalfH = 91u;
+
 layout(std430, binding = 0) buffer DestinationPixels {
   vec4 destinationPixels[];
 };
@@ -169,12 +177,18 @@ void main() {
   }
 
   /* Full-frame pixel coordinates and the radial profile. The radial distance is
-   * the geometric distance from the frame centre to the pixel centre,
-   * normalised to the half-diagonal so the corners sit at rNorm = 1. */
+   * the geometric distance from the world centre to the pixel centre,
+   * normalised to the half-diagonal so the world corners sit at rNorm = 1.
+   * The world is the full frame, or the gate interior when a valid gate
+   * ratio is set (chromatic aberration has no affect flag: it always
+   * follows the gate). */
   const uvec2 fullPixel = gid + uvec2(params.tileOriginX, params.tileOriginY);
   const vec2 fullSize = vec2(params.fullWidth, params.fullHeight);
   const vec2 frameCentre = fullSize * 0.5;
-  const float halfDiag = length(fullSize) * 0.5;
+  float halfDiag = length(fullSize) * 0.5;
+  if (f(kGateWorldActive) > 0.5) {
+    halfDiag = max(length(vec2(f(kGateWorldHalfW), f(kGateWorldHalfH))), 1e-4);
+  }
 
   const vec2 d = vec2(fullPixel) + 0.5 - frameCentre;
   const float dLen = length(d);

@@ -222,9 +222,12 @@ typedef struct sf_params_block
   /* Effects family (E1: Film Gate + Vignette). Both default off, so an
    * unedited block renders exactly as before. The gate is a rounded-rectangle
    * mask (ratio, orientation, corner radius, softness, padding, black outside)
-   * whose "affect" flags clip the lens effects to the gate region; the
-   * vignette is a radial falloff (superellipse roundness, midpoint, softness,
-   * plus the lensfun natural-falloff and mechanical cat's-eye controls). */
+   * whose interior is the image area the lens effects measure from (the
+   * "world"); the "affect" flags opt the distortion, vignette, bokeh and coma
+   * passes out of that individually, and chromatic aberration always follows
+   * the gate. The vignette is a radial falloff (superellipse roundness,
+   * midpoint, softness, plus the lensfun natural-falloff and mechanical
+   * cat's-eye controls). */
   int32_t film_gate_on;
   int32_t film_gate_ratio;          /* index into the ratio table (0..9) */
   int32_t film_gate_orientation;    /* 0 landscape, 1 portrait */

@@ -42,7 +42,8 @@ const float PI = 3.14159265358979323846;
 
 /* Distortion parameter indices, extending the E1 effects buffer (0..20).
  * Booleans are stored as 0.0 / 1.0 and the type index as a float so the
- * buffer stays homogeneous. */
+ * buffer stays homogeneous. The gate world rect lives at 89..91 (active
+ * flag, half width and half height in pixels, centred on the frame). */
 const uint kDistortionEnabled = 21u;
 const uint kDistortionType = 22u;      /* 0 Nuke radial, 1..5 fisheye */
 const uint kDistortionK1 = 23u;        /* radial distortion 1 */
@@ -59,6 +60,10 @@ const uint kDistortionFocalLength = 33u; /* mm, fisheye projection */
 const uint kDistortionK3 = 88u;        /* radial distortion 3, r^6 term; the
                                         * buffer grew from 88 to 89 slots for
                                         * it, past the F3 spare at 87 */
+const uint kFilmGateAffectDistortion = 7u;
+const uint kGateWorldActive = 89u;
+const uint kGateWorldHalfW = 90u;
+const uint kGateWorldHalfH = 91u;
 
 layout(std430, binding = 0) buffer DestinationPixels {
   vec4 destinationPixels[];
@@ -249,7 +254,16 @@ void main() {
   const uvec2 fullPixel = gid + uvec2(params.tileOriginX, params.tileOriginY);
   const vec2 fullSize = vec2(params.fullWidth, params.fullHeight);
   const vec2 frameCentre = fullSize * 0.5;
-  const float halfMax = max(fullSize.x, fullSize.y) * 0.5;
+  float halfMax = max(fullSize.x, fullSize.y) * 0.5;
+
+  /* The gate as the world: with a valid gate ratio and affect-Distortion on,
+   * the warp is centred on the gate interior and scaled to it, so the gate
+   * edge carries the same distortion as the frame edge did. The gate is
+   * centred on the frame, so only the scale changes; the user centre c stays
+   * an offset in the same normalised units. */
+  if (f(kGateWorldActive) > 0.5 && f(kFilmGateAffectDistortion) > 0.5) {
+    halfMax = max(max(f(kGateWorldHalfW), f(kGateWorldHalfH)), 1e-4);
+  }
 
   /* Normalised output position (pixel centre), frame centre at the origin. */
   const vec2 p = (vec2(fullPixel) + 0.5 - frameCentre) / halfMax;

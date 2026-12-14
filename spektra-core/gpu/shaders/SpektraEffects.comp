@@ -7,10 +7,12 @@
  * matches darktable's display-referred vignette model.
  *
  * Film Gate: a rounded-rectangle mask in full-frame coordinates. The area
- * outside the gate is blacked out (when the black-outside flag is set); the
- * gate's affect-Vignette flag clips the vignette to the gate region. The other
- * affect flags (Distortion, Bokeh, Coma) are forward-declared for E2-E6 and
- * have no effect here yet.
+ * outside the gate is blacked out (when the black-outside flag is set), and
+ * the gate interior is the reference "world" for the lens effects: with the
+ * affect flag on, that effect measures its radial geometry from the gate
+ * (the vignette falls off across it here and is clipped to it; E2 to E5
+ * anchor their profiles to the gate rect the renderer publishes at
+ * indices 89..91, chromatic aberration always, the rest per flag).
  *
  * Vignette: a radial darkening combining the darktable superellipse falloff,
  * the lensfun cos^4 natural falloff driven by focal length, mechanical
@@ -31,13 +33,13 @@ const float PI = 3.14159265358979323846;
  * docs/EFFECTS_FAMILY_REFERENCES.md. */
 const float kGateRatios[10] = float[10](
   0.0f,   /* 0 Original: no gate */
-  1.5f,   /* 1 135 (3:2) */
-  1.0f,   /* 2 126 (1:1) */
+  1.5f,   /* 1 35mm (3:2) */
+  1.0f,   /* 2 Square (1:1) */
   1.25f,  /* 3 4x5 (5:4) */
   1.37f,  /* 4 Academy (1.37:1) */
   1.85f,  /* 5 1.85:1 */
-  2.39f,  /* 6 2.39:1 */
-  2.20f,  /* 7 2.20:1 */
+  2.39f,  /* 6 Anamorphic (2.39:1) */
+  2.20f,  /* 7 70mm (2.20:1) */
   1.43f,  /* 8 IMAX (1.43:1) */
   2.59f   /* 9 Cinerama (2.59:1) */
 );
@@ -138,6 +140,9 @@ void main() {
   float gateCoverage = 1.0;
   const bool gateEnabled = flag(kFilmGateEnabled);
   const int gateRatioIndex = int(f(kFilmGateRatio) + 0.5);
+  bool gateWorld = false; /* a valid ratio: the gate rect is the image area */
+  float gateW = 0.0;
+  float gateH = 0.0;
   if (gateEnabled && gateRatioIndex > 0 && gateRatioIndex < 10) {
     float ratio = kGateRatios[gateRatioIndex];
     if (flag(kFilmGateOrientation)) {
@@ -145,8 +150,6 @@ void main() {
     }
     /* Fit the gate inside the frame while preserving its aspect ratio. */
     const float frameAspect = fullSize.x / fullSize.y;
-    float gateW;
-    float gateH;
     if (ratio >= frameAspect) {
       gateW = fullSize.x;
       gateH = fullSize.x / ratio;
@@ -158,6 +161,7 @@ void main() {
     const float padding = clamp(f(kFilmGatePadding), 0.0, 0.95);
     gateW *= (1.0 - padding);
     gateH *= (1.0 - padding);
+    gateWorld = true;
     /* Rounded-rectangle signed distance in full-frame pixel space. The corner
      * radius is a fraction of the gate's short side (max = half of it, a
      * stadium shape). */
@@ -181,8 +185,16 @@ void main() {
   /* --- Vignette ----------------------------------------------------------- */
   float vignetteWeight = 0.0;
   if (flag(kVignetteEnabled)) {
-    /* Normalised position from the frame centre, in [-1, 1]. */
-    const vec2 n = (vec2(fullPixel) + 0.5) / fullSize * 2.0 - 1.0;
+    /* Normalised position from the world centre, in [-1, 1]. With the gate
+     * as the world (a valid ratio and affect-Vignette on), the gate
+     * interior is the image area and the vignette falls off across it;
+     * otherwise the full frame is the world. */
+    vec2 n;
+    if (gateWorld && flag(kFilmGateAffectVignette)) {
+      n = (vec2(fullPixel) + 0.5 - fullSize * 0.5) / vec2(gateW, gateH) * 2.0;
+    } else {
+      n = (vec2(fullPixel) + 0.5) / fullSize * 2.0 - 1.0;
+    }
 
     /* Superellipse distance (darktable model). Roundness 0 = rectangle,
      * 1 = circle. exp1 = 2/shape and exp2 = shape/2, so exp1*exp2 = 1 and
@@ -199,7 +211,8 @@ void main() {
     const float w = clamp((cplen - midpoint) / softness, 0.0, 1.0);
     vignetteWeight = 0.5 - cos(PI * w) * 0.5;
 
-    /* Natural (cos^4) falloff driven by the focal length. The frame is mapped
+    /* Natural (cos^4) falloff driven by the focal length. The world (the
+     * full frame, or the gate interior when the gate is the world) is mapped
      * to 35 mm full frame (36 x 24 mm, half-diagonal 21.65 mm), so a pixel at
      * (nx, ny) sits (nx*18, ny*12) mm from the optical axis. */
     const float focalLength = f(kVignetteFocalLength);
@@ -241,7 +254,8 @@ void main() {
 
     vignetteWeight = clamp(vignetteWeight, 0.0, 1.0);
 
-    /* The gate's affect-Vignette flag clips the vignette to the gate region. */
+    /* The gate's affect-Vignette flag also clips the vignette to the gate
+     * region, so it never spills into the margin. */
     if (gateEnabled && flag(kFilmGateAffectVignette)) {
       vignetteWeight *= gateCoverage;
     }

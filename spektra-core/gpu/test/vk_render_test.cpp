@@ -769,14 +769,14 @@ bool runEffectsRender(const char *resourceDir) {
     return m;
   };
 
-  std::vector<float> baseline, gated, vignetted;
+  std::vector<float> baseline, gated, vignetted, gateVignetted;
   if (!renderWith(spektrafilm::RenderParams{}, baseline, "baseline")) {
     return false;
   }
   {
     spektrafilm::RenderParams p;
     p.filmGateEnabled = true;
-    p.filmGateRatio = 2; /* 126, 1:1 (index 2 in the ratio table) */
+    p.filmGateRatio = 2; /* Square, 1:1 (index 2 in the ratio table) */
     p.filmGateBlackOutside = true;
     p.filmGateSoftness = 0.0f; /* hard edge */
     if (!renderWith(p, gated, "film gate")) {
@@ -846,6 +846,37 @@ bool runEffectsRender(const char *resourceDir) {
   }
   std::printf("  vignette OK (corner %g < centre %g, baseline corner %g)\n", vigCorner, vigCentre,
               baseCorner);
+
+  /* --- Gate as the world: the vignette falls off across the gate interior. ---
+   * A square gate (ratio 2) on a 64x48 frame is height-bound: 48 px tall,
+   * centred, so its edges sit at x = 8 and x = 56. A block near the gate edge
+   * (x = 40..47, centre rows) sits at rNorm up to 0.625 of the gate but only
+   * 0.47 of the frame, so with the gate as the world it must be darker than
+   * the same block under the frame-world vignette (same parameters, no gate). */
+  {
+    spektrafilm::RenderParams p;
+    p.filmGateEnabled = true;
+    p.filmGateRatio = 2; /* Square, 1:1 */
+    p.filmGateBlackOutside = true;
+    p.filmGateSoftness = 0.0f; /* hard edge */
+    p.vignetteEnabled = true;
+    p.vignetteAmount = 1.0f;
+    p.vignetteRoundness = 1.0f; /* circular */
+    p.vignetteMidpoint = 0.0f;
+    p.vignetteSoftness = 1.0f;
+    if (!renderWith(p, gateVignetted, "gate vignette")) {
+      return false;
+    }
+  }
+  const double gateVigNearEdge = blockMean(gateVignetted, width / 2 + 8, height / 2 - 4, 8, 8);
+  const double frameVigNearEdge = blockMean(vignetted, width / 2 + 8, height / 2 - 4, 8, 8);
+  if (!(gateVigNearEdge < frameVigNearEdge - 0.02)) {
+    std::fprintf(stderr, "gate-as-world vignette did not deepen near the gate edge (gate %g, frame %g)\n",
+                 gateVigNearEdge, frameVigNearEdge);
+    return false;
+  }
+  std::printf("  gate world OK (near gate edge %g < frame-world %g)\n", gateVigNearEdge,
+              frameVigNearEdge);
 
   std::printf("effects render OK\n");
   (void)resourceDir;

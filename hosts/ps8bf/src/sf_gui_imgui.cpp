@@ -488,8 +488,8 @@ static const char *const SF_HALATION_PROFILE_LABELS[] = {
  * split (in-camera darkening, post-development brightening, both); the hair
  * edge is the rim sub-option of the F2 hairs. */
 static const char *const SF_GATE_RATIO_LABELS[] = {
-  "Original", "135 (3:2)", "126 (1:1)", "4x5 (5:4)", "Academy (1.37:1)",
-  "1.85:1", "2.39:1", "2.20:1", "IMAX (1.43:1)", "Cinerama (2.59:1)"
+  "Original", "35mm (3:2)", "Square (1:1)", "4x5 (5:4)", "Academy (1.37:1)",
+  "1.85:1", "Anamorphic (2.39:1)", "70mm (2.20:1)", "IMAX (1.43:1)", "Cinerama (2.59:1)"
 };
 #define SF_GATE_RATIO_COUNT 10
 
@@ -2723,14 +2723,19 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         sf_row_check("Black outside", &b->film_gate_black_outside,
                      "Black the area outside the gate. Default on.", &changed);
         sf_row_check("Affect distortion", &b->film_gate_affect_distortion,
-                     "Clip the lens distortion warp to the gate region. "
-                     "Default on.", &changed);
+                     "Centre the distortion geometry on the gate interior and "
+                     "scale it to the gate, so the gate is the image area the "
+                     "lens sees. Off uses the full frame. Default on.", &changed);
         sf_row_check("Affect vignette", &b->film_gate_affect_vignette,
-                     "Clip the vignette to the gate region. Default on.", &changed);
+                     "Fall the vignette off across the gate interior and clip "
+                     "it to the gate. Off uses the full frame. Default on.", &changed);
         sf_row_check("Affect bokeh", &b->film_gate_affect_bokeh,
-                     "Clip the bokeh pass to the gate region. Default on.", &changed);
+                     "Measure the bokeh field profile from the gate interior, "
+                     "so defocus grows towards the gate edge. Off uses the "
+                     "full frame. Default on.", &changed);
         sf_row_check("Affect coma", &b->film_gate_affect_coma,
-                     "Clip the coma pass to the gate region. Default on.", &changed);
+                     "Measure the coma field profile from the gate interior. "
+                     "Off uses the full frame. Default on.", &changed);
         ImGui::EndDisabled();
       }
 
@@ -2808,7 +2813,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         sf_row_check("Enable sprocket holes and film edge",
                      &b->film_sprocket_on,
                      "Presentation overlay in the edge margin: tints the film "
-                     "base and punches the 135 perforation rows through it. "
+                     "base and punches the 35mm perforation rows through it. "
                      "Assumes the canvas spans the film width, as a scan with "
                      "margins does; the image area is untouched. Default off.",
                      &changed);

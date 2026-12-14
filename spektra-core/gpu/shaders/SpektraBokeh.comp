@@ -76,6 +76,14 @@ const uint kBokehSoftness = 44u;           /* aperture edge softness 0..1 */
 const uint kSwirlEnabled = 66u;
 const uint kSwirlStrength = 67u;           /* rotation at the field edge, degrees */
 
+/* Film gate world rect: active flag, half width and half height in pixels
+ * (centred on the frame), published by the renderer so this pass can treat
+ * the gate interior as the image area. */
+const uint kFilmGateAffectBokeh = 9u;
+const uint kGateWorldActive = 89u;
+const uint kGateWorldHalfW = 90u;
+const uint kGateWorldHalfH = 91u;
+
 layout(std430, binding = 0) buffer DestinationPixels {
   vec4 destinationPixels[];
 };
@@ -189,12 +197,18 @@ void main() {
   }
 
   /* Full-frame pixel coordinates and the radial defocus profile. The radial
-   * distance is the geometric distance from the frame centre to the pixel
-   * centre, normalised to the half-diagonal so the corners sit at r_norm = 1. */
+   * distance is the geometric distance from the world centre to the pixel
+   * centre, normalised to the half-diagonal so the world corners sit at
+   * r_norm = 1. The world is the full frame, or the gate interior when a
+   * valid gate ratio and affect-Bokeh are set: then the defocus profile is
+   * measured from the gate and saturates at its edge. */
   const uvec2 fullPixel = gid + uvec2(params.tileOriginX, params.tileOriginY);
   const vec2 fullSize = vec2(params.fullWidth, params.fullHeight);
   const vec2 frameCentre = fullSize * 0.5;
-  const float halfDiag = length(fullSize) * 0.5;
+  float halfDiag = length(fullSize) * 0.5;
+  if (f(kGateWorldActive) > 0.5 && f(kFilmGateAffectBokeh) > 0.5) {
+    halfDiag = max(length(vec2(f(kGateWorldHalfW), f(kGateWorldHalfH))), 1e-4);
+  }
 
   const vec2 d = vec2(fullPixel) + 0.5 - frameCentre;
   const float dLen = length(d);
@@ -218,9 +232,10 @@ void main() {
   const float obstruction = clamp(f(kBokehObstruction), 0.0, 0.9);
   const float softness = f(kBokehSoftness);
 
-  /* Cat's-eye: the clip is an ellipse offset radially (away from the frame
-   * centre, so the centre-facing side of the bokeh is clipped) and compressed
-   * laterally; its strength scales with the pixel's off-axis distance. */
+  /* Cat's-eye: the clip is an ellipse offset radially (away from the world
+   * centre, so the centre-facing side of the bokeh is clipped) and
+   * compressed laterally; its strength scales with the pixel's off-axis
+   * distance. */
   const vec2 radialDir = dLen > 1e-6 ? d / dLen : vec2(1.0, 0.0);
   const vec2 tangentDir = vec2(-radialDir.y, radialDir.x);
   const float catEyeStrength = catEye * rNorm;

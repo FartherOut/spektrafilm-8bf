@@ -439,11 +439,14 @@ than a second strength multiplier.
 **Camera body effects** sit in the camera:
 
 - *Film gate*: a rounded-rectangle mask of the frame, as in a scanner or a copy
-  stand. *Ratio* picks the format (135, 4x5, academy ratios and the rest),
-  *Orientation* turns it, and *Corner radius*, *Softness* and *Padding* shape
-  the aperture. *Black outside* fills what the mask leaves over with black; the
-  four *Affect* switches let the gate clip the distortion, vignette, bokeh and
-  coma passes so their edges do not spill outside it.
+  stand. *Ratio* picks the format (35mm, Square, 4x5, the cinema ratios and the
+  rest), *Orientation* turns it, and *Corner radius*, *Softness* and *Padding*
+  shape the aperture. *Black outside* fills what the mask leaves over with
+  black. The gate interior is also the reference image area for the lens
+  effects: with an *Affect* switch on, that effect (distortion, vignette,
+  bokeh or coma) measures its geometry from the gate, so the gate edge behaves
+  like the frame edge did; turn a switch off and that pass goes back to the
+  full frame. Chromatic aberration always follows the gate.
 - *Light leaks*: stray light reaching the film through a bad seal or a leak in
   the body. It is added to the scene exposure before the film's tone response,
   so the stock's own curve decides how it renders. *Amount* is how much light
@@ -462,7 +465,7 @@ than a second strength multiplier.
   loading, with their own count and which edge they hug; they only render under
   the main switch.
 - *Sprocket holes and film edge*: turns the edge margin into a film strip, as a
-  scan with margins does: *Base density* tints the film base and the 135
+  scan with margins does: *Base density* tints the film base and the 35mm
   perforation rows are punched through it. The image area is untouched, and the
   canvas has to span the film width for the margins to exist.
 

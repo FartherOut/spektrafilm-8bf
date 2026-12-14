@@ -1643,7 +1643,7 @@ static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kCoreFrameFloatCount = 105u;
 constexpr uint32_t kCoreFrameIntCount = 29u;
-constexpr uint32_t kCoreEffectsParamCount = 89u;
+constexpr uint32_t kCoreEffectsParamCount = 92u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
 constexpr uint32_t kCorePrintDiffusionSetCount = 2u;
@@ -6006,13 +6006,16 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   if (effectsEnabled || distortionEnabled || bokehEnabled || chromaticAberrationEnabled || comaEnabled ||
       filmBodyInCameraEnabled || filmDustPostDevEnabled || filmSprocketEnabled) {
     /* The effects parameter buffer mirrors the indices declared in
-     * SpektraEffects.comp (0..20), SpektraDistortion.comp (21..33 and the
-     * k3 radial term at 88), SpektraBokeh.comp (34..44),
-     * SpektraChromaticAberration.comp (45..55), SpektraComa.comp (56..65)
-     * and SpektraFilmBody.comp / SpektraFilmSprocket.comp (68..87). Booleans
-     * are stored as 0.0 / 1.0 and the ratio, orientation and type indices as
-     * floats so the buffer stays homogeneous. Index 87 is reserved (the F3
-     * spare); index 88 is the E2 k3 radial term. */
+     * SpektraEffects.comp (0..20), SpektraDistortion.comp (21..33, the
+     * k3 radial term at 88 and the gate world rect at 89..91),
+     * SpektraBokeh.comp (34..44), SpektraChromaticAberration.comp (45..55),
+     * SpektraComa.comp (56..65) and SpektraFilmBody.comp /
+     * SpektraFilmSprocket.comp (68..87). Booleans are stored as 0.0 / 1.0
+     * and the ratio, orientation and type indices as floats so the buffer
+     * stays homogeneous. Index 87 is reserved (the F3 spare); index 88 is
+     * the E2 k3 radial term; indices 89..91 are the film gate world rect
+     * (active flag, half width and half height in pixels), so the lens
+     * passes can treat the gate interior as the image area. */
     std::array<float, kCoreEffectsParamCount> effectsParams{};
     effectsParams[0] = params.filmGateEnabled ? 1.0f : 0.0f;
     effectsParams[1] = static_cast<float>(params.filmGateRatio);
@@ -6103,6 +6106,50 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     effectsParams[86] = params.filmSprocketBaseDensity;
     effectsParams[87] = 0.0f; /* reserved: the F3 spare */
     effectsParams[88] = params.distortionK3;
+
+    /* The gate world rect: the gate interior is the image area the lens
+     * effects measure from (the "world"), published so E2..E5 can anchor
+     * their radial geometry to it. Mirrors the gate fit in
+     * SpektraEffects.comp exactly (same ratio table, same fit and padding);
+     * the gate is always centred on the frame, so only the half-extents are
+     * needed. */
+    {
+      static const float kGateRatios[10] = {
+        0.0f,   /* 0 Original: no gate */
+        1.5f,   /* 1 35mm (3:2) */
+        1.0f,   /* 2 Square (1:1) */
+        1.25f,  /* 3 4x5 (5:4) */
+        1.37f,  /* 4 Academy (1.37:1) */
+        1.85f,  /* 5 1.85:1 */
+        2.39f,  /* 6 Anamorphic (2.39:1) */
+        2.20f,  /* 7 70mm (2.20:1) */
+        1.43f,  /* 8 IMAX (1.43:1) */
+        2.59f   /* 9 Cinerama (2.59:1) */
+      };
+      const int32_t gateRatioIndex = params.filmGateRatio;
+      if (params.filmGateEnabled && gateRatioIndex > 0 && gateRatioIndex < 10) {
+        float ratio = kGateRatios[gateRatioIndex];
+        if (params.filmGateOrientation) {
+          ratio = 1.0f / ratio; /* portrait: swap width and height */
+        }
+        const float frameW = static_cast<float>(coordinateWidth);
+        const float frameH = static_cast<float>(coordinateHeight);
+        const float frameAspect = frameW / frameH;
+        float gateW;
+        float gateH;
+        if (ratio >= frameAspect) {
+          gateW = frameW;
+          gateH = frameW / ratio;
+        } else {
+          gateH = frameH;
+          gateW = frameH * ratio;
+        }
+        const float padding = std::clamp(params.filmGatePadding, 0.0f, 0.95f);
+        effectsParams[89] = 1.0f;
+        effectsParams[90] = gateW * (1.0f - padding) * 0.5f;
+        effectsParams[91] = gateH * (1.0f - padding) * 0.5f;
+      }
+    }
 
     if (!coreFrame.effectsParams.mapped) {
       lastError = "Vulkan effects parameter buffer is not mapped.";

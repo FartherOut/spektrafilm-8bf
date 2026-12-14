@@ -169,8 +169,8 @@ The parameter set (10 fields: on, amount, fieldPower, onset, orientation,
 tangentialSpread, rgbScale, sharedPupil, radius, mix) extends the `effectsParams`
 float buffer (indices 56..65); the gather radius (ceiling 64 px, E4-consistent)
 joins `estimateVulkanTileOverlap` as a spatial radius. Alpha is unmodified
-(sampled at the pixel's own position). The gate-affect flag stays
-forward-declared and unconsumed, consistent with E2 to E4.
+(sampled at the pixel's own position). The gate-affect flag anchors the coma
+profile to the gate interior (the gate is the world); see Film Gate below.
 
 ### Chromatic Aberration (~40 params)
 
@@ -214,8 +214,12 @@ stand-in for the chroma blur of a strongly defocused channel.
 
 This is a rounded-rectangle mask, not optics. No external reference needed;
 darktable `borders.c` / `crop.c` are adequate references for the mask and
-soft-edge maths. "Affect Distortion/Vignette/Bokeh/Coma" simply means the gate
-clips those effects to the gate region.
+soft-edge maths. The gate interior is the reference "world" for the lens
+effects: "Affect Distortion/Vignette/Bokeh/Coma" makes each of those passes
+measure its radial geometry from the gate (centred and scaled to it), and the
+vignette is additionally clipped to the gate region; chromatic aberration has
+no flag and always follows the gate. The renderer publishes the gate rect at
+buffer indices 89..91 for the lens passes to anchor to.
 
 #### Aspect-ratio set (decided 2026-12-10)
 
@@ -225,7 +229,7 @@ formats, the common cinema formats and the Cinerama niche, de-duplicated so
 that formats sharing a ratio appear once under the most common name. Super 35
 and VistaVision were dropped: Super 35 has no single ratio (native about 4:3,
 released anywhere from 1.85 to 2.39) and VistaVision's native 1.5:1 duplicates
-135. "Smilebox" is not a film format but a digital bow applied to Cinerama
+35mm (135). "Smilebox" is not a film format but a digital bow applied to Cinerama
 releases to fake the curved screen, so it has no place here.
 
 A single orientation toggle (landscape / portrait) flips whichever ratio is
@@ -234,13 +238,13 @@ selected; square formats are unaffected by it.
 | Entry | Ratio | Frame | Shares the ratio with |
 |---|---|---|---|
 | Original | none | the input frame, untouched | |
-| 135 | 3:2 | 24 x 36 mm | 6x9 (56 x 84 mm) |
-| 126 | 1:1 | 28 x 28 mm | 6x6 (56 x 56 mm) |
+| 35mm (135) | 3:2 | 24 x 36 mm | 6x9 (56 x 84 mm) |
+| Square (126) | 1:1 | 28 x 28 mm | 6x6 (56 x 56 mm) |
 | 4x5 | 5:4 | 102 x 127 mm | 6x7 (56 x 70 mm), 8x10 (203 x 254 mm) |
 | Academy | 1.37:1 | 21.95 x 16 mm (35 mm 4-perf) | |
 | 1.85:1 | 1.85:1 | American wide, spherical | |
-| 2.39:1 | 2.39:1 | modern anamorphic | classic CinemaScope was 2.35:1 |
-| 2.20:1 | 2.20:1 | 70 mm 5-perf ("epic") | |
+| Anamorphic (2.39:1) | 2.39:1 | modern anamorphic | classic CinemaScope was 2.35:1 |
+| 70mm (2.20:1) | 2.20:1 | 70 mm 5-perf ("epic") | |
 | IMAX | 1.43:1 | 70 mm 15-perf | |
 | Cinerama | 2.59:1 | three-strip 35 mm | Cinemiracle (1958) |
 
