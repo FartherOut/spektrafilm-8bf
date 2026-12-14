@@ -157,6 +157,7 @@ struct sf_imgui_ctx
   double pan_base_x, pan_base_y;
 
   int hal_profile; /* last halation-profile preset applied */
+  int lens_profile; /* last lens-profile preset applied */
 
   char err[160];
   int has_err;
@@ -500,6 +501,15 @@ static const char *const SF_DISTORTION_TYPE_LABELS[] = {
   "Rectilinear"
 };
 #define SF_DISTORTION_TYPE_COUNT 6
+
+/* The built-in lens-profile library: measured real-lens profiles (plan item
+ * 15, docs/LENS_SIMULATION_RESEARCH.md). Index 0 is Custom: the combo only
+ * fills the sliders, it is not a mode. */
+static const char *const SF_LENS_PROFILE_LABELS[] = {
+  "Custom", "Helios-44 58 mm", "Zeiss Biotar 58 mm", "Zeiss Tessar 50 mm",
+  "Super-Takumar 50 mm", "Canon FD 50 mm", "MIR-1B 37 mm",
+  "Nikon 12-24 mm at 12 mm", "Zeiss Distagon 35 mm", "Zeiss Otus 85 mm"
+};
 
 static const char *const SF_LEAK_TYPE_LABELS[] = {
   "Veiled seal", "Cassette burn", "Start-of-roll flash", "Hinge streak",
@@ -1064,6 +1074,136 @@ static void sf_apply_halation_colour(sf_params_block *b, float r, float g, float
   b->halation_strength[0] = (float)((double)r * maxw);
   b->halation_strength[1] = (float)((double)g * maxw);
   b->halation_strength[2] = (float)((double)bl * maxw);
+}
+
+/* Built-in lens-profile library (plan item 15): measured real-lens profiles
+ * from the lensfun database, CC BY-SA 3.0 (see THIRD-PARTY-NOTICES.md). The
+ * coefficients are undistort coefficients fitted offline to the shader's
+ * 1 + k1 r^2 + k2 r^4 + k3 r^6 family over the frame radius, with the
+ * lensfun models' linear scale at the origin folded into Scale X / Scale Y;
+ * the vignetting is the widest-aperture pa curve fitted to E1, and the
+ * lateral CA anchors the lensfun per-channel edge scale in E4. Fitting
+ * details, per-profile numbers and the lensfun attributions live in
+ * docs/LENS_SIMULATION_RESEARCH.md. Everything a profile fills stays fully
+ * tweakable afterwards; fields a profile has no measured data for are left
+ * alone. Cinema lenses are deliberately absent until measured data turns up. */
+struct sf_lens_profile
+{
+  float k1, k2, k3;       /* E2 radial coefficients (undistort family) */
+  float d;                /* origin scale folded into E2 Scale X / Scale Y */
+  int has_vig;            /* pa vignetting data fitted to E1 */
+  float vig_amount, vig_mid, vig_soft, vig_mech, vig_edge;
+  int has_tca;            /* lensfun TCA edge scale fitted to E4 */
+  float lat_r, lat_b;
+  int swirl;              /* Petzval swirl profile: enables E3 and E6 */
+};
+
+static const sf_lens_profile SF_LENS_PROFILES[] = {
+  /* 0: Custom, leaves every value as-is. */
+  { 0.0f, 0.0f, 0.0f, 1.0f, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 0.0f, 0 },
+  /* 1: Helios-44 58 mm, ptlens (-0.00006, -0.00202, 0.00992) at f/2. The
+   * swirl of the double-Gauss is its signature; the swirl strength and
+   * direction are an artistic approximation, not a measurement. */
+  { +0.01486f, -0.01477f, +0.00633f, 1.006343f,
+    1, 0.6287f, 0.45f, 0.90f, 0.6462f, 1.0000f,
+    1, +0.000070f, -0.000172f, 1 },
+  /* 2: Zeiss Biotar 58 mm, ptlens (0.00485921, -0.0152192, 0.0170975);
+   * the other swirl lens of the pair. */
+  { +0.01539f, -0.02085f, +0.00976f, 1.004166f,
+    0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+    1, -0.000013f, -0.000001f, 1 },
+  /* 3: Zeiss Tessar 50 mm, ptlens (-0.00106042, -0.00203377, 0.00474299). */
+  { +0.00563f, -0.00788f, +0.00320f, 1.000908f,
+    0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+    1, +0.000106f, -0.000092f, 0 },
+  /* 4: Super-Takumar 50 mm, poly3 k1 = -0.0055; near-pure, tiny negative
+   * distortion with a slight barrel bias. */
+  { -0.00541f, -0.00006f, 0.0f, 0.994530f,
+    0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+    1, +0.000150f, -0.000111f, 0 },
+  /* 5: Canon FD 50 mm f/1.4, ptlens (-0.00283862, 0.00747813, -0.0157141). */
+  { -0.01985f, +0.02024f, -0.00913f, 0.991368f,
+    1, 0.7587f, 0.45f, 0.90f, 0.6113f, 1.0000f,
+    1, +0.000073f, -0.000013f, 0 },
+  /* 6: MIR-1B 37 mm, ptlens (-0.00258, 0.00265, -0.00597) at f/2.8; the
+   * strongest measured TCA of the set. */
+  { -0.00826f, +0.00642f, -0.00319f, 0.995013f,
+    1, 0.7338f, 0.45f, 0.90f, 0.6287f, 1.0000f,
+    1, +0.000717f, -0.000392f, 0 },
+  /* 7: Nikon AF-S DX 12-24 mm at 12 mm, ptlens (-0.016006, 0.024041, 0);
+   * the mustache distortion of the ultra-wide zoom. */
+  { +0.01887f, -0.01448f, +0.00356f, 1.007921f,
+    0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+    0, 0.0f, 0.0f, 0 },
+  /* 8: Zeiss Distagon T* 35 mm f/2, ptlens (0.00786, -0.02862, 0.01911). */
+  { +0.00646f, -0.02106f, +0.01026f, 0.995527f,
+    1, 0.7137f, 0.45f, 0.90f, 0.7162f, 1.0000f,
+    1, +0.000152f, +0.000143f, 0 },
+  /* 9: Zeiss Otus 85 mm, poly3 k1 = 0.001793; the modern near-perfect
+   * reference, an almost pure identity warp. */
+  { +0.00180f, -0.00001f, 0.0f, 1.001796f,
+    0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+    0, 0.0f, 0.0f, 0 },
+};
+
+#define SF_LENS_PROFILE_COUNT ((int)(sizeof SF_LENS_PROFILES / sizeof SF_LENS_PROFILES[0]))
+static_assert(sizeof SF_LENS_PROFILE_LABELS / sizeof SF_LENS_PROFILE_LABELS[0] ==
+              sizeof SF_LENS_PROFILES / sizeof SF_LENS_PROFILES[0],
+              "the lens-profile label table must match the profile table");
+
+static void sf_apply_lens_profile(sf_params_block *b, int idx)
+{
+  const sf_lens_profile *p;
+  if(idx <= 0 || idx >= SF_LENS_PROFILE_COUNT) return; /* Custom: no-op */
+  p = &SF_LENS_PROFILES[idx];
+
+  /* E2: the fitted radial coefficients, the origin scale, and everything the
+   * profile does not measure reset to neutral. */
+  b->distortion_on = 1;
+  b->distortion_type = 0;
+  b->distortion_k1 = p->k1;
+  b->distortion_k2 = p->k2;
+  b->distortion_k3 = p->k3;
+  b->distortion_cx = 0.0f;
+  b->distortion_cy = 0.0f;
+  b->distortion_squeeze = 1.0f;
+  b->distortion_twist = 0.0f;
+  b->distortion_scale_x = p->d;
+  b->distortion_scale_y = p->d;
+  b->distortion_ax = 0.0f;
+  b->distortion_ay = 0.0f;
+
+  /* E1: only when pa data was fitted; the natural-falloff inputs stay at
+   * their defaults so the amount carries the whole profile. */
+  if(p->has_vig)
+  {
+    b->vignette_on = 1;
+    b->vignette_amount = p->vig_amount;
+    b->vignette_midpoint = p->vig_mid;
+    b->vignette_softness = p->vig_soft;
+    b->vignette_mechanical = p->vig_mech;
+    b->vignette_edge_darkening = p->vig_edge;
+  }
+
+  /* E4: only when lensfun TCA data exists; edge bias 2 anchors the lensfun
+   * per-channel edge scale exactly (the radial shape difference is ~1e-5). */
+  if(p->has_tca)
+  {
+    b->chromatic_aberration_on = 1;
+    b->chromatic_aberration_lateral_amount_r = p->lat_r;
+    b->chromatic_aberration_lateral_amount_b = p->lat_b;
+    b->chromatic_aberration_edge_bias = 2.0f;
+  }
+
+  /* E3 and E6: the swirl profiles. The swirl only acts while the bokeh pass
+   * runs, so enabling it enables the bokeh too; the remaining bokeh fields
+   * keep their defaults. */
+  if(p->swirl)
+  {
+    b->bokeh_on = 1;
+    b->swirl_on = 1;
+    b->swirl_strength = 90.0f;
+  }
 }
 
 /* The settings pane: the full parameter surface in collapsible groups. */
@@ -2233,16 +2373,28 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                      "Radial darkening towards the frame corners, the way "
                      "light falls off in a lens. Default off.", &changed);
         ImGui::BeginDisabled(b->vignette_on == 0);
-        sf_row_f("Amount", &b->vignette_amount, 0.0f, 1.0f, 0.5f, "%.3f",
-                 "Overall darkening strength; 0 is off. Default 0,500.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_f("Amount", &b->vignette_amount, 0.0f, 1.0f, 0.5f, "%.3f",
+                   "Overall darkening strength; 0 is off. Default 0,500.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
         sf_row_f("Roundness", &b->vignette_roundness, 0.0f, 1.0f, 1.0f, "%.3f",
                  "Superellipse roundness of the falloff; 1 is round, 0 is "
                  "rectangular. Default 1,000.", &changed);
-        sf_row_f("Midpoint", &b->vignette_midpoint, 0.0f, 1.0f, 0.5f, "%.3f",
-                 "Where the falloff begins; 0 at the centre, 1 at the edge. "
-                 "Default 0,500.", &changed);
-        sf_row_f("Softness", &b->vignette_softness, 0.0f, 1.0f, 0.5f, "%.3f",
-                 "Feather of the falloff edge. Default 0,500.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_f("Midpoint", &b->vignette_midpoint, 0.0f, 1.0f, 0.5f, "%.3f",
+                   "Where the falloff begins; 0 at the centre, 1 at the edge. "
+                   "Default 0,500.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("Softness", &b->vignette_softness, 0.0f, 1.0f, 0.5f, "%.3f",
+                   "Feather of the falloff edge. Default 0,500.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
         sf_row_f("F-stop", &b->vignette_fstop, 0.0f, 128.0f, 0.0f, "%.2f",
                  "Aperture f-number for the natural lens falloff; 0 bypasses "
                  "it. Default 0.", &changed);
@@ -2250,50 +2402,122 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  0.0f, "%.0f",
                  "Focal length in mm for the natural lens falloff; 0 bypasses "
                  "it. Default 0.", &changed);
-        sf_row_f("Mechanical", &b->vignette_mechanical, 0.0f, 1.0f, 0.0f, "%.3f",
-                 "Mechanical vignetting from the barrel. Default 0.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_f("Mechanical", &b->vignette_mechanical, 0.0f, 1.0f, 0.0f, "%.3f",
+                   "Mechanical vignetting from the barrel. Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
         sf_row_f("Cat's eye", &b->vignette_cat_eye, 0.0f, 1.0f, 0.0f, "%.3f",
                  "Cat's-eye clipping of the falloff towards the corners. "
                  "Default 0.", &changed);
-        sf_row_f("Edge darkening", &b->vignette_edge_darkening, 0.0f, 1.0f,
-                 0.0f, "%.3f",
-                 "Extra darkening on top of the falloff, at the corners. "
-                 "Default 0.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_f("Edge darkening", &b->vignette_edge_darkening, 0.0f, 1.0f,
+                   0.0f, "%.3f",
+                   "Extra darkening on top of the falloff, at the corners. "
+                   "Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
         ImGui::EndDisabled();
       }
 
       if(sf_group_header("Lens distortion", NULL, 0, 2))
       {
-        sf_row_check("Enable lens distortion", &b->distortion_on,
-                     "Geometric warp of the frame: the Nuke radial model or "
-                     "one of the five lensfun fisheye projections. Runs "
-                     "before the gate and the vignette. Default off.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_check("Enable lens distortion", &b->distortion_on,
+                       "Geometric warp of the frame: the Nuke radial model or "
+                       "one of the five lensfun fisheye projections. Runs "
+                       "before the gate and the vignette. Default off.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int pchg = 0;
+          int prof = c->lens_profile;
+          sf_row_combo("Lens profile", &prof, SF_LENS_PROFILE_LABELS,
+                       SF_LENS_PROFILE_COUNT,
+                       "Load a measured real-lens profile (lensfun data, "
+                       "CC BY-SA 3.0) into the distortion, vignette, "
+                       "aberration and swirl fields. Custom keeps the "
+                       "current values. Cinema lenses are not in the "
+                       "library yet.", &pchg);
+          if(pchg) { c->lens_profile = prof; sf_apply_lens_profile(b, prof); changed = 1; }
+        }
         ImGui::BeginDisabled(b->distortion_on == 0);
         sf_row_combo("Type", &b->distortion_type, SF_DISTORTION_TYPE_LABELS,
                      SF_DISTORTION_TYPE_COUNT,
                      "Distortion model. Default Nuke radial.", &changed);
-        sf_row_f("K1", &b->distortion_k1, -10.0f, 10.0f, 0.0f, "%.4f",
-                 "First radial distortion coefficient. Default 0.", &changed);
-        sf_row_f("K2", &b->distortion_k2, -10.0f, 10.0f, 0.0f, "%.4f",
-                 "Second radial distortion coefficient. Default 0.", &changed);
-        sf_row_f("Centre X", &b->distortion_cx, -1.0f, 1.0f, 0.0f, "%.3f",
-                 "Distortion centre, normalised; 0 is the frame centre. "
-                 "Default 0.", &changed);
-        sf_row_f("Centre Y", &b->distortion_cy, -1.0f, 1.0f, 0.0f, "%.3f",
-                 "Distortion centre, normalised; 0 is the frame centre. "
-                 "Default 0.", &changed);
-        sf_row_f("Squeeze", &b->distortion_squeeze, 0.001f, 100.0f, 1.0f, "%.3f",
-                 "Anamorphic squeeze; 1 is none. Default 1,000.", &changed);
-        sf_row_f("Twist", &b->distortion_twist, -360.0f, 360.0f, 0.0f, "%.1f",
-                 "Twist in degrees. Default 0.", &changed);
-        sf_row_f("Scale X", &b->distortion_scale_x, 0.01f, 100.0f, 1.0f, "%.3f",
-                 "Horizontal scale; 1 is none. Default 1,000.", &changed);
-        sf_row_f("Scale Y", &b->distortion_scale_y, 0.01f, 100.0f, 1.0f, "%.3f",
-                 "Vertical scale; 1 is none. Default 1,000.", &changed);
-        sf_row_f("Asymmetric X", &b->distortion_ax, -10.0f, 10.0f, 0.0f, "%.4f",
-                 "Asymmetric (decentering) distortion X. Default 0.", &changed);
-        sf_row_f("Asymmetric Y", &b->distortion_ay, -10.0f, 10.0f, 0.0f, "%.4f",
-                 "Asymmetric (decentering) distortion Y. Default 0.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_f("K1", &b->distortion_k1, -10.0f, 10.0f, 0.0f, "%.4f",
+                   "First radial distortion coefficient. Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("K2", &b->distortion_k2, -10.0f, 10.0f, 0.0f, "%.4f",
+                   "Second radial distortion coefficient. Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("K3", &b->distortion_k3, -10.0f, 10.0f, 0.0f, "%.4f",
+                   "Third radial distortion coefficient, the r-sixth term "
+                   "that completes the fit to measured lenses. Default 0.",
+                   &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("Centre X", &b->distortion_cx, -1.0f, 1.0f, 0.0f, "%.3f",
+                   "Distortion centre, normalised; 0 is the frame centre. "
+                   "Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("Centre Y", &b->distortion_cy, -1.0f, 1.0f, 0.0f, "%.3f",
+                   "Distortion centre, normalised; 0 is the frame centre. "
+                   "Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("Squeeze", &b->distortion_squeeze, 0.001f, 100.0f, 1.0f, "%.3f",
+                   "Anamorphic squeeze; 1 is none. Default 1,000.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("Twist", &b->distortion_twist, -360.0f, 360.0f, 0.0f, "%.1f",
+                   "Twist in degrees. Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("Scale X", &b->distortion_scale_x, 0.01f, 100.0f, 1.0f, "%.3f",
+                   "Horizontal scale; 1 is none. Default 1,000.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("Scale Y", &b->distortion_scale_y, 0.01f, 100.0f, 1.0f, "%.3f",
+                   "Vertical scale; 1 is none. Default 1,000.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("Asymmetric X", &b->distortion_ax, -10.0f, 10.0f, 0.0f, "%.4f",
+                   "Asymmetric (decentering) distortion X. Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("Asymmetric Y", &b->distortion_ay, -10.0f, 10.0f, 0.0f, "%.4f",
+                   "Asymmetric (decentering) distortion Y. Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
         sf_row_f("Focal length", &b->distortion_focal_length, 0.0f, 1000.0f,
                  0.0f, "%.0f",
                  "Fisheye projection focal length in mm; used by the fisheye "
@@ -2303,11 +2527,15 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
 
       if(sf_group_header("Bokeh", NULL, 0, 2))
       {
-        sf_row_check("Enable bokeh", &b->bokeh_on,
-                     "Defocus blur with a chosen aperture shape. There is no "
-                     "depth map, so the circle of confusion follows a "
-                     "field-curvature profile from the frame centre. Runs "
-                     "before the gate. Default off.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_check("Enable bokeh", &b->bokeh_on,
+                       "Defocus blur with a chosen aperture shape. There is no "
+                       "depth map, so the circle of confusion follows a "
+                       "field-curvature profile from the frame centre. Runs "
+                       "before the gate. Default off.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
         ImGui::BeginDisabled(b->bokeh_on == 0);
         sf_row_f("Radius", &b->bokeh_radius, 0.0f, 128.0f, 24.0f, "%.1f",
                  "Peak defocus radius in pixels. Default 24.", &changed);
@@ -2339,23 +2567,39 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
 
       if(sf_group_header("Chromatic aberration", NULL, 0, 2))
       {
-        sf_row_check("Enable chromatic aberration",
-                     &b->chromatic_aberration_on,
-                     "Chromatic aberration: a per-channel lateral split plus "
-                     "a per-channel axial defocus. Runs before the gate. "
-                     "Default off.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_check("Enable chromatic aberration",
+                       &b->chromatic_aberration_on,
+                       "Chromatic aberration: a per-channel lateral split plus "
+                       "a per-channel axial defocus. Runs before the gate. "
+                       "Default off.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
         ImGui::BeginDisabled(b->chromatic_aberration_on == 0);
-        sf_row_f("Lateral R", &b->chromatic_aberration_lateral_amount_r,
-                 -0.1f, 0.1f, 0.0f, "%.4f",
-                 "Red channel radial split amount; a real lens sits within "
-                 "about +/-0,01. Default 0.", &changed);
-        sf_row_f("Lateral B", &b->chromatic_aberration_lateral_amount_b,
-                 -0.1f, 0.1f, 0.0f, "%.4f",
-                 "Blue channel radial split amount; a real lens sits within "
-                 "about +/-0,01. Default 0.", &changed);
-        sf_row_f("Edge bias", &b->chromatic_aberration_edge_bias,
-                 0.5f, 4.0f, 2.0f, "%.2f",
-                 "Radial profile exponent of the lateral split. Default 2,00.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_f("Lateral R", &b->chromatic_aberration_lateral_amount_r,
+                   -0.1f, 0.1f, 0.0f, "%.4f",
+                   "Red channel radial split amount; a real lens sits within "
+                   "about +/-0,01. Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("Lateral B", &b->chromatic_aberration_lateral_amount_b,
+                   -0.1f, 0.1f, 0.0f, "%.4f",
+                   "Blue channel radial split amount; a real lens sits within "
+                   "about +/-0,01. Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("Edge bias", &b->chromatic_aberration_edge_bias,
+                   0.5f, 4.0f, 2.0f, "%.2f",
+                   "Radial profile exponent of the lateral split. Default 2,00.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
         sf_row_f("Tangential", &b->chromatic_aberration_tangential,
                  -0.01f, 0.01f, 0.0f, "%.4f",
                  "Tangential shear (ACM style). Default 0.", &changed);
@@ -2413,14 +2657,22 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
 
       if(sf_group_header("Petzval swirl", NULL, 0, 2))
       {
-        sf_row_check("Enable Petzval swirl", &b->swirl_on,
-                     "Rotational swirl of the vintage Petzval portrait lens. "
-                     "It rides the bokeh pass, so it only shows while bokeh "
-                     "is on. Default off.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_check("Enable Petzval swirl", &b->swirl_on,
+                       "Rotational swirl of the vintage Petzval portrait lens. "
+                       "It rides the bokeh pass, so it only shows while bokeh "
+                       "is on. Default off.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
         ImGui::BeginDisabled(b->swirl_on == 0);
-        sf_row_f("Strength", &b->swirl_strength, -180.0f, 180.0f, 0.0f, "%.1f",
-                 "Rotation at the field edge in degrees; negative reverses "
-                 "the swirl. Default 0.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_f("Strength", &b->swirl_strength, -180.0f, 180.0f, 0.0f, "%.1f",
+                   "Rotation at the field edge in degrees; negative reverses "
+                   "the swirl. Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
         ImGui::EndDisabled();
       }
     }
@@ -3230,6 +3482,7 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
   g_ctx.out = block;
   g_ctx.work = *block; /* edit a copy; commit on OK only */
   g_ctx.hal_profile = 0;
+  g_ctx.lens_profile = 0;
   g_ctx.src = src;
   g_ctx.sw = sw;
   g_ctx.sh = sh;

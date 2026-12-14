@@ -218,6 +218,7 @@ static const sf_pfield sf_pfields[] =
   PF(distortion_type, PT_I32),
   PF(distortion_k1, PT_F32),
   PF(distortion_k2, PT_F32),
+  PF(distortion_k3, PT_F32),
   PF(distortion_cx, PT_F32),
   PF(distortion_cy, PT_F32),
   PF(distortion_squeeze, PT_F32),

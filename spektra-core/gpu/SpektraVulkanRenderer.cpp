@@ -1643,7 +1643,7 @@ static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kCoreFrameFloatCount = 105u;
 constexpr uint32_t kCoreFrameIntCount = 29u;
-constexpr uint32_t kCoreEffectsParamCount = 88u;
+constexpr uint32_t kCoreEffectsParamCount = 89u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
 constexpr uint32_t kCorePrintDiffusionSetCount = 2u;
@@ -5996,12 +5996,13 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   if (effectsEnabled || distortionEnabled || bokehEnabled || chromaticAberrationEnabled || comaEnabled ||
       filmBodyInCameraEnabled || filmDustPostDevEnabled || filmSprocketEnabled) {
     /* The effects parameter buffer mirrors the indices declared in
-     * SpektraEffects.comp (0..20), SpektraDistortion.comp (21..33),
-     * SpektraBokeh.comp (34..44), SpektraChromaticAberration.comp (45..55),
-     * SpektraComa.comp (56..65) and SpektraFilmBody.comp /
-     * SpektraFilmSprocket.comp (68..87). Booleans are stored as 0.0 / 1.0 and
-     * the ratio, orientation and type indices as floats so the buffer stays
-     * homogeneous. Index 87 is reserved (the F3 spare). */
+     * SpektraEffects.comp (0..20), SpektraDistortion.comp (21..33 and the
+     * k3 radial term at 88), SpektraBokeh.comp (34..44),
+     * SpektraChromaticAberration.comp (45..55), SpektraComa.comp (56..65)
+     * and SpektraFilmBody.comp / SpektraFilmSprocket.comp (68..87). Booleans
+     * are stored as 0.0 / 1.0 and the ratio, orientation and type indices as
+     * floats so the buffer stays homogeneous. Index 87 is reserved (the F3
+     * spare); index 88 is the E2 k3 radial term. */
     std::array<float, kCoreEffectsParamCount> effectsParams{};
     effectsParams[0] = params.filmGateEnabled ? 1.0f : 0.0f;
     effectsParams[1] = static_cast<float>(params.filmGateRatio);
@@ -6091,6 +6092,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     effectsParams[85] = params.filmSprocketEnabled ? 1.0f : 0.0f;
     effectsParams[86] = params.filmSprocketBaseDensity;
     effectsParams[87] = 0.0f; /* reserved: the F3 spare */
+    effectsParams[88] = params.distortionK3;
 
     if (!coreFrame.effectsParams.mapped) {
       lastError = "Vulkan effects parameter buffer is not mapped.";

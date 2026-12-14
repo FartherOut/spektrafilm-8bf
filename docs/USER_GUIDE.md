@@ -398,10 +398,16 @@ than a second strength multiplier.
   the edge of the falloff. *F-stop* and *Focal length* drive the natural
   falloff; *Mechanical* and *Cat's eye* add the wide-open look where the corners
   clip into an ellipse. *Edge darkening* is the extra corner bite.
-- *Lens distortion*: barrel, pincushion and friends. *Type* picks the model
-  (Nuke radial, the fisheye projections, rectilinear); *K1* and *K2* bend it;
+- *Lens distortion*: barrel, pincushion and friends. *Lens profile* is the
+  shortcut: it loads a measured real-lens profile (nine stills lenses, fitted
+  from the lensfun database) into the distortion, vignette, aberration and
+  swirl fields at once, as a starting point you can keep tweaking; *Custom*
+  keeps whatever the sliders hold. *Type* picks the model
+  (Nuke radial, the fisheye projections, rectilinear); *K1*, *K2* and *K3*
+  bend it radially (*K3* is the r-sixth term the measured lenses need);
   *Squeeze*, *Twist*, *Scale X/Y* and the two *Asymmetric* rows re-centre and
-  stretch it; *Focal length* feeds the projection.
+  stretch it; *Focal length* feeds the projection. Editing any row a profile
+  filled drops the combo back to *Custom*.
 - *Bokeh*: defocus with a chosen aperture shape. There is no depth map, so the
   blur follows a field-curvature profile: *Radius* is the peak blur at the
   corners and *Field power* how fast it grows towards them. *Blades*,

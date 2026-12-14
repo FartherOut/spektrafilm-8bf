@@ -340,6 +340,7 @@ struct RenderParams {
   int32_t distortionType = 0;          /* 0 Nuke radial, 1..5 fisheye projections */
   float distortionK1 = 0.0f;           /* radial distortion 1 */
   float distortionK2 = 0.0f;           /* radial distortion 2 */
+  float distortionK3 = 0.0f;           /* radial distortion 3, the r^6 term */
   float distortionCx = 0.0f;           /* distortion centre, normalised [-1, 1] */
   float distortionCy = 0.0f;
   float distortionSqueeze = 1.0f;      /* anamorphic squeeze (>= 0.001) */

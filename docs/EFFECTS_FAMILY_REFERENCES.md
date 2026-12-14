@@ -43,8 +43,8 @@ would need iteration and is not used. The Nuke radial model composes as
 `undistort(p) = c + R(twist)·S·radial(R(−twist)·(p − c))` with `c = (cx, cy)`,
 `S = diag(scaleX, scaleY)`, twist in degrees, and the radial factor
 `radial(q) = (q.x/krx, q.y/kry)` over `r2 = q.x² + q.y²`,
-`k2r2pk1 = k2·r2 + k1`, `kry = nonZero(1 + k2r2pk1·r2 + ay·q.x²)` and
-`krx = nonZero(1 + (k2r2pk1·r2 + ax·q.y²)/squeeze)`, matching `undistort_nuke`
+`poly = k1·r2 + k2·r2² + k3·r2³`, `kry = nonZero(1 + poly + ay·q.x²)` and
+`krx = nonZero(1 + (poly + ax·q.y²)/squeeze)`, matching `undistort_nuke`
 in the reference. The `nonZero` domain guard replaces any denominator whose
 magnitude is below `1e-8` by `±1e-8`, so a vanishing radial factor or a zero
 squeeze never yields a NaN. The five fisheye projections are the lensfun
@@ -53,6 +53,27 @@ half-width (18 mm), the same convention the E1 vignette uses, and the source
 radius is clipped to a sane area as in the 3DEqualizer `esa2plain` step.
 "Circular fisheye" in the OFX preset names is a lens type (circular image
 circle), not a fifth projection formula; it maps to the rectilinear slot.
+
+**Lens-profile library (implemented 2026-12-14, plan item 15).** A "Lens
+profile" combo at the top of the Lens distortion group loads nine measured
+stills lenses from the lensfun database (CC BY-SA 3.0; attribution in
+`THIRD-PARTY-NOTICES.md` §13). The lensfun coefficients are the forward map
+(ideal to distorted) and its ptlens/poly3 forms carry a linear scale at the
+origin that the shader's identity-at-origin radial family cannot represent,
+so each profile stores undistort coefficients fitted by exact linear least
+squares to the `1 + k1 r² + k2 r⁴ + k3 r⁶` undistort family, with the origin
+scale folded into Scale X / Scale Y; the k3 term (effectsParams index 88)
+completes the fit and is exactly neutral at 0. The vignetting is the
+widest-aperture pa curve fitted to E1's three-knob weight model (lenses
+without pa data leave the vignette untouched), and the lateral CA anchors
+the lensfun per-channel edge scale in E4: `s_c(r) = 1 + amount_c·r^edgeBias`
+with `edgeBias = 2` and `amount_c = (v + c + b) − 1`, which matches the
+lensfun TCA scale `r·v + r²·c + r³·b` at the edge exactly; the radial shape
+difference and the br/bb terms are of order 1e-5 and 1e-4 respectively and
+are ignored. Helios-44 and Biotar additionally enable E3 and E6 with a
+documented artistic swirl strength (lensfun carries no swirl measurement).
+Fitting method, per-profile numbers and conventions:
+`docs/LENS_SIMULATION_RESEARCH.md`.
 
 ### Vignette (~30 params)
 

@@ -392,6 +392,7 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->distortionType = b->distortion_type;
   out->distortionK1 = b->distortion_k1;
   out->distortionK2 = b->distortion_k2;
+  out->distortionK3 = b->distortion_k3;
   out->distortionCx = b->distortion_cx;
   out->distortionCy = b->distortion_cy;
   out->distortionSqueeze = b->distortion_squeeze;

@@ -298,6 +298,7 @@ void sf_params_init(sf_params_block *b)
   b->distortion_type = 0;
   b->distortion_k1 = 0.0f;
   b->distortion_k2 = 0.0f;
+  b->distortion_k3 = 0.0f;
   b->distortion_cx = 0.0f;
   b->distortion_cy = 0.0f;
   b->distortion_squeeze = 1.0f;
@@ -778,5 +779,9 @@ int sf_params_validate(const sf_params_block *b)
   if(b->film_sprocket_on < 0 || b->film_sprocket_on > 1) return 135;
   if(!(b->film_sprocket_base_density >= 0.0f && b->film_sprocket_base_density <= 1.0f) ||
      !isfinite(b->film_sprocket_base_density)) return 136;
+  /* Radial distortion 3, the r^6 term that completes the fit to the measured
+   * lensfun profiles; the same +/-10 envelope as k1 and k2. */
+  if(!(b->distortion_k3 >= -10.0f && b->distortion_k3 <= 10.0f) ||
+     !isfinite(b->distortion_k3)) return 137;
   return 0;
 }

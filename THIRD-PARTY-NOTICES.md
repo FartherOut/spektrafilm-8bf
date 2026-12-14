@@ -36,6 +36,7 @@ maintenance time without being compiled or shipped.
 | GPU renderer + parameter bridge (derivative works of the spektrafilm OFX plug-in) | GPL-3.0-or-later | `spektra-core/gpu/`, `hosts/ps8bf/src/sf_gpu_params.cpp` | Own notices kept; this file names the upstream. [§4](#4-spektrafilm-ofx--gpl-30) |
 | spektrafilm film/paper data (vendored unmodified) | GPL v3.0-era snapshot; the spectral LUT is additionally CC BY-SA 4.0 | `spektra-core/gpu/data/spektrafilm/`, embedded as build-generated resources | Author, source URL and licence notice on the About dialog; no modification note, the data is unmodified. [§2b](#2b-the-vendored-gpu-data--andrea-volpatos-spektrafilm-data) |
 | Arctic2026 spectral upsampling LUT | CC BY-SA 4.0 | `spektra-core/gpu/data/arctic2026beta04/` | Author, source URL and licence notice; the build-time conversion is a format change. [§2a](#2a-the-arctic2026-spectral-upsampling-lut--cc-by-sa-40) |
+| lensfun database data (measured lens coefficients, transcribed and fitted) | CC BY-SA 3.0 | the lens-profile table in `hosts/ps8bf/src/sf_gui_imgui.cpp` | Source, licence and the fit record in `docs/LENS_SIMULATION_RESEARCH.md`; the derived coefficients are shared under the same licence. [§13](#13-lensfun-database-data--cc-by-sa-30) |
 | Dear ImGui 1.93 (full release tree vendored, two backend files patched; built from core + Win32 / Vulkan backends) | MIT | `hosts/ps8bf/third_party/imgui/` | `LICENSE.txt` kept unmodified; full text reproduced here. [§6](#6-dear-imgui-193--mit) |
 | `imstb_rectpack.h`, `imstb_textedit.h`, `imstb_truetype.h` (inside ImGui) | public domain / MIT, dual | same tree | Header of each file states both grants; nothing further required. [§6](#6-dear-imgui-193--mit) |
 | Mallett 2019 sRGB reflectance basis | numbers are published data (Mallett & Yuksel 2019) | generated at build time from colour-science into the profile-curve tables; the retired `spektra_mallett_basis.h` has been removed | The published numbers are cited; colour-science is a build-time tool, not shipped. [§12](#12-colour-science--bsd-3-clause-build-time-only) |
@@ -396,7 +397,9 @@ Zernike and Seidel optics it illustrates is published science. The published
 optics itself (Seidel, Zernike, Petzval) is public domain and is reimplemented
 from first principles. Mitsuba 3 (BSD-3-Clause) and hyperframes (Apache-2.0)
 were evaluated and skipped or dropped; see the licence gate in the references
-document.
+document. One carve-out: the lensfun *database content* (measured lens
+coefficients, CC BY-SA 3.0) is transcribed into the shipped lens-profile
+library; see §13.
 
 E1 (Film Gate + Vignette), E2 (Lens Distortion), E3 (Bokeh), E4 (Chromatic
 Aberration), E5 (Coma) and E6 (Petzval swirl) are implemented; the exact
@@ -456,6 +459,23 @@ for Rendering with sRGB Reflectance", Eurographics Symposium on Rendering, 2019,
 colour-science at build time and embeds the result in the generated profile-curve
 tables; the renderer reads those tables, so nothing in the shipping binary depends
 on colour-science or on the retired `spektra_mallett_basis.h`.
+
+## 13. lensfun database data — CC BY-SA 3.0
+
+The built-in lens-profile library (plan item 15) transcribes measured
+distortion, TCA and vignetting coefficients for nine stills lenses from the
+[lensfun](https://github.com/lensfun/lensfun) database
+(`data/db/slr-ussr.xml`, `slr-zeiss.xml`, `slr-canon.xml`, `slr-nikon.xml`),
+(c) the lensfun authors, licensed CC BY-SA 3.0
+(`data/COPYING.CC_BY-SA_3.0`). The coefficients are not vendored verbatim:
+each profile stores undistort coefficients fitted offline to the shader's
+radial family, with the lensfun models' origin scale folded into the profile's
+scale, and the vignetting and TCA curves fitted to E1 and E4. The fitting
+method, the per-profile numbers and the conventions are recorded in
+`docs/LENS_SIMULATION_RESEARCH.md`. The derived coefficients in
+`hosts/ps8bf/src/sf_gui_imgui.cpp` are a derivative work of the database
+content and are shared under CC BY-SA 3.0 with the same attribution; no
+lensfun code is copied or linked (the algorithm side is covered by §11).
 
 ## Keeping this file honest
 

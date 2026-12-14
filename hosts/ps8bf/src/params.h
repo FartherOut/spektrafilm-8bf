@@ -251,7 +251,7 @@ typedef struct sf_params_block
   /* Effects family (E2: Lens Distortion). Defaults off, so an unedited block
    * renders exactly as before. The warp runs before the E1 pass (the lens
    * precedes the gate and the vignette). The model is the openfx-misc Nuke
-   * radial (k1/k2 + decentering cx/cy + anamorphic squeeze + twist +
+   * radial (k1/k2/k3 + decentering cx/cy + anamorphic squeeze + twist +
    * scaleX/scaleY + asymmetric ax/ay) plus the five lensfun fisheye
    * projections; "circular fisheye" in the OFX preset names is a lens type,
    * not a fifth projection formula, and maps to the rectilinear slot. */
@@ -259,6 +259,7 @@ typedef struct sf_params_block
   int32_t distortion_type;          /* 0 Nuke radial, 1..5 fisheye projections */
   float distortion_k1;              /* radial distortion 1 */
   float distortion_k2;              /* radial distortion 2 */
+  float distortion_k3;              /* radial distortion 3, the r^6 term */
   float distortion_cx;              /* distortion centre, normalised [-1, 1] */
   float distortion_cy;
   float distortion_squeeze;         /* anamorphic squeeze (>= 0.001) */

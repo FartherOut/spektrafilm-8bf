@@ -933,12 +933,14 @@ bool runDistortionRender(const char *resourceDir) {
     return n > 0 ? sum / static_cast<double>(n) : 0.0;
   };
 
-  std::vector<float> baseline, identity, radial, fisheye;
+  std::vector<float> baseline, identity, radial, k3only, fisheye;
   if (!renderWith(spektrafilm::RenderParams{}, baseline, "baseline")) {
     return false;
   }
   {
-    /* Neutral distortion: the warp must be the identity map. */
+    /* Neutral distortion: the warp must be the identity map. This also pins
+     * the k3 radial term at its default 0: the term must be exactly neutral
+     * there. */
     spektrafilm::RenderParams p;
     p.distortionEnabled = true;
     if (!renderWith(p, identity, "identity warp")) {
@@ -952,6 +954,17 @@ bool runDistortionRender(const char *resourceDir) {
     p.distortionType = 0;
     p.distortionK1 = 1.0f;
     if (!renderWith(p, radial, "radial warp")) {
+      return false;
+    }
+  }
+  {
+    /* k3-only radial warp: the r^6 term alone must warp, and its result must
+     * differ from the k1-only warp (index 88 is read, not aliased). */
+    spektrafilm::RenderParams p;
+    p.distortionEnabled = true;
+    p.distortionType = 0;
+    p.distortionK3 = 1.0f;
+    if (!renderWith(p, k3only, "k3 radial warp")) {
       return false;
     }
   }
@@ -982,6 +995,21 @@ bool runDistortionRender(const char *resourceDir) {
     return false;
   }
   std::printf("  radial warp OK (mean abs diff %g)\n", radialDiff);
+
+  /* --- k3-only warp: visibly warped, and distinct from the k1-only warp. --- */
+  const double k3Diff = meanAbsDiff(k3only, baseline);
+  if (!(k3Diff > 0.02)) {
+    std::fprintf(stderr, "k3 radial distortion did not warp the image (mean abs diff %g)\n",
+                 k3Diff);
+    return false;
+  }
+  const double k3vsRadial = meanAbsDiff(k3only, radial);
+  if (!(k3vsRadial > 0.02)) {
+    std::fprintf(stderr, "k3 radial warp matches the k1 warp (mean abs diff %g)\n",
+                 k3vsRadial);
+    return false;
+  }
+  std::printf("  k3 radial warp OK (mean abs diff %g, vs k1 %g)\n", k3Diff, k3vsRadial);
 
   /* --- Equisolid fisheye: the gradient must be warped. --- */
   const double fisheyeDiff = meanAbsDiff(fisheye, baseline);

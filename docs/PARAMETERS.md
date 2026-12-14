@@ -154,6 +154,7 @@ three never pass a slider, which is why one clamp is not enough.
    | 120-125 | F1 light leaks: flag; amount finite; type 0..4; colour r/g/b finite |
    | 126-134 | F2 dust/scratches/hairs: flag; stage 0..2; density/size/width finite; scratch count 0..16; hair flag, count 0..8, edge 0..2 |
    | 135-136 | F3 sprocket holes and film edge: flag; base density finite |
+   | 137 | E2 `distortion_k3` -10..10, finite (the r^6 radial term; the same envelope as k1/k2) |
 
    Codes 40-43 are reused: the enlarger fields (scale, offsets) share codes
    with the halation and blur-scale checks, which is why codes are documented

@@ -14,7 +14,7 @@
  *
  * The sampling map is the closed-form undistort: each output pixel samples the
  * input at undistort(output_position), so no Newton iteration is needed. The
- * model is the openfx-misc Nuke radial (k1/k2 radial + decentering cx/cy +
+ * model is the openfx-misc Nuke radial (k1/k2/k3 radial + decentering cx/cy +
  * anamorphic squeeze + twist + scaleX/scaleY + asymmetric ax/ay) composed as
  *
  *   undistort(p) = c + R(twist) * S * radial(R(-twist) * (p - c)),
@@ -56,6 +56,9 @@ const uint kDistortionScaleY = 30u;
 const uint kDistortionAx = 31u;        /* asymmetric distortion x */
 const uint kDistortionAy = 32u;        /* asymmetric distortion y */
 const uint kDistortionFocalLength = 33u; /* mm, fisheye projection */
+const uint kDistortionK3 = 88u;        /* radial distortion 3, r^6 term; the
+                                        * buffer grew from 88 to 89 slots for
+                                        * it, past the F3 spare at 87 */
 
 layout(std430, binding = 0) buffer DestinationPixels {
   vec4 destinationPixels[];
@@ -145,6 +148,7 @@ vec2 undistort(vec2 p, vec2 c) {
      * asymmetric terms ax/ay break the radial symmetry per axis. */
     const float k1 = f(kDistortionK1);
     const float k2 = f(kDistortionK2);
+    const float k3 = f(kDistortionK3);
     const float squeeze = max(f(kDistortionSqueeze), 0.001);
     const float twist = radians(f(kDistortionTwist));
     const float scaleX = f(kDistortionScaleX);
@@ -158,13 +162,17 @@ vec2 undistort(vec2 p, vec2 c) {
     /* R(-twist) * q (the reference rotate with inverse = true). */
     const vec2 w = vec2(cosT * q.x + sinT * q.y, -sinT * q.x + cosT * q.y);
 
-    /* radial(w): divide each axis by its radial factor. kry uses ay * x^2 and
-     * krx uses ax * y^2, matching undistort_nuke in the reference. */
+    /* radial(w): divide each axis by its radial factor. The polynomial is
+     * 1 + k1 r^2 + k2 r^4 + k3 r^6; k3 is the term that completes the fit to
+     * the measured lensfun ptlens profiles and is exactly neutral at 0 (the
+     * addition of k3 * r^6 with k3 == 0 cannot change the result). kry uses
+     * ay * x^2 and krx uses ax * y^2, matching undistort_nuke in the
+     * reference. */
     const float r2 = w.x * w.x + w.y * w.y;
-    const float k2r2pk1 = k2 * r2 + k1;
-    const float kry = nonZero(1.0 + (k2r2pk1 * r2 + ay * w.x * w.x));
+    const float radial = (k2 * r2 + k1) * r2 + k3 * r2 * r2 * r2;
+    const float kry = nonZero(1.0 + (radial + ay * w.x * w.x));
     const float ry = w.y / kry;
-    const float krx = nonZero(1.0 + (k2r2pk1 * r2 + ax * w.y * w.y) / squeeze);
+    const float krx = nonZero(1.0 + (radial + ax * w.y * w.y) / squeeze);
     const float rx = w.x / krx;
 
     /* Anamorphic scale, then R(twist). */

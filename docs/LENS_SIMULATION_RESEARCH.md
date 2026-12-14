@@ -136,7 +136,7 @@ database per aperture):
 | SMC Takumar 50 mm f/1.4 | 50 | poly3 k1=-0.00355 | 1.0004813 / 0.9992411 |
 | Canon FD 50 mm f/1.4 S.S.C. | 50 | ptlens a=-0.00284 b=0.00748 c=-0.01571 | 1.0000968 / 0.9998966 |
 | Industar-50-2 50 mm f/3.5 | 50 | ptlens a=-0.00315 b=0.00702 c=-0.01166 | 0.9999629 / 1.0000398 |
-| MIR-1B 37 mm f/2.8 | 37 | ptlens (two calibrations, near-neutral) | 1.0007173 / 0.9996082 |
+| MIR-1B 37 mm f/2.8 | 37 | ptlens a=-0.00258 b=0.00265 c=-0.00597 | 1.0007173 / 0.9996082 |
 | Nikon AF-S DX Zoom-Nikkor 12-24 mm f/4G | 12 | ptlens a=-0.016006 b=0.024041 c=0 | (per entry) |
 | Zeiss Distagon 35 mm f/2 ZF.2 | 35 | ptlens a=0.00786 b=-0.02862 c=0.01911 | 1.0001515 / 1.0001430 |
 | Zeiss Planar 50 mm f/1.4 ZF.2 | 50 | ptlens a=0.002 b=-0.017 c=0.021 | 1.0002343 / 0.9997046 |
@@ -199,7 +199,7 @@ Candidate library (all data points above, plus the documented-cine ones):
 
 | Profile | Family | Distortion source |
 |---|---|---|
-| Helios-44-2 58 mm | vintage Soviet | measured (ptlens) |
+| Helios-44 58 mm | vintage Soviet | measured (ptlens) |
 | Zeiss Biotar 58 mm | vintage Jena | measured (ptlens) |
 | Zeiss Tessar 50 mm | vintage Jena | measured (ptlens) |
 | Super-Takumar 50 mm | vintage Japanese | measured (poly3) |
@@ -208,20 +208,97 @@ Candidate library (all data points above, plus the documented-cine ones):
 | Nikon 12-24 mm at 12 mm | modern mustache zoom | measured (ptlens) |
 | Zeiss Distagon 35 mm | modern wide | measured (ptlens) |
 | Zeiss Otus 85 mm | modern clean tele | measured (poly3) |
-| Anamorphic 2x vintage | cinema, mumps | documented character |
-| Anamorphic 2x corrected | cinema, post-1958 | documented character |
-| Vintage cine prime | cinema, Panchro-like | documented character |
-| Modern spherical cine | cinema, clean | documented character |
+| Anamorphic 2x vintage | cinema, mumps | deferred (see Decisions) |
+| Anamorphic 2x corrected | cinema, post-1958 | deferred (see Decisions) |
+| Vintage cine prime | cinema, Panchro-like | deferred (see Decisions) |
+| Modern spherical cine | cinema, clean | deferred (see Decisions) |
 
-Twelve to fifteen entries; enough to span vintage/new, stills/cinema, and the
-full distortion range from near-zero to mustache. Each profile's E1/E3/E4
-values are fitted from the measured vignetting and TCA data where it exists
-(E3 bokeh and E6 swirl only for the swirl lenses).
+The shipped v1 library is the stills rows above (nine entries); the cinema
+rows are deferred per the Decisions below.
+
+### Decisions (2026-12-14)
+
+The user settled the four open questions:
+
+1. **Scope: library plus the k3 term** (Phase A and B together).
+2. **Placement: a combo at the top of the existing Lens distortion group.**
+3. **Licence: transcribe the measured coefficient sets with attribution** in
+   the references doc and `THIRD-PARTY-NOTICES.md`, the Arctic2026 precedent.
+4. **Cinema is cut from v1.** The library is stills-only; the cinema profiles
+   are deferred until real data turns up (lensfun covers no cine mount). The
+   candidate table above keeps them marked for the record; the shipped library
+   does not include them.
+
+Profile authoring note: the lensfun coefficients describe the forward map
+(ideal to distorted). The shader samples through the inverse map, so each
+profile stores the *undistort* coefficients, computed offline by inverting the
+forward polynomial and fitting the shader's `(1 + k1 r^2 + k2 r^4 + k3 r^6)`
+form to the inverse over the frame radius. The fit is recorded per profile in
+the source table's comments.
+
+### Fitted profiles (implemented 2026-12-14)
+
+The fit is linear least squares with no approximation in the reparametrisation.
+The lensfun forward map F has a linear scale d not equal to 1 at the origin
+(ptlens: F(r) ~ d·r with d = 1-a-b-c; poly3: F(r) ~ (1-k1)·r), while the
+shader family is the identity at the origin, so requiring
+G(s) = d·s / (1 + k1 s² + k2 s⁴ + k3 s⁶) = F⁻¹(s) over s in (0, 1] gives, with
+u = s², the linear system r_ideal·(1 + k1 u + k2 u² + k3 u³) = d·s. The linear
+scale d is folded into the profile's Scale X / Scale Y (the shader applies the
+scale after the radial division). The forward models are taken from the
+lensfun source (`libs/lensfun/lens.cpp`): poly3 r_d = r(1-k1+k1 r²), ptlens
+r_d = r(a r³ + b r² + c r + 1-a-b-c), TCA per channel
+r_d = r³·b + r²·c + r·v, pa illumination = 1 + k1 r² + k2 r⁴ + k3 r⁶.
+
+| Profile | d | k1 | k2 | k3 | dist err | Vignette (A, mid, soft, mech, edge; err; aperture) | TCA lat R / B |
+|---|---|---|---|---|---|---|---|
+| Helios-44 58 mm | 1.006343 | +0.01486 | -0.01477 | +0.00633 | 7.8e-05 | 0.6287, 0.45, 0.90, 0.6462, 1.0; 2.6e-02; f/2 | +0.000070 / -0.000172 |
+| Zeiss Biotar 58 mm | 1.004166 | +0.01539 | -0.02085 | +0.00976 | 1.3e-04 | no pa data | -0.000013 / -0.000001 |
+| Zeiss Tessar 50 mm | 1.000908 | +0.00563 | -0.00788 | +0.00320 | 3.9e-05 | no pa data | +0.000106 / -0.000092 |
+| Super-Takumar 50 mm | 0.994530 | -0.00541 | -0.00006 | 0 | 2.9e-10 | no pa data | +0.000150 / -0.000111 |
+| Canon FD 50 mm | 0.991368 | -0.01985 | +0.02024 | -0.00913 | 1.2e-04 | 0.7587, 0.45, 0.90, 0.6113, 1.0; 3.2e-02; f/1.4 | +0.000073 / -0.000013 |
+| MIR-1B 37 mm | 0.995013 | -0.00826 | +0.00642 | -0.00319 | 4.2e-05 | 0.7338, 0.45, 0.90, 0.6287, 1.0; 3.1e-02; f/2.8 | +0.000717 / -0.000392 |
+| Nikon 12-24 mm at 12 mm | 1.007921 | +0.01887 | -0.01448 | +0.00356 | 2.8e-05 | no pa data | none |
+| Zeiss Distagon 35 mm | 0.995527 | +0.00646 | -0.02106 | +0.01026 | 1.3e-04 | 0.7137, 0.45, 0.90, 0.7162, 1.0; 4.5e-02; f/2 | +0.000152 / +0.000143 |
+| Zeiss Otus 85 mm | 1.001796 | +0.00180 | -0.00001 | 0 | 3.2e-12 | no pa data | none |
+
+Distortion errors are in the ideal-radius units over the frame, so the worst
+profile is off by 1.3e-4 of the half-diagonal: sub-pixel at any sane resolution.
+The distortion coefficients are O(0.02), well inside the ±10 slider range.
+
+Conventions recorded with the fit:
+
+- **Vignette**: E1's base ramp, mechanical falloff and edge darkening fitted to
+  the widest-aperture pa curve (roundness 1, cos⁴ natural falloff bypassed at
+  its defaults). E1's three-knob weight model cannot track the pa curve exactly
+  between the mid-field and the corners; the recorded errors are the sum of
+  squared intensity differences over 21 samples, and the edge darkening lands
+  on its 1.0 ceiling for all four lenses with pa data. Lenses without pa data
+  leave the vignette fields untouched.
+- **TCA**: E4's lateral model s_c(r) = 1 + amount_c·r^edgeBias with edgeBias 2
+  anchors the lensfun per-channel edge scale (v + c + b) exactly; the radial
+  shape difference (lensfun's cubic versus E4's quadratic) is of order 1e-5 and
+  the amounts themselves are of order 1e-4, imperceptible at display scale, so
+  the br/bb barrel terms are ignored. The convention is recorded in the
+  references doc.
+- **Swirl**: Helios-44 and Biotar enable E3 and E6 with the swirl strength at
+  90 degrees of edge rotation. lensfun carries no swirl measurement; the
+  strength and direction are an artistic approximation of the character,
+  documented as such in the GUI tooltip and the source table.
+- **Source data**: the Helios entry is the base KMZ Helios-44 58 mm f/2 (the
+  ptlens coefficients in `slr-ussr.xml`), not the later -2/-4 variants.
+
+The data is transcribed from the lensfun database under CC BY-SA 3.0 with
+attribution in `THIRD-PARTY-NOTICES.md` and the references doc; the fitting
+script and its output are kept out of the repository (the numbers above and in
+the source table are the record).
 
 ### Phase B: model completion
 
-- Add the k3 radial term (one new effectsParams index, shader, bridge, GUI
-  slider), making the radial model exactly ptlens-compatible.
+- ~~Add the k3 radial term (one new effectsParams index, shader, bridge, GUI
+  slider), making the radial model exactly ptlens-compatible.~~ Done 2026-12-14:
+  index 88, the r^6 term inside both per-axis radial factors, exactly neutral
+  at 0 (the identity render test is bit-identical), ±10 validation.
 - Optional: anamorphic non-uniformity (mumps) as a squeeze-versus-radius
   term in the type-0 model.
 - Keep the five fisheye projections untouched.
@@ -233,25 +310,21 @@ values are fitted from the measured vignetting and TCA data where it exists
 - `docs/PARAMETERS.md`: the k3 range and the profile table.
 - GPU render test cases: each library profile renders a test image and the
   output is checked for the expected signature (mustache sign flip, barrel
-  direction, vignetting strength); the existing distortion cases stay.
+  direction, vignetting strength); the existing distortion cases stay. The k3
+  term is covered (warp-only and k3-versus-k1 distinctness cases); the
+  per-profile signature cases are still open.
 - Gates as always: `run.sh` plus `build-mingw.sh`, zero warnings, entry and
   imports unchanged.
 
-## Open questions (for the user)
+## Open questions (settled 2026-12-14, see Phase A Decisions)
 
-1. **Scope.** Library only (Phase A, no shader change, profiles fitted to the
-   current two-term model), or A plus B (k3 term, exact ptlens compatibility)?
-   B is a small change and makes the data land exactly; A alone ships sooner.
-2. **The library's place.** As a combo inside the existing lens effects group
-   (proposed), or as its own group, or as built-in entries in the existing
-   Presets group (which is user-saved JSON today)?
-3. **Licence posture for the data.** The lensfun database is CC BY-SA 3.0.
-   Transcribed coefficient sets with attribution in the references doc and
-   `THIRD-PARTY-NOTICES.md` follow the Arctic2026 precedent (data, not code).
-   Confirm this is acceptable, or restrict the library to independently
-   measured/literature values.
-4. **Cine profiles without measurements.** The three cinema entries rest on
-   documented character, not data. Acceptable as "in the spirit of", or cut?
+1. **Scope.** Settled: library plus the k3 term (Phase A and B together).
+2. **The library's place.** Settled: a combo at the top of the existing lens
+   effects group.
+3. **Licence posture for the data.** Settled: transcribe the measured
+   coefficient sets with attribution, the Arctic2026 precedent.
+4. **Cine profiles without measurements.** Settled: cut from v1, stills-only
+   library; cinema deferred until real data turns up.
 
 ## References
 
