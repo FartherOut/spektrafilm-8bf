@@ -464,10 +464,12 @@ than a second strength multiplier.
   scratches. *Hairs* adds the few curled hairs stuck in the gate during
   loading, with their own count and which edge they hug; they only render under
   the main switch.
-- *Sprocket holes and film edge*: turns the edge margin into a film strip, as a
-  scan with margins does: *Base density* tints the film base and the 35mm
-  perforation rows are punched through it. The image area is untouched, and the
-  canvas has to span the film width for the margins to exist.
+- *Sprocket holes and film edge*: models the film body outside the image the
+  way a border scan records it: the perforations glow with the scanner lamp,
+  the clear rebate transmits it, edge burn glows around the punched holes and
+  the holder reads dark beyond the film edge. *Base density* sets how dense
+  the rebate base is. The image area is untouched, and the canvas has to span
+  the film width for the margins to exist.
 
 ## A sensible order of work
 

@@ -2861,15 +2861,18 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         ImGui::PushID("Sprocket holes and film edge");
         sf_row_check("Enable sprocket holes and film edge",
                      &b->film_sprocket_on,
-                     "Presentation overlay in the edge margin: tints the film "
-                     "base and punches the 35mm perforation rows through it. "
-                     "Assumes the canvas spans the film width, as a scan with "
-                     "margins does; the image area is untouched. Default off.",
+                     "Transmission-scan model of the film body outside the "
+                     "image: lamp-white perforations, clear-base rebate, edge "
+                     "burn around the punched holes and the dark holder beyond "
+                     "the film edge. Assumes the canvas spans the film width, "
+                     "as a scan with margins does; the image area is untouched. "
+                     "Default off.",
                      &changed);
         ImGui::BeginDisabled(b->film_sprocket_on == 0);
         sf_row_f("Base density", &b->film_sprocket_base_density,
                  0.0f, 1.0f, 0.0f, "%.3f",
-                 "Tint density of the film base in the margin. Default 0.", &changed);
+                 "Base absorption of the rebate: 0 is clear bright base, 1 a "
+                 "dense dark rebate. Default 0.", &changed);
         ImGui::EndDisabled();
         ImGui::PopID();
       }

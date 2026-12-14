@@ -2,12 +2,20 @@
 /* SpektraFilmSprocket.comp -- the film-body effects family (F3: Sprocket Holes
  * and Film Edge).
  *
- * A presentation overlay in the edge margins, run at the end of the chain
+ * A transmission-scan model of the film body, run at the end of the chain
  * (after the E1 pass, before the format convert), reading and writing the
- * destination buffer in place. It renders the transport features of KS-1870
- * 135 (35 mm) still film outside the image area: the film base tint across the
- * edge margins and the perforation row punched through them, exactly like the
- * E-family passes that precede it in the chain.
+ * destination buffer in place. It models what a border scan of KS-1870 135
+ * (35 mm) still film records outside the image area, not a flat sticker:
+ *
+ * - the perforations: the scanner lamp seen straight through, a clipped
+ *   white with lamp flicker;
+ * - the rebate: the clear base transmitting the lamp, a bright slightly
+ *   warm grey, the density control standing in for base absorption;
+ * - edge burn: light scattering off the rough punched edge, glowing around
+ *   each hole and modulated by the punch irregularity, with a fainter
+ *   light-piping term running along the base;
+ * - the film edge: a thin bright wrap rim at the cut edge, then the dark
+ *   scanner holder beyond it.
  *
  * The geometry is the KS-1870 135 format, fact-checked 2026-12-13 against
  * SMPTE 56-2005, the Kodak 135 specifications, the ISO 1007 preview geometry
@@ -18,9 +26,8 @@
  * portrait frame gets them left and right; about eight perforations span the
  * 36 mm frame length along each edge (36 / 4.75 = 7.6).
  *
- * The overlay assumes the canvas spans the film width, as a scan with margins
- * does: the band between the image edge and the frame edge carries the base
- * tint and the perforations. Pixels inside the image area are left untouched.
+ * The canvas spans the film width plus a holder margin each side, as a scan
+ * with margins does. Pixels inside the image area are left untouched.
  *
  * Indexing follows the vendored ScannerPost convention: the active rect is the
  * sub-rectangle of the tile buffer that needs processing, and full-frame pixel
@@ -37,6 +44,10 @@ const float kPerfLengthMm = 2.794;   /* along the transport */
 const float kPerfHeightMm = 1.981;   /* across the film width */
 const float kPerfRadiusMm = 0.51;    /* corner fillet */
 const float kPerfPitchMm = 4.750;
+const float kHolderMm = 1.2;         /* dark scanner holder beyond the film edge */
+/* The perforation row centre, from the film centre: the standard's 25.37 mm
+ * between the inner edges puts the inner edge 0.685 mm outside the image. */
+const float kPerfCentreMm = 12.685 + kPerfHeightMm * 0.5;
 
 /* Film-body parameter indices (the effects parameter buffer, 85..87). */
 const uint kFilmSprocketEnabled = 85u;
@@ -87,6 +98,23 @@ bool flag(uint index) {
   return effectsParams[index] > 0.5;
 }
 
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  const float a = hash12(i);
+  const float b = hash12(i + vec2(1.0, 0.0));
+  const float c = hash12(i + vec2(0.0, 1.0));
+  const float d = hash12(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
 void main() {
   const uvec2 activeGid = gl_GlobalInvocationID.xy;
   const uint activeWidth = params.activeWidth == 0u ? params.width : params.activeWidth;
@@ -115,23 +143,21 @@ void main() {
   const float transportPx = transportX ? p.x : p.y;
   const float acrossTotalPx = transportX ? dims.y : dims.x;
   const float transportTotalPx = transportX ? dims.x : dims.y;
-  /* The film width spans the short axis, so the canvas maps acrossTotalPx
-   * pixels to kFilmWidthMm millimetres. */
-  const float mmPerPx = kFilmWidthMm / acrossTotalPx;
+  /* The canvas spans the film width plus a holder margin each side, as a
+   * border scan does, so acrossTotalPx pixels map to kFilmWidthMm plus two
+   * kHolderMm millimetres. */
+  const float mmPerPx = (kFilmWidthMm + 2.0 * kHolderMm) / acrossTotalPx;
   const float acrossMm = acrossPx * mmPerPx;
   const float transportMm = transportPx * mmPerPx;
 
-  /* Distance from the frame centre along the film width, in millimetres. The
-   * image area spans +/- 12 mm; everything outside it is edge margin. */
-  const float centreMm = kFilmWidthMm * 0.5;
-  const float imageHalfMm = kImageHeightMm * 0.5;
+  /* Distance from the film centre along the film width, in millimetres. The
+   * image area spans +/- 12 mm; everything outside it is the film body the
+   * scanner sees: rebate, perforations, film edge and the holder beyond. */
+  const float centreMm = (kFilmWidthMm + 2.0 * kHolderMm) * 0.5;
   const float distFromCentreMm = abs(acrossMm - centreMm);
-  if (distFromCentreMm <= imageHalfMm) {
+  if (distFromCentreMm <= kImageHeightMm * 0.5) {
     return;
   }
-
-  /* The film base across the margin, punched through by the perforations. */
-  vec3 colour = vec3(clamp(f(kFilmSprocketBaseDensity), 0.0, 1.0));
 
   /* The perforation row: n holes centred along the transport axis, about
    * eight across a 36 mm frame length (36 / 4.75 = 7.6). The count comes
@@ -143,18 +169,51 @@ void main() {
   const float rowStartMm = (transportTotalMm - (nPerfs - 1.0) * kPerfPitchMm) * 0.5;
   const float nearestMm = rowStartMm + clamp(round((transportMm - rowStartMm) / kPerfPitchMm), 0.0, nPerfs - 1.0) * kPerfPitchMm;
   const float dxMm = abs(transportMm - nearestMm);
+  const float dyMm = distFromCentreMm - kPerfCentreMm;
 
-  /* The perforation centre sits midway through the margin band, measured as a
-   * distance from the frame centre along the film width. */
-  const float perfCentreAcrossMm = centreMm - (centreMm - imageHalfMm) * 0.5;
-  const float dyMm = abs(distFromCentreMm - perfCentreAcrossMm);
-
-  /* Rounded-rectangle signed distance in millimetres, one pixel of edge
-   * softness for a clean hole. */
-  const vec2 q = vec2(dxMm, dyMm) - vec2(kPerfLengthMm * 0.5 - kPerfRadiusMm, kPerfHeightMm * 0.5 - kPerfRadiusMm);
-  const float dMm = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - kPerfRadiusMm;
+  /* Rounded-rectangle signed distance in millimetres. The punched edge is
+   * not clean, so a slow noise perturbs it by a few hundredths of a
+   * millimetre; one pixel of edge softness keeps the hole crisp. */
+  const float edgeRough = 0.05 * (vnoise(vec2(transportMm * 6.0, distFromCentreMm * 6.0)) - 0.5);
+  const vec2 q = vec2(dxMm, abs(dyMm)) - vec2(kPerfLengthMm * 0.5 - kPerfRadiusMm, kPerfHeightMm * 0.5 - kPerfRadiusMm);
+  const float dMm = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - kPerfRadiusMm + edgeRough;
   const float hole = 1.0 - smoothstep(-0.5 * mmPerPx, 0.5 * mmPerPx, dMm);
-  colour = mix(colour, vec3(0.0), hole);
+
+  /* --- transmission-scan model, display-referred luminance --- */
+  const float density = clamp(f(kFilmSprocketBaseDensity), 0.0, 1.0);
+
+  /* Rebate: the clear base transmits the lamp, so it reads as a bright
+   * slightly warm grey; the density control stands in for base absorption
+   * and scanner flare. A slow noise gives the base its unevenness. */
+  const float rebateLum = (0.80 - 0.55 * density) * (1.0 + 0.05 * (vnoise(p * 0.35) - 0.5));
+  vec3 colour = vec3(rebateLum) * vec3(1.0, 0.96, 0.91);
+
+  /* Edge burn: light scattering off the rough punched edge glows around the
+   * hole, strongest close to it, modulated by the punch irregularity so the
+   * burn is not uniform; a wider, fainter light-piping term runs along the
+   * base. Both fade inside the hole. */
+  const float side = dyMm >= 0.0 ? 1.0 : -1.0;
+  const float punchJitter = 0.55 + 0.90 * vnoise(vec2(transportMm * 2.5, distFromCentreMm * 2.5 + side * 11.7));
+  const float outDist = max(dMm, 0.0);
+  const float burn = (0.28 * punchJitter * exp(-outDist / 0.35)
+                      + 0.07 * exp(-outDist / 1.10)) * (1.0 - hole);
+  colour += burn * vec3(1.0, 0.97, 0.92);
+
+  /* The perforation itself: the scanner lamp seen straight through, so a
+   * clipped white with a flicker of lamp noise. */
+  const float holeLum = 0.97 + 0.03 * hash12(vec2(transportMm, distFromCentreMm));
+  colour = mix(colour, vec3(holeLum), hole);
+
+  /* Film edge: a thin bright wrap rim just inside the cut edge where light
+   * wraps around it, then the dark holder beyond, with a faint scatter
+   * glow falling off into it. */
+  const float filmHalfMm = kFilmWidthMm * 0.5;
+  const float rim = 0.3 * exp(-pow((distFromCentreMm - (filmHalfMm - 0.12)) / 0.10, 2.0));
+  colour += rim * vec3(1.0, 0.98, 0.95);
+  const float holder = 0.02 + 0.12 * exp(-max(distFromCentreMm - filmHalfMm, 0.0) / 0.25)
+                       + 0.005 * (hash12(vec2(transportMm, distFromCentreMm)) - 0.5);
+  const float edgeMask = smoothstep(filmHalfMm - 0.12, filmHalfMm + 0.02, distFromCentreMm);
+  colour = mix(colour, vec3(holder), edgeMask);
 
   vec4 pixel = destinationPixels[index];
   pixel.rgb = colour;

@@ -522,10 +522,21 @@ rectangle with a 0.51 mm corner fillet. The transport runs along the frame's
 long axis, so about eight perforations span the 36 mm frame length along each
 edge (36 / 4.75 ≈ 7.6); the earlier "three per frame along each edge" line in
 `docs/DEVELOPMENT_PLAN.md` was a motion-picture notation mix-up and is fixed.
-F3 is a presentation overlay in the edge margin, run at the end of the chain
-like the E-family passes: it assumes the canvas spans the film width, as a
-scan with margins does, tints the base across the margin band and punches the
-perforation rows through it. Pixels inside the image area are left untouched.
+F3 is a transmission-scan model of the film body, run at the end of the chain
+like the E-family passes: it assumes the canvas spans the film width plus a
+holder margin each side, as a border scan does, and renders what the scanner
+records outside the image area, not a flat sticker. The perforations show the
+lamp straight through, a clipped white with lamp flicker; the clear base of
+the rebate transmits the lamp and reads as a bright slightly warm grey, the
+base-density control standing in for base absorption; light scattering off the
+rough punched edge glows around each hole as edge burn, modulated by the punch
+irregularity, with a fainter light-piping term along the base; the cut film
+edge carries a thin bright wrap rim and beyond it the holder reads near black.
+Pixels inside the image area are left untouched. Research notes 2026-12-14:
+the border-scan look (bright perforations over a clear rebate) is what
+transmitted-light scanners record, per the border-scanning guides; light
+piping along the base near the perforations is a documented film fault; the
+punched edge is rough, which is the physical source of the edge-burn halo.
 Edge markings (frame numbers, edge codes) and the other gauges (120, 110,
 motion-picture KS/BH) are later extensions; 135 is the only format for the
 first cut.

@@ -2152,14 +2152,13 @@ bool runFilmRender(const char *resourceDir) {
     }
   }
   {
-    /* F3: the sprocket overlay tints the edge margins outside the image area
-     * and leaves the centre untouched. The frame is 64x48 and spans the
-     * 34.98 mm film width across the short axis, so the margin bands are the
-     * outer 8 px top and bottom (the image area spans the middle 24 mm). */
+    /* F3: the transmission-scan film body outside the image area. The
+     * uniform grey scene keeps the rebate, holes and holder readable against
+     * a flat field. */
     spektrafilm::RenderParams p;
     p.filmSprocketEnabled = true;
     p.filmSprocketBaseDensity = 0.5f;
-    if (!renderWith(checker, p, sprocketed, "sprocketed")) {
+    if (!renderWith(grey, p, sprocketed, "sprocketed")) {
       return false;
     }
   }
@@ -2204,15 +2203,35 @@ bool runFilmRender(const char *resourceDir) {
     std::fclose(f);
     std::printf("  film-body dump written to %s\n", path);
   }
+  if (const char *dump = std::getenv("SPEKTRAFILM_DUMP_PPM"); dump != nullptr && *dump != '\0') {
+    char path[512];
+    std::snprintf(path, sizeof(path), "%s.sprocket", dump);
+    std::FILE *f = std::fopen(path, "wb");
+    if (f == nullptr) {
+      std::fprintf(stderr, "cannot open PPM dump %s\n", path);
+      return false;
+    }
+    std::fprintf(f, "P6\n%d %d\n255\n", width, height);
+    for (size_t i = 0; i < sprocketed.size(); i += 4) {
+      unsigned char px[3];
+      for (int c = 0; c < 3; ++c) {
+        const float clamped = std::min(std::max(sprocketed[i + static_cast<size_t>(c)], 0.0f), 1.0f);
+        px[c] = static_cast<unsigned char>(lroundf(clamped * 255.0f));
+      }
+      std::fwrite(px, 1, 3, f);
+    }
+    std::fclose(f);
+    std::printf("  sprocket dump written to %s\n", path);
+  }
 
   /* Compute every diagnostic first, then assert, so a failure still prints
    * the full distribution. The leak's centre band is the middle half of the
    * frame, far from every edge, so a narrow edge burn leaves it untouched. */
   /* Edge bands scale with the frame: an eighth of the short axis at 64x48 is
-   * 8 px, and the sprocket margin (the 5.49 mm each side of a 34.98 mm film
-   * width) is about 15.7% of the frame height. */
+   * 8 px, and the film body outside the image (rebate plus holder, 6.69 mm
+   * each side of a 37.38 mm canvas) is about 17.9% of the frame height. */
   const int edgeBand = std::max(2, height / 6);
-  const int margin = std::max(1, static_cast<int>(height * 0.157f + 0.5f));
+  const int margin = std::max(1, static_cast<int>(height * 0.179f + 0.5f));
   const double leakTop = bandMeanAbsDiff(leaked, baselineGrey, 0, 0, width, edgeBand);
   const double leakBottom = bandMeanAbsDiff(leaked, baselineGrey, 0, height - edgeBand, width, height);
   const double leakLeft = bandMeanAbsDiff(leaked, baselineGrey, 0, 0, edgeBand, height);
@@ -2231,17 +2250,31 @@ bool runFilmRender(const char *resourceDir) {
   double hairMin = 0.0, hairMax = 0.0;
   minMaxDiff(hairy, baselineGrey, hairMin, hairMax);
 
-  const double sprocketTop = bandMeanAbsDiff(sprocketed, baseline, 0, 0, width, margin);
-  const double sprocketBottom = bandMeanAbsDiff(sprocketed, baseline, 0, height - margin, width, height);
-  const double sprocketCentre = bandMeanAbsDiff(sprocketed, baseline, margin, height / 4,
+  const double sprocketTop = bandMeanAbsDiff(sprocketed, baselineGrey, 0, 0, width, margin);
+  const double sprocketBottom = bandMeanAbsDiff(sprocketed, baselineGrey, 0, height - margin, width, height);
+  const double sprocketCentre = bandMeanAbsDiff(sprocketed, baselineGrey, margin, height / 4,
                                                 width - margin, height - height / 4);
+
+  /* Absolute luminance in the top margin band: the holes must read as lamp
+   * white and the holder beyond the film edge as near black. */
+  double holeBright = 0.0, holderDark = 1.0;
+  for (int y = 0; y < margin; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+      const double lum = (static_cast<double>(sprocketed[i]) +
+                          static_cast<double>(sprocketed[i + 1]) +
+                          static_cast<double>(sprocketed[i + 2])) / 3.0;
+      holeBright = std::max(holeBright, lum);
+      holderDark = std::min(holderDark, lum);
+    }
+  }
 
   std::printf("  diagnostics: leak edge %g (t %g b %g l %g r %g) centre %g | "
               "dust mean %g min %g max %g | scratch min %g max %g | "
-              "sprocket top %g bottom %g centre %g\n",
+              "sprocket top %g bottom %g centre %g | hole %g holder %g\n",
               leakEdge, leakTop, leakBottom, leakLeft, leakRight, leakCentre,
               dustMean, dustMin, dustMax, scratchMin, scratchMax,
-              sprocketTop, sprocketBottom, sprocketCentre);
+              sprocketTop, sprocketBottom, sprocketCentre, holeBright, holderDark);
 
   /* --- F1: the leak must appear and concentrate at a frame edge. --- */
   if (!(leakEdge > 0.02 && leakCentre < leakEdge / 5.0)) {
@@ -2276,16 +2309,24 @@ bool runFilmRender(const char *resourceDir) {
   }
   std::printf("  in-camera hairs OK (min %g)\n", hairMin);
 
-  /* --- F3: the edge margins must change and the centre must not. --- */
+  /* --- F3: the film body must change the margins, leave the centre alone,
+   * show lamp-white holes and a near-black holder. --- */
   if (!(sprocketTop > 0.05 && sprocketBottom > 0.05 && sprocketCentre < 1e-5)) {
     std::fprintf(stderr,
-                 "sprocket overlay did not stay in the edge margins "
+                 "film body did not stay in the edge margins "
                  "(top %g, bottom %g, centre %g)\n",
                  sprocketTop, sprocketBottom, sprocketCentre);
     return false;
   }
-  std::printf("  sprocket overlay OK (top %g, bottom %g, centre %g)\n",
-              sprocketTop, sprocketBottom, sprocketCentre);
+  if (!(holeBright > 0.85 && holderDark < 0.08)) {
+    std::fprintf(stderr,
+                 "film body lacks lamp-white holes or a dark holder "
+                 "(hole %g, holder %g)\n",
+                 holeBright, holderDark);
+    return false;
+  }
+  std::printf("  film-body scan OK (top %g, bottom %g, centre %g, hole %g, holder %g)\n",
+              sprocketTop, sprocketBottom, sprocketCentre, holeBright, holderDark);
 
   std::printf("film render OK\n");
   (void)resourceDir;
