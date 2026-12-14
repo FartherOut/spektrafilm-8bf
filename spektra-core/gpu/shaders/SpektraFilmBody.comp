@@ -242,9 +242,10 @@ vec2 dustAndHairOcclusion(vec2 p, vec2 dims) {
   const uint hairSeed = mixSeed(dustSeed, 0x51ed270bu);
   const int hairEdge = int(f(kFilmHairEdge) + 0.5);
   /* Hair width 30..60 um through the KS-1870 film-width scale, with a
-   * sub-pixel floor so a hair stays visible on small frames. */
+   * sub-pixel floor so a hair stays visible on small frames. umPerPx is
+   * micrometres per pixel, so the micrometre width divides by it directly. */
   const float umPerPx = 34.98 * 1000.0 / dims.y;
-  const float hairWidthPx = max((30.0 + 30.0 * rand01(hairSeed ^ 0x0a5b3cd1u)) * 1.0e-3 / umPerPx, 0.9);
+  const float hairWidthPx = max((30.0 + 30.0 * rand01(hairSeed ^ 0x0a5b3cd1u)) / umPerPx, 0.9);
   for (uint i = 0u; i < 8u; ++i) {
     if (float(i) >= hairCount || !flag(kFilmHairEnabled)) {
       break;
@@ -257,21 +258,29 @@ vec2 dustAndHairOcclusion(vec2 p, vec2 dims) {
     const vec2 perp = normalize(vec2(-(p2 - p0).y, (p2 - p0).x) + vec2(1.0e-6, 0.0));
     const vec2 p1 = mid + perp * (rand01(seed ^ 0xc2b2ae35u) - 0.5) * 0.35 * length(p2 - p0);
 
-    /* Distance to the quadratic Bezier, sampled as a polyline. */
+    /* Distance to the quadratic Bezier, sampled as a polyline of segments: the
+     * distance runs to the segment between consecutive samples, not to the
+     * samples themselves, or a hair renders as a chain of dots instead of a
+     * continuous strand. */
     float bestDist = 1.0e9;
     vec2 bestPoint = p0;
     vec2 bestTangent = vec2(1.0, 0.0);
-    const int samples = 20;
-    for (int s = 0; s <= samples; ++s) {
+    const int samples = 24;
+    vec2 prev = p0;
+    for (int s = 1; s <= samples; ++s) {
       const float t = float(s) / float(samples);
       const float u = 1.0 - t;
       const vec2 point = u * u * p0 + 2.0 * u * t * p1 + t * t * p2;
-      const float dist = length(p - point);
+      const vec2 ab = point - prev;
+      const float h = clamp(dot(p - prev, ab) / max(dot(ab, ab), 1.0e-9), 0.0, 1.0);
+      const vec2 closest = prev + ab * h;
+      const float dist = length(p - closest);
       if (dist < bestDist) {
         bestDist = dist;
-        bestPoint = point;
-        bestTangent = normalize(2.0 * u * (p1 - p0) + 2.0 * t * (p2 - p1) + vec2(1.0e-6, 0.0));
+        bestPoint = closest;
+        bestTangent = normalize(ab + vec2(1.0e-6, 0.0));
       }
+      prev = point;
     }
 
     const float body = 1.0 - smoothstep(hairWidthPx * 0.4, hairWidthPx, bestDist);
@@ -299,7 +308,7 @@ float postDevAbrasion(vec2 p, vec2 dims) {
   /* The frame length stands in for the 36 mm 135 frame width, so the scratch
    * width in micrometres maps to pixels through the same KS-1870 scale. */
   const float umPerPx = 36.0 * 1000.0 / dims.x;
-  const float widthPx = max(f(kFilmScratchWidthUm) * 1.0e-3 / umPerPx, 0.7);
+  const float widthPx = max(f(kFilmScratchWidthUm) / umPerPx, 0.7);
   float lift = 0.0;
   for (uint i = 0u; i < 16u; ++i) {
     if (float(i) >= count) {
@@ -314,13 +323,19 @@ float postDevAbrasion(vec2 p, vec2 dims) {
     const vec2 perp = normalize(vec2(-(b - a).y, (b - a).x) + vec2(1.0e-6, 0.0));
     const vec2 control = mid + perp * (rand01(scratchSeed ^ 0x6c078965u) - 0.5) * 0.12 * length(b - a);
 
+    /* Segment distance for the same reason as the hairs: point distance would
+     * render the scratch as a chain of dots. */
     float bestDist = 1.0e9;
-    const int samples = 10;
-    for (int s = 0; s <= samples; ++s) {
+    const int samples = 12;
+    vec2 prev = a;
+    for (int s = 1; s <= samples; ++s) {
       const float t = float(s) / float(samples);
       const float u = 1.0 - t;
       const vec2 point = u * u * a + 2.0 * u * t * control + t * t * b;
-      bestDist = min(bestDist, length(p - point));
+      const vec2 ab = point - prev;
+      const float h = clamp(dot(p - prev, ab) / max(dot(ab, ab), 1.0e-9), 0.0, 1.0);
+      bestDist = min(bestDist, length(p - (prev + ab * h)));
+      prev = point;
     }
     const float coverage = 1.0 - smoothstep(widthPx * 0.35, widthPx, bestDist);
     lift += 0.45 * coverage * (0.6 + 0.4 * rand01(scratchSeed ^ 0x7a3d1f5bu));

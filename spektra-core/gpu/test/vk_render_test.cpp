@@ -1961,7 +1961,19 @@ bool runFilmRender(const char *resourceDir) {
     return false;
   }
 
-  const int width = 64, height = 48;
+  /* The default 64x48 frame keeps the pass fast, but the film-body geometry
+   * (hair and scratch widths in micrometres) only reaches a visible width on
+   * a frame large enough that a micrometre is more than a pixel: the size
+   * override exists so the effect can be inspected and dumped at a realistic
+   * resolution without touching the assertions below. */
+  int width = 64, height = 48;
+  if (const char *size = std::getenv("SPEKTRAFILM_FILM_SIZE"); size != nullptr && *size != '\0') {
+    int w = 0, h = 0;
+    if (std::sscanf(size, "%dx%d", &w, &h) == 2 && w >= 64 && h >= 48) {
+      width = w;
+      height = h;
+    }
+  }
 
   /* Two scenes. The checkerboard (3 px cells, bright 1.0 / dark 0.0) keeps
    * every region busy for the sparse effects. The leak concentration check
@@ -2068,7 +2080,8 @@ bool runFilmRender(const char *resourceDir) {
     }
   };
 
-  std::vector<float> baselineGrey, baseline, leaked, dusty, scratched, sprocketed;
+  std::vector<float> baselineGrey, baseline, leaked, dusty, scratched, hairy, sprocketed,
+      filmBody;
   {
     /* Baselines: the film-body family off, once per scene. */
     spektrafilm::RenderParams p;
@@ -2124,6 +2137,21 @@ bool runFilmRender(const char *resourceDir) {
     }
   }
   {
+    /* F2 in-camera hairs alone (no dust): the hair cores occlude ~92% of the
+     * scene light, so the darkest pixel must come out far darker than the
+     * baseline. This is what catches a hair that never reaches the frame. */
+    spektrafilm::RenderParams p;
+    p.filmDustEnabled = true;
+    p.filmDustStage = 0;
+    p.filmDustSeed = 3;
+    p.filmDustDensity = 0.0f;
+    p.filmHairEnabled = true;
+    p.filmHairCount = 8;
+    if (!renderWith(grey, p, hairy, "hairs")) {
+      return false;
+    }
+  }
+  {
     /* F3: the sprocket overlay tints the edge margins outside the image area
      * and leaves the centre untouched. The frame is 64x48 and spans the
      * 34.98 mm film width across the short axis, so the margin bands are the
@@ -2135,14 +2163,60 @@ bool runFilmRender(const char *resourceDir) {
       return false;
     }
   }
+  {
+    /* The whole film-body family at once, for the PPM dump: dust and hairs in
+     * camera plus post-dev scratches, on the uniform scene so every artefact
+     * reads against a flat field. Not asserted on; it is the inspectable
+     * image of the effect. */
+    spektrafilm::RenderParams p;
+    p.filmDustEnabled = true;
+    p.filmDustStage = 2;
+    p.filmDustSeed = 7;
+    p.filmDustDensity = 24.0f;
+    p.filmDustSize = 0.35f;
+    p.filmHairEnabled = true;
+    p.filmHairCount = 4;
+    p.filmHairEdge = 1;
+    p.filmScratchCount = 6;
+    p.filmScratchWidthUm = 40.0f;
+    if (!renderWith(grey, p, filmBody, "film body")) {
+      return false;
+    }
+  }
+
+  if (const char *dump = std::getenv("SPEKTRAFILM_DUMP_PPM"); dump != nullptr && *dump != '\0') {
+    char path[512];
+    std::snprintf(path, sizeof(path), "%s.filmbody", dump);
+    std::FILE *f = std::fopen(path, "wb");
+    if (f == nullptr) {
+      std::fprintf(stderr, "cannot open PPM dump %s\n", path);
+      return false;
+    }
+    std::fprintf(f, "P6\n%d %d\n255\n", width, height);
+    for (size_t i = 0; i < filmBody.size(); i += 4) {
+      unsigned char px[3];
+      for (int c = 0; c < 3; ++c) {
+        const float clamped = std::min(std::max(filmBody[i + static_cast<size_t>(c)], 0.0f), 1.0f);
+        px[c] = static_cast<unsigned char>(lroundf(clamped * 255.0f));
+      }
+      std::fwrite(px, 1, 3, f);
+    }
+    std::fclose(f);
+    std::printf("  film-body dump written to %s\n", path);
+  }
 
   /* Compute every diagnostic first, then assert, so a failure still prints
    * the full distribution. The leak's centre band is the middle half of the
    * frame, far from every edge, so a narrow edge burn leaves it untouched. */
-  const double leakTop = bandMeanAbsDiff(leaked, baselineGrey, 0, 0, width, 8);
-  const double leakBottom = bandMeanAbsDiff(leaked, baselineGrey, 0, height - 8, width, height);
-  const double leakLeft = bandMeanAbsDiff(leaked, baselineGrey, 0, 0, 8, height);
-  const double leakRight = bandMeanAbsDiff(leaked, baselineGrey, width - 8, 0, width, height);
+  /* Edge bands scale with the frame: an eighth of the short axis at 64x48 is
+   * 8 px, and the sprocket margin (the 5.49 mm each side of a 34.98 mm film
+   * width) is about 15.7% of the frame height. */
+  const int edgeBand = std::max(2, height / 6);
+  const int margin = std::max(1, static_cast<int>(height * 0.157f + 0.5f));
+  const double leakTop = bandMeanAbsDiff(leaked, baselineGrey, 0, 0, width, edgeBand);
+  const double leakBottom = bandMeanAbsDiff(leaked, baselineGrey, 0, height - edgeBand, width, height);
+  const double leakLeft = bandMeanAbsDiff(leaked, baselineGrey, 0, 0, edgeBand, height);
+  const double leakRight = bandMeanAbsDiff(leaked, baselineGrey, width - edgeBand, 0, width, height);
   const double leakCentre = bandMeanAbsDiff(leaked, baselineGrey, width / 4, height / 4,
                                             width - width / 4, height - height / 4);
   const double leakEdge = std::max(std::max(leakTop, leakBottom), std::max(leakLeft, leakRight));
@@ -2154,9 +2228,13 @@ bool runFilmRender(const char *resourceDir) {
   double scratchMin = 0.0, scratchMax = 0.0;
   minMaxDiff(scratched, baseline, scratchMin, scratchMax);
 
-  const double sprocketTop = bandMeanAbsDiff(sprocketed, baseline, 0, 0, width, 8);
-  const double sprocketBottom = bandMeanAbsDiff(sprocketed, baseline, 0, height - 8, width, height);
-  const double sprocketCentre = bandMeanAbsDiff(sprocketed, baseline, 8, 12, width - 8, height - 12);
+  double hairMin = 0.0, hairMax = 0.0;
+  minMaxDiff(hairy, baselineGrey, hairMin, hairMax);
+
+  const double sprocketTop = bandMeanAbsDiff(sprocketed, baseline, 0, 0, width, margin);
+  const double sprocketBottom = bandMeanAbsDiff(sprocketed, baseline, 0, height - margin, width, height);
+  const double sprocketCentre = bandMeanAbsDiff(sprocketed, baseline, margin, height / 4,
+                                                width - margin, height - height / 4);
 
   std::printf("  diagnostics: leak edge %g (t %g b %g l %g r %g) centre %g | "
               "dust mean %g min %g max %g | scratch min %g max %g | "
@@ -2190,6 +2268,13 @@ bool runFilmRender(const char *resourceDir) {
     return false;
   }
   std::printf("  post-development scratches OK (max %g)\n", scratchMax);
+
+  /* --- F2 in-camera hairs: the hair cores must darken the frame. --- */
+  if (!(hairMin < -0.2)) {
+    std::fprintf(stderr, "in-camera hairs did not darken the image (min %g)\n", hairMin);
+    return false;
+  }
+  std::printf("  in-camera hairs OK (min %g)\n", hairMin);
 
   /* --- F3: the edge margins must change and the centre must not. --- */
   if (!(sprocketTop > 0.05 && sprocketBottom > 0.05 && sprocketCentre < 1e-5)) {
