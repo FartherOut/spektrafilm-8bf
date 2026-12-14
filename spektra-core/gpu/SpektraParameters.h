@@ -44,11 +44,6 @@ enum class PushPullMode : int32_t {
   Experimental = 1,
 };
 
-enum class PrintTimingMode : int32_t {
-  FilteredEnlarger = 0,
-  ApdPrinterDensity = 1,
-};
-
 enum class OutputRole : int32_t {
   DisplaySdr = 0,
   DisplayHdr = 1,
@@ -151,7 +146,6 @@ struct RenderParams {
   bool colorAdaptationOutputChromaCompression = true;
   int32_t film = 2;
   int32_t paper = 3;
-  PrintTimingMode printTiming = PrintTimingMode::FilteredEnlarger;
 
   bool cameraUvFilterEnabled = false;
   float cameraUvCutNm = 410.0f;
@@ -182,11 +176,6 @@ struct RenderParams {
   float preflashExposure = 0.0f;
   float preflashMFilterShift = 0.0f;
   float preflashYFilterShift = 0.0f;
-  float printerLightsR = 0.0f;
-  float printerLightsG = 0.0f;
-  float printerLightsB = 0.0f;
-  bool printerLightsGang = false;
-  bool printerLightCalibration = true;
 
   float dirCouplersAmount = 0.0f;
   float dirCouplersDiffusionUm = 20.0f;

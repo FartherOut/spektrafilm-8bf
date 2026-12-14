@@ -25,7 +25,6 @@ constexpr uint32_t kSpektraFilmCount = 20u;
 constexpr uint32_t kSpektraPaperCount = 7u;
 constexpr int32_t kSpektraDefaultFilmIndex = 2;
 constexpr int32_t kSpektraDefaultPaperIndex = 3;
-constexpr bool kSpektraAcademyPrinterDensityEnabled = true;
 #endif
 
 struct ProfileCurveSet {
@@ -87,10 +86,6 @@ const float *standardObserverCmfs();
 const float *thKg3Illuminant();
 const float *customEnlargerFilters();
 const float *neutralPrintFilters();
-const float *academyPrinterDensityResponsivities();
-const float *academyPrinterDensityNeutralOffsets();
-const float *academyPrinterDensityData();
-const float *academyPrinterDensityInfluxSpectrum();
 float colorDecodeLutMin();
 float colorDecodeLutMax();
 float colorEncodeLutMin();

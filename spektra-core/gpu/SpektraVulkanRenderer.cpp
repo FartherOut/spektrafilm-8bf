@@ -1298,23 +1298,6 @@ std::vector<float> makeProcessNegativePaperWeights(
   if (paperSensitivityLinear.size() < weights.size()) {
     return weights;
   }
-  if (params.printTiming == PrintTimingMode::ApdPrinterDensity) {
-    std::array<float, 3> normalization = {0.0f, 0.0f, 0.0f};
-    for (uint32_t wavelength = 0u; wavelength < paperCurves.wavelengthCount; ++wavelength) {
-      const uint32_t offset = wavelength * 3u;
-      normalization[0] += std::max(academyPrinterDensityData()[offset], 0.0f);
-      normalization[1] += std::max(academyPrinterDensityData()[offset + 1u], 0.0f);
-      normalization[2] += std::max(academyPrinterDensityData()[offset + 2u], 0.0f);
-    }
-    const float preflashScale = preflash ? std::max(params.preflashExposure, 0.0f) : 1.0f;
-    for (uint32_t wavelength = 0u; wavelength < paperCurves.wavelengthCount; ++wavelength) {
-      const uint32_t offset = wavelength * 3u;
-      weights[offset] = preflashScale * std::max(academyPrinterDensityData()[offset], 0.0f) / std::max(normalization[0], 1.0e-10f);
-      weights[offset + 1u] = preflashScale * std::max(academyPrinterDensityData()[offset + 1u], 0.0f) / std::max(normalization[1], 1.0e-10f);
-      weights[offset + 2u] = preflashScale * std::max(academyPrinterDensityData()[offset + 2u], 0.0f) / std::max(normalization[2], 1.0e-10f);
-    }
-    return weights;
-  }
   const float cFilter = preflash ? 0.0f : params.filterC;
   const float mFilter = preflash ? params.preflashMFilterShift : params.filterMShift;
   const float yFilter = preflash ? params.preflashYFilterShift : params.filterYShift;
@@ -1641,8 +1624,8 @@ struct VulkanDiffusionComponent {
 static_assert(sizeof(VulkanDiffusionInfo) == 16u);
 static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
-constexpr uint32_t kCoreFrameFloatCount = 105u;
-constexpr uint32_t kCoreFrameIntCount = 29u;
+constexpr uint32_t kCoreFrameFloatCount = 102u;
+constexpr uint32_t kCoreFrameIntCount = 26u;
 constexpr uint32_t kCoreEffectsParamCount = 92u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
@@ -3153,7 +3136,6 @@ struct VulkanRenderer::Impl {
     float cameraUvCutNm = 0.0f;
     bool cameraIrFilterEnabled = false;
     float cameraIrCutNm = 0.0f;
-    PrintTimingMode processNegativePrintTiming = PrintTimingMode::FilteredEnlarger;
     float processNegativeFilterC = 0.0f;
     float processNegativeFilterMShift = 0.0f;
     float processNegativeFilterYShift = 0.0f;
@@ -3199,7 +3181,6 @@ struct VulkanRenderer::Impl {
     ScratchBuffer filmScanToOutputRgb;
     ScratchBuffer paperScanToOutputRgb;
     ScratchBuffer colorEncodeLuts;
-    ScratchBuffer academyPrinterDensityData;
   };
 
   RendererDiagnostics diagnostics;
@@ -3913,7 +3894,6 @@ void VulkanRenderer::Impl::destroyScratchBuffer(ScratchBuffer &scratch) {
 }
 
 void VulkanRenderer::Impl::destroyStaticFilmResources() {
-  destroyScratchBuffer(staticFilm.academyPrinterDensityData);
   destroyScratchBuffer(staticFilm.colorEncodeLuts);
   destroyScratchBuffer(staticFilm.paperScanToOutputRgb);
   destroyScratchBuffer(staticFilm.filmScanToOutputRgb);
@@ -3949,7 +3929,6 @@ void VulkanRenderer::Impl::destroyStaticFilmResources() {
   staticFilm.cameraUvCutNm = 0.0f;
   staticFilm.cameraIrFilterEnabled = false;
   staticFilm.cameraIrCutNm = 0.0f;
-  staticFilm.processNegativePrintTiming = PrintTimingMode::FilteredEnlarger;
   staticFilm.processNegativeFilterC = 0.0f;
   staticFilm.processNegativeFilterMShift = 0.0f;
   staticFilm.processNegativeFilterYShift = 0.0f;
@@ -4403,8 +4382,7 @@ bool VulkanRenderer::Impl::prepareStaticFilmResources(
 ) {
   const bool processNegativeResponseCached =
     params.process != ProcessMode::ProcessNegative ||
-    (staticFilm.processNegativePrintTiming == params.printTiming &&
-     staticFilm.processNegativeFilterC == params.filterC &&
+    (staticFilm.processNegativeFilterC == params.filterC &&
      staticFilm.processNegativeFilterMShift == params.filterMShift &&
      staticFilm.processNegativeFilterYShift == params.filterYShift &&
      staticFilm.processNegativePreflashMFilterShift == params.preflashMFilterShift &&
@@ -4451,8 +4429,7 @@ bool VulkanRenderer::Impl::prepareStaticFilmResources(
      staticFilm.standardObserverCmfs.buffer != VK_NULL_HANDLE &&
      staticFilm.filmScanToOutputRgb.buffer != VK_NULL_HANDLE &&
      staticFilm.paperScanToOutputRgb.buffer != VK_NULL_HANDLE &&
-     staticFilm.colorEncodeLuts.buffer != VK_NULL_HANDLE &&
-     staticFilm.academyPrinterDensityData.buffer != VK_NULL_HANDLE);
+     staticFilm.colorEncodeLuts.buffer != VK_NULL_HANDLE);
   const bool grainResourcesCached =
     !includeGrainResources ||
     (staticFilm.grainResources &&
@@ -4517,7 +4494,7 @@ bool VulkanRenderer::Impl::prepareStaticFilmResources(
     return false;
   }
   if (includePrintScanResources &&
-      (!thKg3Illuminant() || !customEnlargerFilters() || !neutralPrintFilters() || !academyPrinterDensityData())) {
+      (!thKg3Illuminant() || !customEnlargerFilters() || !neutralPrintFilters())) {
     lastError = "Unable to locate generated Vulkan print exposure data.";
     return false;
   }
@@ -4676,10 +4653,6 @@ bool VulkanRenderer::Impl::prepareStaticFilmResources(
     const VkDeviceSize spectralTripletBytes = static_cast<VkDeviceSize>(curves->wavelengthCount) * 3u * sizeof(float);
     const VkDeviceSize neutralPrintFilterBytes =
       static_cast<VkDeviceSize>(kSpektraPaperCount) * static_cast<VkDeviceSize>(kSpektraFilmCount) * 3u * sizeof(float);
-    const VkDeviceSize academyPrinterDensityBytes =
-      (static_cast<VkDeviceSize>(curves->wavelengthCount) * 3u +
-       static_cast<VkDeviceSize>(kSpektraPaperCount) * static_cast<VkDeviceSize>(kSpektraFilmCount) * 3u) *
-      sizeof(float);
     const std::vector<float> paperSensitivityLinear =
       makeLinearSensitivity(paperCurves->logSensitivity, paperCurves->wavelengthCount);
     const std::vector<float> packedFilmSpectralDensity =
@@ -4713,9 +4686,7 @@ bool VulkanRenderer::Impl::prepareStaticFilmResources(
           staticFilm.colorEncodeLuts,
           colorEncodeAndGamutData.data(),
           static_cast<VkDeviceSize>(colorEncodeAndGamutData.size()) * sizeof(float),
-          "color encode LUTs and output gamut compression data"
-        ) ||
-        !uploadStaticBuffer(staticFilm.academyPrinterDensityData, academyPrinterDensityData(), academyPrinterDensityBytes, "Academy printer density data")) {
+          "color encode LUTs and output gamut compression data")) {
       return false;
     }
   }
@@ -4736,7 +4707,6 @@ bool VulkanRenderer::Impl::prepareStaticFilmResources(
   staticFilm.cameraUvCutNm = params.cameraUvCutNm;
   staticFilm.cameraIrFilterEnabled = params.cameraIrFilterEnabled;
   staticFilm.cameraIrCutNm = params.cameraIrCutNm;
-  staticFilm.processNegativePrintTiming = params.printTiming;
   staticFilm.processNegativeFilterC = params.filterC;
   staticFilm.processNegativeFilterMShift = params.filterMShift;
   staticFilm.processNegativeFilterYShift = params.filterYShift;
@@ -5850,22 +5820,19 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     frameFloats[10] = params.preflashExposure;
     frameFloats[11] = params.preflashMFilterShift;
     frameFloats[12] = params.preflashYFilterShift;
-    frameFloats[13] = params.printerLightsR;
-    frameFloats[14] = params.printerLightsG;
-    frameFloats[15] = params.printerLightsB;
-    frameFloats[16] = staticFilm.filmDensityMaximum[0];
-    frameFloats[17] = staticFilm.filmDensityMaximum[1];
-    frameFloats[18] = staticFilm.filmDensityMaximum[2];
-    frameFloats[19] = staticFilm.paperDensityMaximum[0];
-    frameFloats[20] = staticFilm.paperDensityMaximum[1];
-    frameFloats[21] = staticFilm.paperDensityMaximum[2];
-    frameFloats[22] = colorEncodeLutMin();
-    frameFloats[23] = colorEncodeLutMax();
-    frameFloats[24] = params.scannerWhiteLevel;
-    frameFloats[25] = params.scannerBlackLevel;
-    frameFloats[26] = staticFilm.curves && staticFilm.curves->densityCurveMinimum ? staticFilm.curves->densityCurveMinimum[0] : 0.0f;
-    frameFloats[27] = staticFilm.curves && staticFilm.curves->densityCurveMinimum ? staticFilm.curves->densityCurveMinimum[1] : 0.0f;
-    frameFloats[28] = staticFilm.curves && staticFilm.curves->densityCurveMinimum ? staticFilm.curves->densityCurveMinimum[2] : 0.0f;
+    frameFloats[13] = staticFilm.filmDensityMaximum[0];
+    frameFloats[14] = staticFilm.filmDensityMaximum[1];
+    frameFloats[15] = staticFilm.filmDensityMaximum[2];
+    frameFloats[16] = staticFilm.paperDensityMaximum[0];
+    frameFloats[17] = staticFilm.paperDensityMaximum[1];
+    frameFloats[18] = staticFilm.paperDensityMaximum[2];
+    frameFloats[19] = colorEncodeLutMin();
+    frameFloats[20] = colorEncodeLutMax();
+    frameFloats[21] = params.scannerWhiteLevel;
+    frameFloats[22] = params.scannerBlackLevel;
+    frameFloats[23] = staticFilm.curves && staticFilm.curves->densityCurveMinimum ? staticFilm.curves->densityCurveMinimum[0] : 0.0f;
+    frameFloats[24] = staticFilm.curves && staticFilm.curves->densityCurveMinimum ? staticFilm.curves->densityCurveMinimum[1] : 0.0f;
+    frameFloats[25] = staticFilm.curves && staticFilm.curves->densityCurveMinimum ? staticFilm.curves->densityCurveMinimum[2] : 0.0f;
     float halationStrengthR = params.halationStrengthR;
     float halationStrengthG = params.halationStrengthG;
     float halationStrengthB = params.halationStrengthB;
@@ -5882,114 +5849,111 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
       halationFirstSigmaG = staticFilm.curves->halationFirstSigmaUm[1];
       halationFirstSigmaB = staticFilm.curves->halationFirstSigmaUm[2];
     }
-    frameFloats[29] = filmPixelSizeUm;
-    frameFloats[30] = params.scatterAmount;
-    frameFloats[31] = params.scatterScale;
-    frameFloats[32] = params.halationAmount;
-    frameFloats[33] = params.halationScale;
-    frameFloats[34] = halationStrengthR;
-    frameFloats[35] = halationStrengthG;
-    frameFloats[36] = halationStrengthB;
-    frameFloats[37] = halationFirstSigmaR;
-    frameFloats[38] = halationFirstSigmaG;
-    frameFloats[39] = halationFirstSigmaB;
-    frameFloats[40] = scannerSigmaUmFromMtf50(params.scannerMtf50LpMm) / std::max(filmPixelSizeUm, 1.0e-6f);
-    frameFloats[41] = std::max(params.scannerUnsharpRadiusUm, 0.0f) / std::max(filmPixelSizeUm, 1.0e-6f);
-    frameFloats[42] = params.scannerUnsharpAmount;
-    frameFloats[43] = params.glarePercent;
-    frameFloats[44] = params.glareRoughness;
-    frameFloats[45] = params.glareBlur;
+    frameFloats[26] = filmPixelSizeUm;
+    frameFloats[27] = params.scatterAmount;
+    frameFloats[28] = params.scatterScale;
+    frameFloats[29] = params.halationAmount;
+    frameFloats[30] = params.halationScale;
+    frameFloats[31] = halationStrengthR;
+    frameFloats[32] = halationStrengthG;
+    frameFloats[33] = halationStrengthB;
+    frameFloats[34] = halationFirstSigmaR;
+    frameFloats[35] = halationFirstSigmaG;
+    frameFloats[36] = halationFirstSigmaB;
+    frameFloats[37] = scannerSigmaUmFromMtf50(params.scannerMtf50LpMm) / std::max(filmPixelSizeUm, 1.0e-6f);
+    frameFloats[38] = std::max(params.scannerUnsharpRadiusUm, 0.0f) / std::max(filmPixelSizeUm, 1.0e-6f);
+    frameFloats[39] = params.scannerUnsharpAmount;
+    frameFloats[40] = params.glarePercent;
+    frameFloats[41] = params.glareRoughness;
+    frameFloats[42] = params.glareBlur;
     const std::array<float, 3> glareRgb = scanIlluminantToOutputRgb(staticFilm.paperCurves, params);
-    frameFloats[46] = glareRgb[0];
-    frameFloats[47] = glareRgb[1];
-    frameFloats[48] = glareRgb[2];
-    frameFloats[49] = params.grainAmount;
-    frameFloats[50] = params.grainSaturation;
-    frameFloats[51] = params.grainParticleAreaUm2;
-    frameFloats[52] = params.grainParticleScaleR;
-    frameFloats[53] = params.grainParticleScaleG;
-    frameFloats[54] = params.grainParticleScaleB;
-    frameFloats[55] = params.grainParticleScaleLayer0;
-    frameFloats[56] = params.grainParticleScaleLayer1;
-    frameFloats[57] = params.grainParticleScaleLayer2;
-    frameFloats[58] = params.grainDensityMinR;
-    frameFloats[59] = params.grainDensityMinG;
-    frameFloats[60] = params.grainDensityMinB;
-    frameFloats[61] = params.grainUniformityR;
-    frameFloats[62] = params.grainUniformityG;
-    frameFloats[63] = params.grainUniformityB;
+    frameFloats[43] = glareRgb[0];
+    frameFloats[44] = glareRgb[1];
+    frameFloats[45] = glareRgb[2];
+    frameFloats[46] = params.grainAmount;
+    frameFloats[47] = params.grainSaturation;
+    frameFloats[48] = params.grainParticleAreaUm2;
+    frameFloats[49] = params.grainParticleScaleR;
+    frameFloats[50] = params.grainParticleScaleG;
+    frameFloats[51] = params.grainParticleScaleB;
+    frameFloats[52] = params.grainParticleScaleLayer0;
+    frameFloats[53] = params.grainParticleScaleLayer1;
+    frameFloats[54] = params.grainParticleScaleLayer2;
+    frameFloats[55] = params.grainDensityMinR;
+    frameFloats[56] = params.grainDensityMinG;
+    frameFloats[57] = params.grainDensityMinB;
+    frameFloats[58] = params.grainUniformityR;
+    frameFloats[59] = params.grainUniformityG;
+    frameFloats[60] = params.grainUniformityB;
     const float grainFormatScale = std::pow(
       std::max(filmFormatLongEdgeMm(params.filmFormat) / 35.0f, 1.0e-6f),
       0.62f
     );
-    frameFloats[64] = std::max(params.grainFinalBlurUm, 0.0f) * grainFormatScale /
+    frameFloats[61] = std::max(params.grainFinalBlurUm, 0.0f) * grainFormatScale /
       std::max(filmPixelSizeUm, 1.0e-6f);
-    frameFloats[65] = params.grainBlurDyeCloudsUm;
-    frameFloats[66] = params.grainMicroStructureScale;
-    frameFloats[67] = params.grainMicroStructureSigmaNm * 0.001f / std::max(filmPixelSizeUm, 1.0e-6f);
-    frameFloats[68] = resolvedEnlargerScale(params);
-    frameFloats[69] = params.enlargerOffsetXPercent;
-    frameFloats[70] = params.enlargerOffsetYPercent;
-    frameFloats[71] = filmPixelSizeUm;
-    frameFloats[72] = params.hdrReferenceWhiteNits;
-    frameFloats[73] = params.hdrPeakNits;
-    frameFloats[74] = params.hdrExposureEv;
-    frameFloats[75] = params.halationBoostEv;
-    frameFloats[76] = params.halationBoostRange;
-    frameFloats[77] = params.halationProtectEv;
+    frameFloats[62] = params.grainBlurDyeCloudsUm;
+    frameFloats[63] = params.grainMicroStructureScale;
+    frameFloats[64] = params.grainMicroStructureSigmaNm * 0.001f / std::max(filmPixelSizeUm, 1.0e-6f);
+    frameFloats[65] = resolvedEnlargerScale(params);
+    frameFloats[66] = params.enlargerOffsetXPercent;
+    frameFloats[67] = params.enlargerOffsetYPercent;
+    frameFloats[68] = filmPixelSizeUm;
+    frameFloats[69] = params.hdrReferenceWhiteNits;
+    frameFloats[70] = params.hdrPeakNits;
+    frameFloats[71] = params.hdrExposureEv;
+    frameFloats[72] = params.halationBoostEv;
+    frameFloats[73] = params.halationBoostRange;
+    frameFloats[74] = params.halationProtectEv;
     const float grainSynthesisQuality = std::clamp(params.grainSynthesisQuality, 0.25f, 4.0f);
     const float grainSynthesisSize = std::clamp(params.grainSynthesisSize, 0.25f, 4.0f);
     const float grainSynthesisSharpness = std::max(params.grainSynthesisSharpness, 0.25f);
-    frameFloats[78] = std::clamp(params.grainSynthesisAmount, 0.0f, 3.0f);
-    frameFloats[79] = params.grainSynthesisMeanRadiusUm * grainSynthesisSize;
-    frameFloats[80] = params.grainSynthesisRadiusStdDevRatio;
-    frameFloats[81] = params.grainSynthesisObservationSigmaUm / grainSynthesisSharpness;
-    frameFloats[82] = params.grainSynthesisCellSizeRatio;
-    frameFloats[83] = params.grainSynthesisMaxRadiusQuantile;
-    frameFloats[84] = params.grainSynthesisCoverageEpsilon;
-    frameFloats[85] = params.grainSynthesisRadiusScaleR;
-    frameFloats[86] = params.grainSynthesisRadiusScaleG;
-    frameFloats[87] = params.grainSynthesisRadiusScaleB;
-    frameFloats[88] = params.grainSynthesisLayerScale0;
-    frameFloats[89] = params.grainSynthesisLayerScale1;
-    frameFloats[90] = params.grainSynthesisLayerScale2;
+    frameFloats[75] = std::clamp(params.grainSynthesisAmount, 0.0f, 3.0f);
+    frameFloats[76] = params.grainSynthesisMeanRadiusUm * grainSynthesisSize;
+    frameFloats[77] = params.grainSynthesisRadiusStdDevRatio;
+    frameFloats[78] = params.grainSynthesisObservationSigmaUm / grainSynthesisSharpness;
+    frameFloats[79] = params.grainSynthesisCellSizeRatio;
+    frameFloats[80] = params.grainSynthesisMaxRadiusQuantile;
+    frameFloats[81] = params.grainSynthesisCoverageEpsilon;
+    frameFloats[82] = params.grainSynthesisRadiusScaleR;
+    frameFloats[83] = params.grainSynthesisRadiusScaleG;
+    frameFloats[84] = params.grainSynthesisRadiusScaleB;
+    frameFloats[85] = params.grainSynthesisLayerScale0;
+    frameFloats[86] = params.grainSynthesisLayerScale1;
+    frameFloats[87] = params.grainSynthesisLayerScale2;
 
     std::array<uint32_t, kCoreFrameIntCount> frameInts{};
     frameInts[0] = static_cast<uint32_t>(params.process);
     frameInts[1] = static_cast<uint32_t>(params.outputColorSpace);
     frameInts[2] = static_cast<uint32_t>(params.outputRole);
-    frameInts[3] = static_cast<uint32_t>(params.printTiming);
-    frameInts[4] = static_cast<uint32_t>(std::max(params.film, 0));
-    frameInts[5] = static_cast<uint32_t>(std::max(params.paper, 0));
-    frameInts[6] = kSpektraFilmCount;
-    frameInts[7] = kSpektraPaperCount;
-    frameInts[8] = staticFilm.wavelengthCount;
-    frameInts[9] = staticFilm.paperExposureCount;
-    frameInts[10] = staticFilm.filmPositive;
-    frameInts[11] = params.printerLightsGang ? 1u : 0u;
-    frameInts[12] = params.printerLightCalibration ? 1u : 0u;
-    frameInts[13] = params.scannerEnabled ? 1u : 0u;
-    frameInts[14] = params.scannerWhiteCorrection ? 1u : 0u;
-    frameInts[15] = params.scannerBlackCorrection ? 1u : 0u;
-    frameInts[16] = params.grainSeed;
-    frameInts[17] = params.grainSublayersEnabled ? 1u : 0u;
-    frameInts[18] = static_cast<uint32_t>(std::max(params.grainSubLayerCount, 1));
-    frameInts[19] = params.grainAnimate
+    frameInts[3] = static_cast<uint32_t>(std::max(params.film, 0));
+    frameInts[4] = static_cast<uint32_t>(std::max(params.paper, 0));
+    frameInts[5] = kSpektraFilmCount;
+    frameInts[6] = kSpektraPaperCount;
+    frameInts[7] = staticFilm.wavelengthCount;
+    frameInts[8] = staticFilm.paperExposureCount;
+    frameInts[9] = staticFilm.filmPositive;
+    frameInts[10] = params.scannerEnabled ? 1u : 0u;
+    frameInts[11] = params.scannerWhiteCorrection ? 1u : 0u;
+    frameInts[12] = params.scannerBlackCorrection ? 1u : 0u;
+    frameInts[13] = params.grainSeed;
+    frameInts[14] = params.grainSublayersEnabled ? 1u : 0u;
+    frameInts[15] = static_cast<uint32_t>(std::max(params.grainSubLayerCount, 1));
+    frameInts[16] = params.grainAnimate
       ? static_cast<uint32_t>(std::max(0.0, std::floor(time * 24.0 + 0.5)))
       : 0u;
-    frameInts[20] = static_cast<uint32_t>(params.hdrTransfer);
-    frameInts[21] = static_cast<uint32_t>(params.hdrToneMapping);
-    frameInts[22] = static_cast<uint32_t>(std::clamp(
+    frameInts[17] = static_cast<uint32_t>(params.hdrTransfer);
+    frameInts[18] = static_cast<uint32_t>(params.hdrToneMapping);
+    frameInts[19] = static_cast<uint32_t>(std::clamp(
       static_cast<int32_t>(std::lround(static_cast<float>(params.grainSynthesisSamples) * grainSynthesisQuality)),
       1,
       1024
     ));
-    frameInts[23] = static_cast<uint32_t>(std::clamp(params.grainSynthesisMaxGrainsPerCell, 1, 128));
-    frameInts[24] = params.grainSynthesisLayered ? 1u : 0u;
-    frameInts[25] = grainSynthesisPath ? 1u : 0u;
-    frameInts[26] = grainBlurRecurrence ? 1u : 0u;
-    frameInts[27] = colorAdaptationFlags(params);
-    frameInts[28] = params.scanNegativeInvert ? 1u : 0u;
+    frameInts[20] = static_cast<uint32_t>(std::clamp(params.grainSynthesisMaxGrainsPerCell, 1, 128));
+    frameInts[21] = params.grainSynthesisLayered ? 1u : 0u;
+    frameInts[22] = grainSynthesisPath ? 1u : 0u;
+    frameInts[23] = grainBlurRecurrence ? 1u : 0u;
+    frameInts[24] = colorAdaptationFlags(params);
+    frameInts[25] = params.scanNegativeInvert ? 1u : 0u;
 
     if (!coreFrame.frameFloats.mapped || !coreFrame.frameInts.mapped) {
       lastError = "Vulkan frame parameter buffers are not mapped.";
@@ -6305,10 +6269,6 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   colorEncodeLutsBufferInfo.buffer = staticFilm.colorEncodeLuts.buffer;
   colorEncodeLutsBufferInfo.offset = 0;
   colorEncodeLutsBufferInfo.range = staticFilm.colorEncodeLuts.capacity;
-  VkDescriptorBufferInfo academyPrinterDensityDataBufferInfo{};
-  academyPrinterDensityDataBufferInfo.buffer = staticFilm.academyPrinterDensityData.buffer;
-  academyPrinterDensityDataBufferInfo.offset = 0;
-  academyPrinterDensityDataBufferInfo.range = staticFilm.academyPrinterDensityData.capacity;
   VkDescriptorBufferInfo halationRawABufferInfo{};
   halationRawABufferInfo.buffer = coreFrame.halationRawA.buffer;
   halationRawABufferInfo.offset = 0;
@@ -6578,7 +6538,6 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     writeStorageBuffer(set, 23, filmScanToOutputRgbBufferInfo);
     writeStorageBuffer(set, 24, paperScanToOutputRgbBufferInfo);
     writeStorageBuffer(set, 25, colorEncodeLutsBufferInfo);
-    writeStorageBuffer(set, 26, academyPrinterDensityDataBufferInfo);
     writeStorageBuffer(set, 27, frameFloatsBufferInfo);
     writeStorageBuffer(set, 28, frameIntsBufferInfo);
     writeStorageBuffer(set, 29, paperHanatosResponseBufferInfo);
@@ -8013,9 +7972,9 @@ bool VulkanRenderer::Impl::computeHalationBoostMilestone(
   }
 
   std::array<float, kCoreFrameFloatCount> frameFloats{};
-  frameFloats[75] = params.halationBoostEv;
-  frameFloats[76] = params.halationBoostRange;
-  frameFloats[77] = params.halationProtectEv;
+  frameFloats[72] = params.halationBoostEv;
+  frameFloats[73] = params.halationBoostRange;
+  frameFloats[74] = params.halationProtectEv;
   if (!uploadScratchBuffer(
         coreFrame.frameFloats,
         frameFloats.data(),

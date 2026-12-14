@@ -27,7 +27,7 @@ extern "C" {
 
 /* Four-char tag: 'SFP1'. */
 #define SF_PARAMS_BLOCK_MAGIC 0x31504653u
-#define SF_PARAMS_BLOCK_VERSION 30
+#define SF_PARAMS_BLOCK_VERSION 31
 
 /* Highest halation ceiling the surface accepts, um. The GUI's "Sigma max um"
  * slider stops here and sf_params_validate() rejects anything above it, so the
@@ -78,10 +78,6 @@ typedef struct sf_params_block
   int32_t scan_film;        /* 0 negative process, 1 scan (develop only) */
   int32_t process_mode;     /* 0 PrintSimulation, 1 ScanNegative, 2 ProcessNegative */
   int32_t scan_negative_invert; /* invert the developed negative on scan */
-  int32_t print_timing;         /* 0 FilteredEnlarger, 1 ApdPrinterDensity */
-  int32_t printer_lights_gang;
-  int32_t printer_light_calibration;
-  float printer_lights_r, printer_lights_g, printer_lights_b;
   int32_t camera_uv_filter_enabled;
   float camera_uv_cut_nm;
   int32_t camera_ir_filter_enabled;

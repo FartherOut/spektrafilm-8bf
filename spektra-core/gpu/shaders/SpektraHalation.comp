@@ -17,20 +17,20 @@ const uint kSigmaScatterCore = 0u;
 const uint kSigmaScatterTail = 1u;
 const uint kSigmaBounce = 2u;
 
-const uint kFrameFilmPixelSizeUm = 29u;
-const uint kFrameScatterAmount = 30u;
-const uint kFrameScatterScale = 31u;
-const uint kFrameHalationAmount = 32u;
-const uint kFrameHalationScale = 33u;
-const uint kFrameHalationStrengthR = 34u;
-const uint kFrameHalationStrengthG = 35u;
-const uint kFrameHalationStrengthB = 36u;
-const uint kFrameHalationFirstSigmaR = 37u;
-const uint kFrameHalationFirstSigmaG = 38u;
-const uint kFrameHalationFirstSigmaB = 39u;
-const uint kFrameHalationBoostEv = 75u;
-const uint kFrameHalationBoostRange = 76u;
-const uint kFrameHalationProtectEv = 77u;
+const uint kFrameFilmPixelSizeUm = 26u;
+const uint kFrameScatterAmount = 27u;
+const uint kFrameScatterScale = 28u;
+const uint kFrameHalationAmount = 29u;
+const uint kFrameHalationScale = 30u;
+const uint kFrameHalationStrengthR = 31u;
+const uint kFrameHalationStrengthG = 32u;
+const uint kFrameHalationStrengthB = 33u;
+const uint kFrameHalationFirstSigmaR = 34u;
+const uint kFrameHalationFirstSigmaG = 35u;
+const uint kFrameHalationFirstSigmaB = 36u;
+const uint kFrameHalationBoostEv = 72u;
+const uint kFrameHalationBoostRange = 73u;
+const uint kFrameHalationProtectEv = 74u;
 
 layout(std430, binding = 0) readonly buffer Input0 {
   vec4 in0[];

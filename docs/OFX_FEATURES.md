@@ -33,9 +33,10 @@ Tier legend:
 - **P** = added by the flagship "Pro" build
 - **D** = only in the "dev" build (FilmDev controls)
 
-Also gated at compile time: `kSpektraAcademyPrinterDensityEnabled=true` currently,
-so the *Printer Density* print-timing mode and *Printer Lights* group are active.
-The "Manage" group (LUT export / presets / bookkeeping) is visible in every build.
+The *Printer Density* print-timing mode and *Printer Lights* group were removed
+from this port on 2026-12-14; the compile-time gate they were hidden behind
+(`kSpektraAcademyPrinterDensityEnabled`) no longer exists. The "Manage" group
+(LUT export / presets / bookkeeping) is visible in every build.
 
 darktable column: **✓** implemented in darktable's spektrafilm module,
 **~** partial / different representation, **✗** absent.
@@ -114,6 +115,10 @@ darktable column: **✓** implemented in darktable's spektrafilm module,
 | Printer Point G (`printerLightG`) | double | −24..+24 (0) | F | ✗ |
 | Printer Point B (`printerLightB`) | double | −24..+24 (0) | F | ✗ |
 | Printer Point Calibration | bool | on | P | ✗ |
+
+> The print-timing selector and the printer-point rows above were removed from
+> this port on 2026-12-14 (decision D7 in `docs/VULKAN_GPU_PLAN.md`, superseded
+> by full removal).
 
 ## Film Plane (enlarger)
 
@@ -304,7 +309,7 @@ descriptor but render **disabled** in the UI.
 | Scanner | engine in (free from darktable); UI hideable |
 | Film plane (enlarger), LUT export, GPU tiling | disabled |
 | Manage (presets, copy/paste, defaults persistence) | deferred to Phase 4 |
-| Printer lights | **implemented** (R/G/B trim + gang + calibrate; APD spectral calibration pending the licensed ST 2065-2 table) |
+| Printer lights | **removed** from the port on 2026-12-14 (was R/G/B trim + gang + calibrate; the APD spectral calibration was never sourced) |
 | Effects family (lens distortion, vignette, bokeh, coma, chromatic aberration, film gate, gate weave, flicker/breathing, timing shift, film damage, telecine) | **out of scope** — exists only in the shipping OFX 0.3.12 Vulkan runtime (GPU-only, no engine path). See `docs/EFFECTS_FAMILY_FINDINGS.md` |
 
 **Parity target:** OFX minus HDR/delivery surface, film plane, LUT export,

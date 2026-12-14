@@ -223,9 +223,9 @@ Gaps in what we know, phrased as the work that closes them.
 - **A WASM/PhotoCraft host.** Removed 2026-10-12; the rationale is kept in
   `docs/ROADMAP.md` §7 as historical only.
 - **APD printer-timing spectral calibration.** Decided 2026-12-08 not to
-  pursue (decision D7 in `docs/VULKAN_GPU_PLAN.md`). The toggle exists and does
-  per-channel trim, but the calibrated neutrality needs the licensed
-  `st2065-2a-2020.csv` / `st2065-2b-2020.csv`, and the data's use is too limited
-  in both the OFX plug-in and this port to be worth the licensing effort. The
-  stub stays with APD disabled and zero-filled tables; the CSVs are not
-  committed. Revisit only if the use case expands.
+  pursue (decision D7 in `docs/VULKAN_GPU_PLAN.md`) and removed entirely on
+  2026-12-14: the print-timing toggle, the printer-point controls, the shader
+  APD path and the generator's SMPTE ST 2065-2 machinery are all gone. The
+  licensed `st2065-2a-2020.csv` / `st2065-2b-2020.csv` were never committed,
+  and the data's use was too limited in both the OFX plug-in and this port to
+  be worth the licensing effort.

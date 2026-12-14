@@ -144,8 +144,10 @@ project is GPL-3.0-or-later, which is compatible with GPL v3.0, GPL-3.0 and
 CC BY-SA 4.0, so the combined work stays under this project's grant.
 
 The `standards/` folder (SMPTE ST 2065-2 APD printer-timing CSVs) that the OFX
-tree also carries is deliberately not vendored (decision D7): those CSVs are
-licensed material. The generator degrades gracefully without them.
+tree also carries is not vendored and no longer referenced at all: those CSVs
+are licensed material, and the Academy Printer Density feature that consumed
+them was removed from this port on 2026-12-14 (superseding decision D7 in
+`docs/VULKAN_GPU_PLAN.md`).
 
 One boundary worth spelling out, because the vendored tree contains a file with
 "LUT" in its name: the OFX repo's `SPEKTRAFILM_OFX_LUT_LICENSE.txt`

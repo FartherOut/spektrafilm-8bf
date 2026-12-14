@@ -121,6 +121,12 @@ The project is repositioned as a stand-alone project, not an OFX-parity port.
   vendored darktable tree; the film data and the OFX shaders are vendored by
   file instead (`SOURCES.md`).
 - The Direct3D 11 dialog backend and the CPU fallback path in the dialog.
+- The Academy Printer Density (APD) print-timing mode and its printer-point
+  controls: the toggle, the printer-light trims, the shader APD path and the
+  generator's SMPTE ST 2065-2 machinery. The licensed CSVs were never vendored
+  and the feature was too limited to be worth licensing (decision D7 in
+  `docs/VULKAN_GPU_PLAN.md`, superseded by full removal); the default
+  Filtered Enlarger print path is unchanged.
 
 ## 0.2.0 — 2026-12-01
 

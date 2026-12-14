@@ -25,9 +25,6 @@ DATA_DIR = Path(os.environ.get("SPEKTRAFILM_DATA_DIR", OFX_ROOT / "Resources" / 
 os.environ.setdefault("SPEKTRAFILM_DATA_DIR", str(DATA_DIR))
 PROFILE_DIR = Path(os.environ.get("SPEKTRAFILM_PROFILE_DIR", DATA_DIR / "profiles"))
 ARCHIVE_PROFILE_DIR = Path(os.environ.get("SPEKTRAFILM_ARCHIVE_PROFILE_DIR", DATA_DIR / "profiles" / "archive"))
-ST2065_2_DIR = DATA_DIR / "standards" / "smpte_st_2065_2"
-ST2065_2_APD_RESPONSIVITIES_CSV = "st2065-2a-2020.csv"
-ST2065_2_INFLUX_SPECTRUM_CSV = "st2065-2b-2020.csv"
 HANATOS_LUT_PATH = DATA_DIR / "luts" / "spectral_upsampling" / "irradiance_xy_tc.npy"
 # Arctic2026 beta04 reflectance LUT, vendored under spektra-core/gpu/data (the
 # OFX_ROOT of this script). CC BY-SA 4.0 (c) Andrea Volpato; see the directory's
@@ -410,16 +407,6 @@ def _load_archive_profile(stock: str) -> dict | None:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _legacy_info_value(profile: dict, stock: str, key: str):
-    info = profile.get("info", {})
-    if key in info:
-        return info[key]
-    archived = _load_archive_profile(stock)
-    if archived is not None:
-        return archived.get("info", {}).get(key)
-    return None
-
-
 def _archived_bandpass_hanatos2025(stock: str) -> list[list[float | None]] | None:
     archived = _load_archive_profile(stock)
     if archived is None:
@@ -785,161 +772,6 @@ def _neutral_print_filter_table() -> list[list[float]]:
     return table
 
 
-def _read_numeric_csv_rows(path: Path, column_count: int) -> np.ndarray:
-    rows: list[list[float]] = []
-    with path.open("r", encoding="utf-8") as handle:
-        for line in handle:
-            parts = [part.strip() for part in line.rstrip("\n").split(",")]
-            if len(parts) < column_count:
-                continue
-            try:
-                rows.append([float(parts[i]) for i in range(column_count)])
-            except ValueError:
-                continue
-    if not rows:
-        raise ValueError(f"No numeric rows found in {path}")
-    return np.asarray(rows, dtype=float)
-
-
-def _st2065_2_paths() -> tuple[Path, Path]:
-    return (
-        ST2065_2_DIR / ST2065_2_APD_RESPONSIVITIES_CSV,
-        ST2065_2_DIR / ST2065_2_INFLUX_SPECTRUM_CSV,
-    )
-
-
-def academy_printer_density_available() -> bool:
-    return all(path.is_file() for path in _st2065_2_paths())
-
-
-def _missing_st2065_2_paths() -> list[Path]:
-    return [path for path in _st2065_2_paths() if not path.is_file()]
-
-
-def _zero_spectral_rows(channel_count: int) -> list[list[float]]:
-    return [
-        [0.0 for _ in range(channel_count)]
-        for _ in SPECTRAL_SHAPE.wavelengths
-    ]
-
-
-def _zero_spectral_vector() -> list[float]:
-    return [0.0 for _ in SPECTRAL_SHAPE.wavelengths]
-
-
-def _zero_printer_density_neutral_offsets() -> list[list[float]]:
-    return [
-        [0.0, 0.0, 0.0]
-        for _paper in PAPERS
-        for _film in FILMS
-    ]
-
-
-def print_missing_st2065_2_disclaimer() -> None:
-    missing = _missing_st2065_2_paths()
-    if not missing:
-        return
-    lines = [
-        "",
-        "================================================================================",
-        "IMPORTANT SPEKTRAFILM BUILD NOTICE",
-        "SMPTE ST 2065-2 CSV files were not found in the local checkout.",
-        "",
-        "Academy Printer Density / printer-light mode will be DISABLED in this OFX build.",
-        "The plugin will expose only Filtered Enlarger print timing, and printer-point",
-        "controls will not be available.",
-        "",
-        "This is expected for public source builds because the SMPTE CSV files are",
-        "licensed standards data and are not redistributed in this repository.",
-        "",
-        "Missing files:",
-    ]
-    lines.extend(f"  - {path}" for path in missing)
-    lines.extend([
-        "================================================================================",
-        "",
-    ])
-    print("\n".join(lines), file=sys.stderr)
-
-
-def _st2065_2_apd_responsivities() -> list[list[float]]:
-    if not academy_printer_density_available():
-        return _zero_spectral_rows(3)
-    data = _read_numeric_csv_rows(ST2065_2_DIR / ST2065_2_APD_RESPONSIVITIES_CSV, 4)
-    wavelengths = data[:, 0]
-    values = data[:, 1:4]
-    target_wavelengths = np.asarray(SPECTRAL_SHAPE.wavelengths, dtype=float)
-    resampled = np.column_stack([
-        np.interp(target_wavelengths, wavelengths, values[:, channel], left=0.0, right=0.0)
-        for channel in range(3)
-    ])
-    return _matrix_to_rows(resampled)
-
-
-def _st2065_2_influx_spectrum() -> list[float]:
-    if not academy_printer_density_available():
-        return _zero_spectral_vector()
-    data = _read_numeric_csv_rows(ST2065_2_DIR / ST2065_2_INFLUX_SPECTRUM_CSV, 2)
-    wavelengths = data[:, 0]
-    values = data[:, 1]
-    target_wavelengths = np.asarray(SPECTRAL_SHAPE.wavelengths, dtype=float)
-    return [float(value) for value in np.interp(target_wavelengths, wavelengths, values, left=0.0, right=0.0)]
-
-
-def _apd_raw_for_film_density(profile: dict, density_cmy: np.ndarray, apd_responsivities: np.ndarray) -> np.ndarray:
-    channel_density = np.asarray(profile["data"]["channel_density"], dtype=float)
-    base_density = np.asarray(profile["data"]["base_density"], dtype=float)
-    density_spectral = channel_density @ density_cmy + base_density
-    transmittance = np.where(np.isfinite(density_spectral), 10.0 ** (-density_spectral), 0.0)
-    normalization = np.maximum(np.sum(apd_responsivities, axis=0), 1.0e-10)
-    return np.sum(apd_responsivities * transmittance[:, None], axis=0) / normalization
-
-
-def _paper_midscale_neutral_log_exposure(profile: dict) -> np.ndarray:
-    stock = profile["info"]["stock"]
-    target_density_value = _legacy_info_value(profile, stock, "fitted_cmy_midscale_neutral_density")
-    if target_density_value is None:
-        raise KeyError(f"Missing fitted_cmy_midscale_neutral_density for paper profile '{stock}'")
-    target_density = np.asarray(target_density_value, dtype=float)
-    density_curves = np.asarray(profile["data"]["density_curves"], dtype=float)
-    log_exposure = np.asarray(profile["data"]["log_exposure"], dtype=float)
-    target_log_exposure = np.zeros(3, dtype=float)
-    for channel in range(3):
-        density = density_curves[:, channel]
-        valid = np.isfinite(density) & np.isfinite(log_exposure)
-        target_log_exposure[channel] = np.interp(target_density[channel], density[valid], log_exposure[valid])
-    return target_log_exposure
-
-
-def _academy_printer_density_neutral_offset_table() -> list[list[float]]:
-    if not academy_printer_density_available():
-        return _zero_printer_density_neutral_offsets()
-    apd_responsivities = np.asarray(_st2065_2_apd_responsivities(), dtype=float)
-    log10_two = math.log10(2.0)
-    table: list[list[float]] = []
-    for paper in PAPERS:
-        paper_profile = _load_profile(paper)
-        paper_target_log = _paper_midscale_neutral_log_exposure(paper_profile)
-        paper_target_relative_log = paper_target_log - float(np.mean(paper_target_log))
-        for film in FILMS:
-            film_profile = _load_profile(film)
-            film_midscale_value = _legacy_info_value(film_profile, film, "fitted_cmy_midscale_neutral_density")
-            if film_midscale_value is None:
-                raise KeyError(f"Missing fitted_cmy_midscale_neutral_density for film profile '{film}'")
-            film_midscale_density = np.asarray(film_midscale_value, dtype=float)
-            film_density_minimum = np.asarray(_density_curve_minimum(film_profile), dtype=float)
-            film_density_cmy = np.maximum(film_midscale_density - film_density_minimum, 0.0)
-            apd_raw = np.maximum(_apd_raw_for_film_density(film_profile, film_density_cmy, apd_responsivities), 1.0e-10)
-            apd_raw_relative_log = np.log10(apd_raw) - float(np.mean(np.log10(apd_raw)))
-            neutral_points = 12.0 * (paper_target_relative_log - apd_raw_relative_log) / log10_two
-            table.append([float(value) for value in neutral_points])
-    return table
-
-
-def _academy_printer_density_data() -> list[list[float]]:
-    return _st2065_2_apd_responsivities() + _academy_printer_density_neutral_offset_table()
-
-
 def _flatten(values) -> list[float | None]:
     flat: list[float | None] = []
     if isinstance(values, list):
@@ -1144,14 +976,6 @@ def generate() -> str:
             "",
             _array("neutral_print_filters", _neutral_print_filter_table()),
             "",
-            _array("academy_printer_density_responsivities", _st2065_2_apd_responsivities()),
-            "",
-            _array("academy_printer_density_neutral_offsets", _academy_printer_density_neutral_offset_table()),
-            "",
-            _array("academy_printer_density_data", _academy_printer_density_data()),
-            "",
-            _array("academy_printer_density_influx_spectrum", _st2065_2_influx_spectrum()),
-            "",
             _emit_color_transforms(),
             "",
             "constexpr HanatosSpectraLutInfo hanatos_lut_info = {192u, 192u, 81u, 2985984u};",
@@ -1227,22 +1051,6 @@ def generate() -> str:
             "  return neutral_print_filters;",
             "}",
             "",
-            "const float *academyPrinterDensityResponsivities() {",
-            "  return academy_printer_density_responsivities;",
-            "}",
-            "",
-            "const float *academyPrinterDensityNeutralOffsets() {",
-            "  return academy_printer_density_neutral_offsets;",
-            "}",
-            "",
-            "const float *academyPrinterDensityData() {",
-            "  return academy_printer_density_data;",
-            "}",
-            "",
-            "const float *academyPrinterDensityInfluxSpectrum() {",
-            "  return academy_printer_density_influx_spectrum;",
-            "}",
-            "",
             "float colorDecodeLutMin() {",
             f"  return {_float_literal(COLOR_DECODE_MIN)};",
             "}",
@@ -1282,7 +1090,6 @@ def generate_counts_header() -> str:
             f"constexpr uint32_t kSpektraPaperCount = {len(PAPERS)}u;",
             f"constexpr int32_t kSpektraDefaultFilmIndex = {DEFAULT_FILM_INDEX};",
             f"constexpr int32_t kSpektraDefaultPaperIndex = {DEFAULT_PAPER_INDEX};",
-            f"constexpr bool kSpektraAcademyPrinterDensityEnabled = {'true' if academy_printer_density_available() else 'false'};",
             "",
             "} // namespace spektrafilm",
             "",
@@ -1336,7 +1143,6 @@ def main() -> int:
     parser.add_argument("--arctic-output", type=Path)
     parser.add_argument("--output-gamut-compression-output", type=Path)
     args = parser.parse_args()
-    print_missing_st2065_2_disclaimer()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(generate(), encoding="utf-8")
     print(f"Wrote {args.output}")

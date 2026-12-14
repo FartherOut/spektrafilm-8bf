@@ -444,11 +444,6 @@ static const char *const SF_PROCESS_MODE_LABELS[] = {
 };
 #define SF_PROCESS_MODE_COUNT 3
 
-static const char *const SF_PRINT_TIMING_LABELS[] = {
-  "Filtered enlarger", "APD printer density"
-};
-#define SF_PRINT_TIMING_COUNT 2
-
 /* Diffusion families, index-aligned with the host-side SF_DIFFUSION_SHAPES
  * table (params.c), which mirrors the renderer's diffusion shapes:
  * 0 Glimmerglass, 1 Black Pro-Mist, 2 Pro-Mist, 3 CineBloom. */
@@ -1956,11 +1951,6 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                    "stage.", &changed);
       b->paper_index = (int16_t)v;
     }
-    sf_row_combo("Print timing", &b->print_timing, SF_PRINT_TIMING_LABELS,
-                 SF_PRINT_TIMING_COUNT,
-                 "Print exposure model: spectral enlarger filtration (default) "
-                 "or APD printer-light responsivity (spectral engine work in "
-                 "progress). Default Filtered enlarger.", &changed);
     sf_row_d("Print exposure EV", &b->print_exposure, 0.0f, 10.0f, 1.0f, "%.2f",
              "Print Exposure EV: enlarger exposure applied to the print "
              "material; +1 doubles it. Default 1,00, range 0,00..10,00 EV, 0,01 "
@@ -2006,16 +1996,6 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "Yellow filtration applied to the preflash light only. The wash has "
              "its own enlarger light, so it does not follow the print timing "
              "filters. Default 0.", &changed);
-    sf_row_check("Gang printer points", &b->printer_lights_gang,
-                 "Link the three printer-light trims. Default off.", &changed);
-    sf_row_check("Printer point calibration", &b->printer_light_calibration,
-                 "Apply generated neutral APD calibration offsets. Default on.", &changed);
-    sf_row_f("Printer point R", &b->printer_lights_r, -24.0f, 24.0f, 0.0f, "%.2f",
-             "Red printer-light trim; needs spectral APD data. Default 0.", &changed);
-    sf_row_f("Printer point G", &b->printer_lights_g, -24.0f, 24.0f, 0.0f, "%.2f",
-             "Green printer-light trim; needs spectral APD data. Default 0.", &changed);
-    sf_row_f("Printer point B", &b->printer_lights_b, -24.0f, 24.0f, 0.0f, "%.2f",
-             "Blue printer-light trim; needs spectral APD data. Default 0.", &changed);
     ImGui::PopID();
   }
 

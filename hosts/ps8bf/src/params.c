@@ -121,10 +121,6 @@ void sf_params_init(sf_params_block *b)
   b->scan_film = 0;
   b->process_mode = 0;
   b->scan_negative_invert = 0;
-  b->print_timing = 0;
-  b->printer_lights_gang = 0;
-  b->printer_light_calibration = 1;
-  b->printer_lights_r = b->printer_lights_g = b->printer_lights_b = 0.0f;
   b->camera_uv_filter_enabled = 0;
   b->camera_uv_cut_nm = 410.0f;
   b->camera_ir_filter_enabled = 0;
@@ -449,13 +445,9 @@ int sf_params_validate(const sf_params_block *b)
   if(b->halation_on < 0 || b->halation_on > 1) return 18;
   if(b->process_mode < 0 || b->process_mode > 2) return 18;
   if(b->scan_negative_invert < 0 || b->scan_negative_invert > 1) return 18;
-  if(b->print_timing < 0 || b->print_timing > 1) return 18;
-  if(b->printer_lights_gang < 0 || b->printer_lights_gang > 1) return 18;
-  if(b->printer_light_calibration < 0 || b->printer_light_calibration > 1) return 18;
   if(b->camera_uv_filter_enabled < 0 || b->camera_uv_filter_enabled > 1) return 18;
   if(b->camera_ir_filter_enabled < 0 || b->camera_ir_filter_enabled > 1) return 18;
-  if(!isfinite(b->printer_lights_r) || !isfinite(b->printer_lights_g) ||
-     !isfinite(b->printer_lights_b) || !isfinite(b->camera_uv_cut_nm) ||
+  if(!isfinite(b->camera_uv_cut_nm) ||
      !isfinite(b->camera_ir_cut_nm)) return 18;
   if(b->camera_uv_cut_nm < 280.0 || b->camera_uv_cut_nm > 460.0) return 18;
   if(b->camera_ir_cut_nm < 600.0 || b->camera_ir_cut_nm > 760.0) return 18;

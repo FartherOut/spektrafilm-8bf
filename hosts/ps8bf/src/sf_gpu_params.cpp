@@ -144,7 +144,6 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->paper = sf_gpu_stock_index(b->paper_index, SF_PAPERS_COUNT, SF_PAPERS,
                                   kSpektraOfxPaperStocks, kSpektraOfxPaperStockCount,
                                   out->paper);
-  out->printTiming = static_cast<PrintTimingMode>(b->print_timing);
 
   /* --- exposure ----------------------------------------------------------- */
   /* The renderer measures its own auto-exposure EV and adds it internally
@@ -160,13 +159,6 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->printExposureEv = (b->print_exposure > 0.0)
                            ? static_cast<float>(std::log2(b->print_exposure))
                            : 0.0f;
-
-  /* --- printer lights ----------------------------------------------------- */
-  out->printerLightsGang = b->printer_lights_gang != 0;
-  out->printerLightCalibration = b->printer_light_calibration != 0;
-  out->printerLightsR = b->printer_lights_r;
-  out->printerLightsG = b->printer_lights_g;
-  out->printerLightsB = b->printer_lights_b;
 
   /* --- camera filters ----------------------------------------------------- */
   out->cameraUvFilterEnabled = b->camera_uv_filter_enabled != 0;

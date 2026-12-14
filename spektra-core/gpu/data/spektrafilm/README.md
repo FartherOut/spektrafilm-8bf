@@ -47,9 +47,10 @@ with this project's GPL-3.0-or-later. The attribution obligations are recorded i
 ## What is deliberately absent
 
 The `standards/` folder (SMPTE ST 2065-2 APD printer-timing CSVs) that the OFX
-tree also carries is **not** vendored here (decision D7): those CSVs are licensed
-material. `generate_profile_curves.py` degrades gracefully without them (the
-Academy printer density curve is disabled and a disclaimer is printed).
+tree also carries is **not** vendored here: those CSVs are licensed material,
+and the Academy Printer Density feature that consumed them was removed from
+this port on 2026-12-14 (superseding decision D7 in `docs/VULKAN_GPU_PLAN.md`),
+so the generator no longer references them at all.
 
 ## Format
 

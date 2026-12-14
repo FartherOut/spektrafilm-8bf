@@ -123,7 +123,7 @@ three never pass a slider, which is why one clamp is not enough.
    | 15 | `input_transfer` in range |
    | 16 | `film_format` in range; `diffusion_on` 0/1 |
    | 17 | `rgb_to_raw_method` 0..3 (Hanatos 2025, Mallett 2019, Hanatos 2026, Arctic 2026); `diffusion_family` 0..3 |
-   | 18 | the flag/finite sweep: `halation_on`, `process_mode`, scan/timing/printer flags, camera filter flags, printer lights finite, UV cut 280..460 nm, IR cut 600..760 nm |
+   | 18 | the flag/finite sweep: `halation_on`, `process_mode`, `scan_negative_invert`, camera filter flags, UV cut 280..460 nm, IR cut 600..760 nm |
    | 19 | `grain_on` 0/1 |
    | 20-21 | `print_diffusion_on` 0/1; family 0..3 |
    | 22 | the big finiteness sweep: every strength, radius and shaping value |

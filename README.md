@@ -59,7 +59,7 @@ the rolling stops.
 | Engine | LUT size and pixel pitch: accuracy against speed. |
 | Film | Stock (20 profiles), film gauge, exposure, push/pull, bleach bypass, leuco coupling, film gamma. |
 | DIR Couplers | The colour-coupler diffusion model: amount, inhibition, per-channel gammas. |
-| Print | Paper (8 profiles), C/M/Y timing, print exposure, shadow and highlight shape, preflash, printer points. |
+| Print | Paper (8 profiles), C/M/Y timing, print exposure, shadow and highlight shape, preflash. |
 | Film Plane | The enlarger: crop, scale and pan of the image within the frame. |
 | Halation | Highlight boost and red scatter around bright edges. |
 | Diffusion | Camera-side and print-side diffusion (Black Pro-Mist, Glimmerglass, Pro-Mist, CineBloom). |

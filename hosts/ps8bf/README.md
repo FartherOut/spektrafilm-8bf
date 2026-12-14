@@ -490,7 +490,7 @@ is the default: develop the film and scan it. **Scan negative** skips the print
 processed negative through generated neutral paper weighting
 (`makeProcessNegativePaperWeights`, `SpektraVulkanRenderer.cpp`) from the
 negative's light, skips the film texture stages (grain, halation, diffusion,
-DIR couplers) and carries its own print-timing rows; its paper response stays
+DIR couplers) and uses its own neutral print weighting; its paper response stays
 on the Hanatos spectra even when Arctic 2026 drives the exposure path (the
 Arctic reflectance LUT has no printer-weight consume path). The old claim that
 Scan negative and Process negative render identically was true only of the

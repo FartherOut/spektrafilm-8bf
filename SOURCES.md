@@ -252,8 +252,9 @@ compatible with this project's GPL-3.0-or-later; the obligations are recorded in
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
 The `standards/` folder (SMPTE ST 2065-2 APD printer-timing CSVs) that the OFX
-tree also carries is deliberately not vendored (decision D7); the generator
-degrades gracefully without it.
+tree also carries is not vendored and no longer referenced at all: the Academy
+Printer Density feature was removed from this port on 2026-12-14 (superseding
+decision D7 in `docs/VULKAN_GPU_PLAN.md`).
 
 The generators now read this data from the vendored copy (repointed as part of
 the restructuring, `docs/DEVELOPMENT_PLAN.md` item 16); the OFX submodule has

@@ -4,16 +4,17 @@
 > remained before "plugin completion"; by v0.1.0 the engine-backed surface
 > is fully wired (every engine-backed parameter has a dialog control). What
 > this document lists as blockers is therefore mostly implemented; what
-> genuinely remains open is two items: the APD printer-timing spectral
-> calibration (blocked on the licensed `st2065-2a/2b-2020.csv`) and optional
-> OFX golden-image parity (needs a Windows GPU capture). On *Process
+> genuinely remains open is one item: optional
+> OFX golden-image parity (needs a Windows GPU capture). The APD
+> printer-timing item below was removed from the port on 2026-12-14 rather
+> than closed (superseding decision D7 in `docs/VULKAN_GPU_PLAN.md`). On *Process
 > negative* the `process` row below overstates what shipped at the time it
 > was written, and the banner's own 2026-12 note did too: upstream's
 > `ProcessNegative` renders the processed negative through a generated
 > neutral paper weighting, and the **GPU renderer now does exactly that** -
 > mode 2 is a distinct path (`makeProcessNegativePaperWeights`,
-> `SpektraVulkanRenderer.cpp`), skipping the film texture stages and carrying
-> its own print-timing rows. The Effects family is likewise no longer
+> `SpektraVulkanRenderer.cpp`), skipping the film texture stages and using its
+> own neutral print weighting. The Effects family is likewise no longer
 > future work: the still-image subset (lens distortion, vignette, bokeh,
 > coma, chromatic aberration, film gate, light leaks, film damage, sprocket
 > holes, film-plane enlarger) shipped in 0.3.0; motion-based features
@@ -88,7 +89,7 @@ scope.
 | `process` PrintSimulation / ScanNegative / ProcessNegative | Implemented | `process_mode` on the block; mode 2 (ProcessNegative) maps to develop-only in the engine. |
 | `scanNegativeInvert` | Implemented | `scan_negative_invert` on the block; applied at scan. |
 | `rgbToRawMethod` (Hanatos 2026/2025, Mallett 2019) | Implemented | `rgb_to_raw_method` on the block + engine branches; combo `{Hanatos 2025, Mallett 2019, Hanatos 2026}`, default Hanatos 2026 keeps the render byte-identical (see *RGB→raw method* below). |
-| `printTiming` (FilteredEnlarger vs APD printer) | Partial (trim approx, APD table unavailable) | Engine toggle enables per-channel trim; APD calibrated neutrality requires licensed ST 2065-2 table. |
+| `printTiming` (FilteredEnlarger vs APD printer) | Removed (2026-12-14) | The APD print-timing mode and the printer-point controls were removed from the port; the default Filtered Enlarger path is unchanged. |
 | `outputColorSpace` + ICC round-trip | Space-preserving | the engine outputs in the resolved input primaries/white (auto-detected document profile or the manual menu); no user-selectable output gamut. |
 | `outputRole` (SDR/HDR/RCM) | Out of SDR scope | .8bf is SDR-only by design. |
 | `hdrPreset/hdrTransfer/hdrPeakNits/.../hdrToneMapping` | Out of SDR scope | |
@@ -125,7 +126,7 @@ scope.
 | `filterC/M/Y`, `preflash*` | Implemented | |
 | `enlargerScale` | Disregarded | low value in image editor |
 | `enlargerOffsetXPercent/YPercent` | Disregarded | |
-| `printerLightsR/G/B`, `printerLightsGang`, `printerLightCalibration` | Implemented (non-spectral trim) | Host + engine apply the per-channel trim and gang/calibrate at `print_timing == 1`; the APD spectral calibration offset stays zero pending the licensed ST 2065-2 table. |
+| `printerLightsR/G/B`, `printerLightsGang`, `printerLightCalibration` | Removed (2026-12-14) | The printer-point controls were removed together with the APD print-timing mode. |
 | `dirCouplers*` spatial/params | Implemented | Amount + same/inter inhibition + spatial diffusion + per-channel chroma gammas. |
 
 ## 5. Film formats / pixel size (source `FilmFormat`)
@@ -193,11 +194,11 @@ closed by the `.8bf` engine (see the status columns above):
   below).
 - `process` modes beyond print/scan + `scanNegativeInvert` — **done**
   (`process_mode`, `scan_negative_invert`, exposed in the dialog).
-- Printer lights — **done** (R/G/B trim + gang + calibrate); `enlargerScale`/offsets
-  remain **disregarded**.
+- Printer lights — **removed** (2026-12-14, with the APD print-timing mode);
+  `enlargerScale`/offsets remain **disregarded**.
 - Camera UV/IR filters — **done** (spectral band-pass inside `sf_sim_build`).
-- `printTiming` APD density path — **partial**, blocked on the licensed ST 2065-2
-  table.
+- `printTiming` APD density path — **removed** (2026-12-14); the licensed
+  ST 2065-2 table was never sourced.
 
 ### .8bf dialog coverage (2026-10-15)
 
@@ -273,6 +274,10 @@ harness pins it byte-identical to `tools/refrender` and checks each method again
 ## Detailed blocker notes from the source tree
 
 ### PrintTiming (APD printer-light responsivity)
+
+> **Removed (2026-12-14):** the feature was cut from the port entirely; these
+> notes are kept as historical inventory.
+
 - **Source**: `shaders/SpektraFilm.metal` (`spektra_apd_printer_timing_exposure_scale`),
   `shaders/vulkan`, `SpektraMetalRenderer.mm` (line ~1983). Uses an APD printer
   light exposure scale based on `academyPrinterDensityData` and
@@ -294,6 +299,10 @@ harness pins it byte-identical to `tools/refrender` and checks each method again
   sensitivity curve, or re-run sim build with `filter_params`.
 
 ### Printer lights
+
+> **Removed (2026-12-14):** the feature was cut from the port entirely; these
+> notes are kept as historical inventory.
+
 - **Source**: `spektra_printer_light_exposure_scale` (lines around 1980),
   shader uses printer lights + gang + calibration and opacity exchange.
 - **What `.8bf` would need**: printer-light trim values per channel applied to

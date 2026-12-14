@@ -96,7 +96,7 @@ something different:
 | You want | In darkroom terms | Use |
 |---|---|---|
 | To place the exposure | expose the negative, or the print | *Exposure EV*, *Print exposure EV*, *Auto exposure* |
-| To balance the colour | time the enlarger | *C filter*, *M filter shift*, *Y filter shift*, or the printer points |
+| To balance the colour | time the enlarger | *C filter*, *M filter shift*, *Y filter shift* |
 | To change contrast | develop differently | *Film push / pull stops*, *Print push / pull stops*, *Shadow shape*, *Highlight shape* |
 | To change colour separation | change the chemistry | *Stock*, *Paper*, the DIR Couplers group, bleach bypass |
 | To change texture | change format, emulsion and optics | *Film format*, Grain, Halation, Diffusion, Scanner |
@@ -258,10 +258,6 @@ here.
   its own enlarger light, so it does not follow your timing filters, and these two
   rows let the softened highlights carry a colour of their own. There is no cyan
   row.
-- *Print timing*, *Gang printer points*, *Printer point calibration*, *Printer
-  point R/G/B*: the alternative timing model, which works with printer lights in
-  twelfths of a stop instead of colour filters. Use the filter rows unless you
-  have a reason not to.
 
 ### Film Plane
 
