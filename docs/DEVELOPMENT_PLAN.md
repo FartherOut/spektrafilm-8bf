@@ -183,19 +183,6 @@ recorded in the header.
    Each is a small piece of upstream behaviour the engine approximates. Needs a
    pass per row to say whether the difference is in the port or in the
    reference model itself, since only the first is something we can change.
-14. **Mode-2 render validation (optional).** The GPU path's process negative is
-    implemented but not covered by an automated render test. A small case in the
-    GPU render test confirming mode 2 differs from mode 1 would make the claim
-    measured rather than assumed. Optional; lands in the final phase.
-15. **Lens simulation replan (decided 2026-12-14, implemented).** Replan the
-    lens distortion section from generic barrel/pincushion and projection
-    types into a simulation of real camera lenses: a built-in library of named
-    stills profiles (vintage and modern, measured lensfun coefficients with
-    attribution) that set E1 to E4 as one coherent package, plus a third
-    radial term (k3) so the measured data lands exactly. Cinema profiles are
-    deferred until real data turns up. The library, the fitted coefficients and
-    the settled scope decisions are in `docs/LENS_SIMULATION_RESEARCH.md`; the
-    GUI combo lives at the top of the Lens distortion group.
 
 ## To establish
 

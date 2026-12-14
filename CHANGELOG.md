@@ -42,14 +42,28 @@ The project is repositioned as a stand-alone project, not an OFX-parity port.
   (KS-1870 geometry). The in-camera passes run in the exposure domain before
   tone response; post-develop scratches are additive at scan; the presentation
   overlay runs last.
+- **A built-in lens-profile library**: nine measured stills lenses (vintage
+  and modern) from the lensfun database (CC BY-SA 3.0, attribution in
+  `THIRD-PARTY-NOTICES.md` section 13) load into a new Lens profile combo at
+  the top of the Lens distortion group and set the lens-dependent effects as
+  one coherent package: the radial warp fitted to the shader's undistort
+  family, the widest-aperture vignetting fitted where the data exists, the
+  lensfun edge TCA anchored in Chromatic Aberration, and the Helios-44 and
+  Biotar swirls enabling Bokeh and Petzval swirl at a documented artistic
+  strength. A third radial term (k3) rides the effects parameter block so the
+  measured profiles land exactly; it is exactly neutral at 0, so the identity
+  render is bit-identical. Cinema profiles are cut from v1. The fitted
+  coefficients and the settled scope decisions are in
+  `docs/LENS_SIMULATION_RESEARCH.md`.
 - **Dialog additions**: the Film Plane enlarger controls (crop, scale, pan), an
   output colour-space control that preserves the input colour space on output,
   the Arctic 2026 spectral upsampler (beta) in the RGB-to-raw combo, grain
   particle area, DIR diffusion tail and colour adaptation exposed, and the Scan
   negative checkbox mapped to the renderer's process mode.
-- **Test and validation**: a space-preserving render case and the render test
-  run against every usable Vulkan device (NVIDIA and AMD on Linux), plus the
-  in-host Windows validations recorded in `hosts/ps8bf/README.md`.
+- **Test and validation**: a space-preserving render case, a process-negative
+  (mode 2) case, k3 warp and k3-versus-k1 distinctness cases, and the render
+  test run against every usable Vulkan device (NVIDIA and AMD on Linux), plus
+  the in-host Windows validations recorded in `hosts/ps8bf/README.md`.
 - `docs/DIR_COUPLER_EDGE_FINDINGS.md`, the record of the DIR coupler edge-band
   measurement: the method, the numbers per stock and per step, the two-sided
   band, and the width in micrometres.
