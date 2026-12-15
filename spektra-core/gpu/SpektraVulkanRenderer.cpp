@@ -1443,12 +1443,22 @@ uint32_t envTileDimension(const char *name, uint32_t fallback) {
 
 constexpr uint32_t kVulkanGrainSpatialRadiusPx = 64u;
 constexpr uint32_t kVulkanSpatialEffectRadiusPx = 256u;
-/* The lens distortion warp displaces each output pixel by up to this many
- * pixels, so the tiled planner must keep that much overlap around the tile
- * centre. The shader clamps sample coordinates to the tile buffer, so a
- * displacement beyond the radius degrades to edge clamping rather than
- * reading out of bounds. */
-constexpr uint32_t kVulkanDistortionWarpRadiusPx = 256u;
+/* The gate aspect ratios, mirrored from the shader's kGateRatios
+ * (SpektraEffects.comp); index 0 is Original, which has no gate rect. The
+ * renderer publishes the gate world rect built from this table to the effects
+ * passes, and the distortion warp estimate sizes itself with it. */
+static const float kGateRatios[10] = {
+  0.0f,   /* 0 Original: no gate */
+  1.5f,   /* 1 35mm (3:2) */
+  1.0f,   /* 2 Square (1:1) */
+  1.25f,  /* 3 4x5 (5:4) */
+  1.37f,  /* 4 Academy (1.37:1) */
+  1.85f,  /* 5 1.85:1 */
+  2.39f,  /* 6 Anamorphic (2.39:1) */
+  2.20f,  /* 7 70mm (2.20:1) */
+  1.43f,  /* 8 IMAX (1.43:1) */
+  2.59f   /* 9 Cinerama (2.59:1) */
+};
 /* The bokeh gather samples the destination up to the peak defocus radius away
  * from each output pixel, so the tiled planner must reserve that overlap around
  * the tile centre. The user's bokeh radius is clamped to this ceiling in
@@ -1470,7 +1480,174 @@ constexpr uint32_t kVulkanComaRadiusPx = 64u;
 constexpr uint32_t kDefaultVulkanTileWidth = 512u;
 constexpr uint32_t kDefaultVulkanTileHeight = 256u;
 
-uint32_t estimateVulkanTileOverlap(const RenderParams &params) {
+/* CPU mirror of undistort() in SpektraDistortion.comp: the closed-form
+ * sampling map, evaluated in double. p is the normalised output position
+ * (frame centre at the origin, largest half-dimension = 1); the result is the
+ * normalised position to sample at. Returns false when the result is not
+ * finite, which the caller reads as unbounded displacement (a near-zero
+ * radial denominator). */
+bool distortionMapNormalised(
+  const RenderParams &params, double px, double py, double *sx, double *sy
+) {
+  const double cx = params.distortionCx;
+  const double cy = params.distortionCy;
+  const double qx = px - cx;
+  const double qy = py - cy;
+  const int type = params.distortionType;
+
+  if (type == 0) {
+    const double k1 = params.distortionK1;
+    const double k2 = params.distortionK2;
+    const double k3 = params.distortionK3;
+    const double squeeze = std::max(static_cast<double>(params.distortionSqueeze), 0.001);
+    const double twist = static_cast<double>(params.distortionTwist) * 3.14159265358979323846 / 180.0;
+    const double scaleX = params.distortionScaleX;
+    const double scaleY = params.distortionScaleY;
+    const double ax = params.distortionAx;
+    const double ay = params.distortionAy;
+
+    const double cosT = std::cos(twist);
+    const double sinT = std::sin(twist);
+
+    /* R(-twist) * q, matching the shader. */
+    const double wx = cosT * qx + sinT * qy;
+    const double wy = -sinT * qx + cosT * qy;
+
+    const double r2 = wx * wx + wy * wy;
+    const double radial = (k2 * r2 + k1) * r2 + k3 * r2 * r2 * r2;
+    /* The shader's nonZero() denominator guard. */
+    auto nonZero = [](double x) {
+      return std::abs(x) >= 1e-8 ? x : (x < 0.0 ? -1e-8 : 1e-8);
+    };
+    const double kry = nonZero(1.0 + (radial + ay * wx * wx));
+    const double ry = wy / kry;
+    const double krx = nonZero(1.0 + (radial + ax * wy * wy) / squeeze);
+    const double rx = wx / krx;
+
+    const double scaledX = scaleX * rx;
+    const double scaledY = scaleY * ry;
+    *sx = cosT * scaledX - sinT * scaledY + cx;
+    *sy = sinT * scaledX + cosT * scaledY + cy;
+    return std::isfinite(*sx) && std::isfinite(*sy);
+  }
+
+  /* Fisheye projections (types 1..5), matching the shader. */
+  const double focalLength = params.distortionFocalLength;
+  const double focal = focalLength > 0.0 ? focalLength / 18.0 : 1.0;
+  const double rho = std::sqrt(qx * qx + qy * qy);
+  if (rho < 1e-6) {
+    *sx = px;
+    *sy = py;
+    return true;
+  }
+  const double kPi = 3.14159265358979323846;
+  double theta;
+  if (type == 1) {
+    theta = 2.0 * std::asin(std::clamp(rho / (2.0 * focal), -1.0, 1.0));
+  } else if (type == 2) {
+    theta = rho / focal;
+  } else if (type == 3) {
+    theta = 2.0 * std::atan(rho / (2.0 * focal));
+  } else if (type == 4) {
+    theta = std::asin(std::clamp(rho / focal, -1.0, 1.0));
+  } else {
+    /* Rectilinear (the "circular" slot): the identity. */
+    *sx = px;
+    *sy = py;
+    return true;
+  }
+  double rhoSource;
+  if (theta >= 0.5 * kPi) {
+    rhoSource = 5.0;
+  } else {
+    rhoSource = std::min(5.0, focal * std::tan(theta));
+  }
+  *sx = cx + qx * (rhoSource / rho);
+  *sy = cy + qy * (rhoSource / rho);
+  return std::isfinite(*sx) && std::isfinite(*sy);
+}
+
+/* The lens distortion warp has no fixed radius ceiling: with extreme radial
+ * coefficients the sampling map displaces pixels by a large fraction of the
+ * frame, and the displacement scales with the frame size. The tiled planner
+ * and the active-rect gather budget therefore have to reserve the *actual*
+ * warp displacement, estimated here by mirroring the shader's closed-form
+ * map (SpektraDistortion.comp) over a grid of frame positions and taking the
+ * largest |undistort(p) - p|. The result is capped at the frame's long side:
+ * beyond that the planner collapses to a single full-frame tile, where the
+ * shader's clamp behaves as it does in the full-frame path. */
+uint32_t estimateDistortionWarpRadiusPx(
+  const RenderParams &params, uint32_t fullWidth, uint32_t fullHeight
+) {
+  if (fullWidth == 0u || fullHeight == 0u) {
+    return 0u;
+  }
+
+  /* The world half-extent the shader normalises by: the frame's largest
+   * half-dimension, or the gate interior when the gate is the world for the
+   * distortion pass. Mirrors the gate fit published to the effects passes. */
+  double halfMax = std::max(fullWidth, fullHeight) * 0.5;
+  if (params.filmGateEnabled && params.filmGateRatio > 0 &&
+      params.filmGateRatio < 10 && params.filmGateAffectDistortion) {
+    double ratio = kGateRatios[params.filmGateRatio];
+    if (params.filmGateOrientation) {
+      ratio = 1.0 / ratio; /* portrait: swap width and height */
+    }
+    const double frameW = static_cast<double>(fullWidth);
+    const double frameH = static_cast<double>(fullHeight);
+    const double frameAspect = frameW / frameH;
+    double gateW;
+    double gateH;
+    if (ratio >= frameAspect) {
+      gateW = frameW;
+      gateH = frameW / ratio;
+    } else {
+      gateH = frameH;
+      gateW = frameH * ratio;
+    }
+    const double padding =
+      static_cast<double>(std::clamp(params.filmGatePadding, 0.0f, 0.95f));
+    const double gateHalfW = gateW * (1.0 - padding) * 0.5;
+    const double gateHalfH = gateH * (1.0 - padding) * 0.5;
+    halfMax = std::max(std::max(gateHalfW, gateHalfH), 1e-4);
+  }
+
+  const double frameCentreX = static_cast<double>(fullWidth) * 0.5;
+  const double frameCentreY = static_cast<double>(fullHeight) * 0.5;
+
+  /* Largest displacement over a grid of frame positions, in pixels. */
+  constexpr int kSamples = 128;
+  double maxDisp = 0.0;
+  for (int iy = 0; iy < kSamples; ++iy) {
+    const double py =
+      ((static_cast<double>(iy) + 0.5) * fullHeight / kSamples - frameCentreY) / halfMax;
+    for (int ix = 0; ix < kSamples; ++ix) {
+      const double px =
+        ((static_cast<double>(ix) + 0.5) * fullWidth / kSamples - frameCentreX) / halfMax;
+      double sx;
+      double sy;
+      if (!distortionMapNormalised(params, px, py, &sx, &sy)) {
+        return std::max(fullWidth, fullHeight); /* unbounded: collapse to one tile */
+      }
+      const double dx = (sx - px) * halfMax;
+      const double dy = (sy - py) * halfMax;
+      const double disp = std::sqrt(dx * dx + dy * dy);
+      if (disp > maxDisp) {
+        maxDisp = disp;
+      }
+    }
+  }
+
+  /* +1 for the half-pixel sample alignment; the cap keeps the planner from
+   * reserving more than a full frame, which it would collapse to anyway. */
+  const double longSide = static_cast<double>(std::max(fullWidth, fullHeight));
+  const double capped = std::min(std::ceil(maxDisp) + 1.0, longSide);
+  return static_cast<uint32_t>(capped);
+}
+
+uint32_t estimateVulkanTileOverlap(
+  const RenderParams &params, uint32_t fullWidth, uint32_t fullHeight
+) {
   uint32_t overlap = 0u;
   const bool finalOutput = params.renderOutput == RenderOutputMode::FinalPreview;
   const bool rcmOutput = finalOutput && params.outputRole == OutputRole::Rcm;
@@ -1527,10 +1704,11 @@ uint32_t estimateVulkanTileOverlap(const RenderParams &params) {
     overlap += kVulkanSpatialEffectRadiusPx;
   }
   if (params.distortionEnabled) {
-    /* The lens distortion warp is a spatial pass: it samples the destination
-     * up to the warp radius away from each output pixel, so the tiled planner
-     * must reserve that overlap around the tile centre. */
-    overlap += kVulkanDistortionWarpRadiusPx;
+    /* The lens distortion warp is a spatial pass whose displacement is not
+     * bounded by a fixed radius: it scales with the parameters and the frame
+     * size, so the planner must reserve the actual warp displacement,
+     * estimated from the shader's closed-form map. */
+    overlap += estimateDistortionWarpRadiusPx(params, fullWidth, fullHeight);
   }
   if (params.bokehEnabled) {
     /* The bokeh gather is a spatial pass: it samples the destination up to the
@@ -5512,9 +5690,15 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
    * away from the tile centre, so the core passes must have written the
    * destination across the centre-plus-gather-radius region before the first
    * gather runs. That radius joins the active-rect budget here and is
-   * consumed just before the E2 warp, when the core passes are done. */
+   * consumed just before the E2 warp, when the core passes are done. The
+   * distortion radius is not a fixed ceiling: it is the estimated warp
+   * displacement for these parameters and frame size. */
+  const uint32_t distortionWarpRadius =
+    distortionEnabled
+      ? estimateDistortionWarpRadiusPx(params, coordinateWidth, coordinateHeight)
+      : 0u;
   const uint32_t effectGatherRadius = std::max(
-    distortionEnabled ? kVulkanDistortionWarpRadiusPx : 0u,
+    distortionWarpRadius,
     std::max(bokehEnabled ? kVulkanBokehRadiusPx : 0u,
              std::max(chromaticAberrationEnabled ? kVulkanChromaticAberrationRadiusPx : 0u,
                       comaEnabled ? kVulkanComaRadiusPx : 0u)));
@@ -6036,18 +6220,6 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
      * the gate is always centred on the frame, so only the half-extents are
      * needed. */
     {
-      static const float kGateRatios[10] = {
-        0.0f,   /* 0 Original: no gate */
-        1.5f,   /* 1 35mm (3:2) */
-        1.0f,   /* 2 Square (1:1) */
-        1.25f,  /* 3 4x5 (5:4) */
-        1.37f,  /* 4 Academy (1.37:1) */
-        1.85f,  /* 5 1.85:1 */
-        2.39f,  /* 6 Anamorphic (2.39:1) */
-        2.20f,  /* 7 70mm (2.20:1) */
-        1.43f,  /* 8 IMAX (1.43:1) */
-        2.59f   /* 9 Cinerama (2.59:1) */
-      };
       const int32_t gateRatioIndex = params.filmGateRatio;
       if (params.filmGateEnabled && gateRatioIndex > 0 && gateRatioIndex < 10) {
         float ratio = kGateRatios[gateRatioIndex];
@@ -8370,7 +8542,8 @@ bool VulkanRenderer::Impl::renderTiledBootstrap(
     static_cast<uint32_t>(fullHeight),
     envTileDimension("SPEKTRAFILM_VULKAN_TILE_HEIGHT", kDefaultVulkanTileHeight)
   );
-  const uint32_t overlap = estimateVulkanTileOverlap(params);
+  const uint32_t overlap = estimateVulkanTileOverlap(
+    params, static_cast<uint32_t>(coordWidth), static_cast<uint32_t>(coordHeight));
   auto growTileForOverlap = [&](uint32_t current, uint32_t fullDimension) {
     if (overlap <= current) {
       return current;

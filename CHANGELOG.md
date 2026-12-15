@@ -155,6 +155,15 @@ not an OFX-parity port.
   Camera body effects moved whenever Lens effects was open. The header now
   undoes exactly the indent it applied. In the same pass, Lens distortion is
   listed above Vignette in the Lens effects group.
+- Lens distortion seamed when tiled: the planner reserved a fixed 256-pixel
+  overlap, but the warp displacement scales with the frame size and the
+  parameters, so an extreme custom lens displaced pixels by far more than the
+  overlap and the shader's tile-edge clamp left visible seams. The planner now
+  estimates the actual warp displacement from the shader's closed-form map,
+  and when the displacement exceeds the frame it collapses to a single
+  full-frame tile, which is exact by construction. The distortion render test
+  renders an extreme lens and a mild one both tiled and full-frame and
+  requires the results to be bit-identical.
 
 ### Removed
 

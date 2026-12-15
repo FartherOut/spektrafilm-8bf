@@ -27,7 +27,8 @@
  *                     whole warp + copy-back path and the half-pixel alignment
  *                     between the pixel-centre map and the point-sample reader),
  *                     a strong radial k1 and an equisolid fisheye must each
- *                     visibly warp the gradient and stay finite.
+ *                     visibly warp the gradient and stay finite, and an extreme
+ *                     custom lens must render identically tiled and full-frame.
  *   bokeh            the Effects family pass (E3: Bokeh) over a dark field with
  *                     a bright central square: a zero-radius gather must be the
  *                     identity, and a uniform circular or six-blade polygonal
@@ -1004,7 +1005,7 @@ bool runEffectsRender(const char *resourceDir) {
 /* E2: Lens Distortion. The warp is not point-wise, so it reads the destination
  * through the distortion map into a tile-local scratch buffer that a copy-back
  * dispatch returns to the destination. This test uses a gradient input (so the
- * warp is detectable) and checks four things:
+ * warp is detectable) and checks five things:
  *
  *   identity  distortion enabled with neutral parameters must be the identity
  *             map: the output must match the baseline render. This exercises
@@ -1019,7 +1020,10 @@ bool runEffectsRender(const char *resourceDir) {
  *             keep every component finite, and the focal length must change
  *             the projection: the same projection at two focal lengths must
  *             render differently (the knob is not dead inside the fisheye
- *             types). */
+ *             types).
+ *   tiling    the tiled planner must cover the warp displacement whatever the
+ *             parameters: an extreme custom lens and a mild one must each
+ *             render identically tiled and full-frame. */
 bool runDistortionRender(const char *resourceDir) {
   spektrafilm::VulkanRenderer renderer;
   if (!renderer.isAvailable()) {
@@ -1027,7 +1031,9 @@ bool runDistortionRender(const char *resourceDir) {
     return false;
   }
 
-  const int width = 64, height = 48;
+  /* The tiling parity cases below widen the frame; the warp cases above run
+   * on the small gradient. */
+  int width = 64, height = 48;
   std::vector<float> source;
   makeGradient(source, width, height);
 
@@ -1087,6 +1093,7 @@ bool runDistortionRender(const char *resourceDir) {
   };
 
   std::vector<float> baseline, identity, radial, k3only, fisheye, fisheyeWide;
+  std::vector<float> extremeTiled, extremeSingle, mildTiled, mildSingle;
   if (!renderWith(spektrafilm::RenderParams{}, baseline, "baseline")) {
     return false;
   }
@@ -1143,6 +1150,52 @@ bool runDistortionRender(const char *resourceDir) {
     }
   }
 
+  /* --- Tiling parity renders: the warp displacement must be covered by the
+   * tile overlap whatever the parameters. The frame is wide enough that the
+   * interior tile boundary falls inside the high-displacement zone, so a
+   * fixed overlap seams. The extreme case is the user's tile-seam report
+   * (K1 1.1, K2 -1.7, K3 1.4, centre (-0.3, 0.23)): it displaces pixels by
+   * far more than any fixed radius. The mild case keeps the planner genuinely
+   * multi-tile, exercising the estimator in the regime where tiles stay
+   * small. --- */
+  {
+    width = 1536;
+    height = 384;
+    makeGradient(source, width, height);
+
+    spektrafilm::RenderParams extreme;
+    extreme.distortionEnabled = true;
+    extreme.distortionType = 0;
+    extreme.distortionK1 = 1.1f;
+    extreme.distortionK2 = -1.7f;
+    extreme.distortionK3 = 1.4f;
+    extreme.distortionCx = -0.3f;
+    extreme.distortionCy = 0.23f;
+    extreme.gpuRenderTiling = spektrafilm::GpuRenderTilingMode::Tiled;
+    if (!renderWith(extreme, extremeTiled, "extreme tiled")) {
+      return false;
+    }
+    extreme.gpuRenderTiling = spektrafilm::GpuRenderTilingMode::LegacyFullFrame;
+    if (!renderWith(extreme, extremeSingle, "extreme full-frame")) {
+      return false;
+    }
+
+    spektrafilm::RenderParams mild = extreme;
+    mild.distortionK1 = 0.35f;
+    mild.distortionK2 = 0.0f;
+    mild.distortionK3 = 0.0f;
+    mild.distortionCx = 0.0f;
+    mild.distortionCy = 0.0f;
+    mild.gpuRenderTiling = spektrafilm::GpuRenderTilingMode::Tiled;
+    if (!renderWith(mild, mildTiled, "mild tiled")) {
+      return false;
+    }
+    mild.gpuRenderTiling = spektrafilm::GpuRenderTilingMode::LegacyFullFrame;
+    if (!renderWith(mild, mildSingle, "mild full-frame")) {
+      return false;
+    }
+  }
+
   /* --- Identity warp: the output must match the baseline. --- */
   const double identityDiff = meanAbsDiff(identity, baseline);
   if (!(identityDiff < 1e-5)) {
@@ -1191,6 +1244,27 @@ bool runDistortionRender(const char *resourceDir) {
     return false;
   }
   std::printf("  fisheye focal length OK (f24 vs f8 mean abs diff %g)\n", focalDiff);
+
+  /* --- Tiling parity: the tiled render must agree with the full-frame
+   * render. A seam is a per-tile edge-clamp artefact, so any divergence at
+   * all means the overlap missed the displacement: when the overlap covers
+   * the warp, the same samples are read and the results are bit-identical.
+   * 1e-6 is float noise headroom, not a seam budget. --- */
+  const double extremeDiff = meanAbsDiff(extremeTiled, extremeSingle);
+  if (!(extremeDiff < 1e-6)) {
+    std::fprintf(stderr, "extreme distortion tiled render diverges from the full-frame render (mean abs diff %g)\n",
+                 extremeDiff);
+    return false;
+  }
+  std::printf("  extreme distortion tiling OK (mean abs diff %g)\n", extremeDiff);
+
+  const double mildDiff = meanAbsDiff(mildTiled, mildSingle);
+  if (!(mildDiff < 1e-6)) {
+    std::fprintf(stderr, "mild distortion tiled render diverges from the full-frame render (mean abs diff %g)\n",
+                 mildDiff);
+    return false;
+  }
+  std::printf("  mild distortion tiling OK (mean abs diff %g)\n", mildDiff);
 
   std::printf("distortion render OK\n");
   (void)resourceDir;
