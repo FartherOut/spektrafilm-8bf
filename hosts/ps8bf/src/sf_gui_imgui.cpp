@@ -1066,8 +1066,12 @@ static void sf_apply_halation_colour(sf_params_block *b, float r, float g, float
  * coefficients are undistort coefficients fitted offline to the shader's
  * 1 + k1 r^2 + k2 r^4 + k3 r^6 family over the frame radius, with the
  * lensfun models' linear scale at the origin folded into Scale X / Scale Y;
- * the vignetting is the widest-aperture pa curve fitted to E1, and the
- * lateral CA anchors the lensfun per-channel edge scale in E4. Fitting
+ * the vignetting is the widest-aperture pa curve fitted to E1, scaled to
+ * 0.65 of the fit for display (decision of 2026-12-16: the raw fit put
+ * corners at 24 to 40 % of centre brightness, which reads crushed in the
+ * host; 0.65 lands corners at 51 to 61 %, the range these lenses show in
+ * photographs), and the lateral CA anchors the lensfun per-channel edge
+ * scale in E4. Fitting
  * details, per-profile numbers and the lensfun attributions live in
  * docs/LENS_SIMULATION_RESEARCH.md. Everything a profile fills stays fully
  * tweakable afterwards. Every selection rewrites each effect family in
@@ -1113,7 +1117,7 @@ static const sf_lens_profile SF_LENS_PROFILES[] = {
    * values are the renderer defaults, which is what this profile always
    * rendered with before the profile owned them. */
   { +0.01486f, -0.01477f, +0.00633f, 1.006343f,
-    1, 0.6287f, 0.45f, 0.90f, 0.6462f, 1.0000f,
+    1, 0.409f, 0.45f, 0.90f, 0.6462f, 1.0000f,
     1, +0.000070f, -0.000172f, 1, 8, 0.60f, 90.0f, 24.0f, 0.1f, 0.0f },
   /* 2: Zeiss Biotar 58 mm, ptlens (0.00485921, -0.0152192, 0.0170975);
    * the other swirl lens of the pair. */
@@ -1131,12 +1135,12 @@ static const sf_lens_profile SF_LENS_PROFILES[] = {
     1, +0.000150f, -0.000111f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 5: Canon FD 50 mm f/1.4, ptlens (-0.00283862, 0.00747813, -0.0157141). */
   { -0.01985f, +0.02024f, -0.00913f, 0.991368f,
-    1, 0.7587f, 0.45f, 0.90f, 0.6113f, 1.0000f,
+    1, 0.493f, 0.45f, 0.90f, 0.6113f, 1.0000f,
     1, +0.000073f, -0.000013f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 6: MIR-1B 37 mm, ptlens (-0.00258, 0.00265, -0.00597) at f/2.8; the
    * strongest measured TCA of the set. */
   { -0.00826f, +0.00642f, -0.00319f, 0.995013f,
-    1, 0.7338f, 0.45f, 0.90f, 0.6287f, 1.0000f,
+    1, 0.477f, 0.45f, 0.90f, 0.6287f, 1.0000f,
     1, +0.000717f, -0.000392f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 7: Nikon AF-S DX 12-24 mm at 12 mm, ptlens (-0.016006, 0.024041, 0);
    * the mustache distortion of the ultra-wide zoom. */
@@ -1145,7 +1149,7 @@ static const sf_lens_profile SF_LENS_PROFILES[] = {
     0, 0.0f, 0.0f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 8: Zeiss Distagon T* 35 mm f/2, ptlens (0.00786, -0.02862, 0.01911). */
   { +0.00646f, -0.02106f, +0.01026f, 0.995527f,
-    1, 0.7137f, 0.45f, 0.90f, 0.7162f, 1.0000f,
+    1, 0.464f, 0.45f, 0.90f, 0.7162f, 1.0000f,
     1, +0.000152f, +0.000143f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 9: Zeiss Otus 85 mm, poly3 k1 = 0.001793; the modern near-perfect
    * reference, an almost pure identity warp. */
@@ -1170,7 +1174,7 @@ static const sf_lens_profile SF_LENS_PROFILES[] = {
    * strong stretch smears the blade scallops and the cat's-eye tips into
    * smooth dashes, and the real lens shows their jaggedness. */
   { 0.0f, 0.0f, 0.0f, 1.0f,
-    1, 0.60f, 0.45f, 0.90f, 0.60f, 1.0000f,
+    1, 0.39f, 0.45f, 0.90f, 0.60f, 1.0000f,
     0, 0.0f, 0.0f, 1, 8, 0.85f, 135.0f, 48.0f, 0.05f, 0.45f },
 };
 

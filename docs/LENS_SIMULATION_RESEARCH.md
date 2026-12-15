@@ -252,14 +252,14 @@ r_d = r³·b + r²·c + r·v, pa illumination = 1 + k1 r² + k2 r⁴ + k3 r⁶.
 
 | Profile | d | k1 | k2 | k3 | dist err | Vignette (A, mid, soft, mech, edge; err; aperture) | TCA lat R / B |
 |---|---|---|---|---|---|---|---|
-| Helios-44 58 mm | 1.006343 | +0.01486 | -0.01477 | +0.00633 | 7.8e-05 | 0.6287, 0.45, 0.90, 0.6462, 1.0; 2.6e-02; f/2 | +0.000070 / -0.000172 |
+| Helios-44 58 mm | 1.006343 | +0.01486 | -0.01477 | +0.00633 | 7.8e-05 | 0.409, 0.45, 0.90, 0.6462, 1.0; 2.6e-02; f/2 | +0.000070 / -0.000172 |
 | Zeiss Biotar 58 mm | 1.004166 | +0.01539 | -0.02085 | +0.00976 | 1.3e-04 | no pa data | -0.000013 / -0.000001 |
 | Zeiss Tessar 50 mm | 1.000908 | +0.00563 | -0.00788 | +0.00320 | 3.9e-05 | no pa data | +0.000106 / -0.000092 |
 | Super-Takumar 50 mm | 0.994530 | -0.00541 | -0.00006 | 0 | 2.9e-10 | no pa data | +0.000150 / -0.000111 |
-| Canon FD 50 mm | 0.991368 | -0.01985 | +0.02024 | -0.00913 | 1.2e-04 | 0.7587, 0.45, 0.90, 0.6113, 1.0; 3.2e-02; f/1.4 | +0.000073 / -0.000013 |
-| MIR-1B 37 mm | 0.995013 | -0.00826 | +0.00642 | -0.00319 | 4.2e-05 | 0.7338, 0.45, 0.90, 0.6287, 1.0; 3.1e-02; f/2.8 | +0.000717 / -0.000392 |
+| Canon FD 50 mm | 0.991368 | -0.01985 | +0.02024 | -0.00913 | 1.2e-04 | 0.493, 0.45, 0.90, 0.6113, 1.0; 3.2e-02; f/1.4 | +0.000073 / -0.000013 |
+| MIR-1B 37 mm | 0.995013 | -0.00826 | +0.00642 | -0.00319 | 4.2e-05 | 0.477, 0.45, 0.90, 0.6287, 1.0; 3.1e-02; f/2.8 | +0.000717 / -0.000392 |
 | Nikon 12-24 mm at 12 mm | 1.007921 | +0.01887 | -0.01448 | +0.00356 | 2.8e-05 | no pa data | none |
-| Zeiss Distagon 35 mm | 0.995527 | +0.00646 | -0.02106 | +0.01026 | 1.3e-04 | 0.7137, 0.45, 0.90, 0.7162, 1.0; 4.5e-02; f/2 | +0.000152 / +0.000143 |
+| Zeiss Distagon 35 mm | 0.995527 | +0.00646 | -0.02106 | +0.01026 | 1.3e-04 | 0.464, 0.45, 0.90, 0.7162, 1.0; 4.5e-02; f/2 | +0.000152 / +0.000143 |
 | Zeiss Otus 85 mm | 1.001796 | +0.00180 | -0.00001 | 0 | 3.2e-12 | no pa data | none |
 
 Distortion errors are in the ideal-radius units over the frame, so the worst
@@ -274,7 +274,13 @@ Conventions recorded with the fit:
   between the mid-field and the corners; the recorded errors are the sum of
   squared intensity differences over 21 samples, and the edge darkening lands
   on its 1.0 ceiling for all four lenses with pa data. Lenses without pa data
-  leave the vignette fields untouched.
+  leave the vignette fields untouched. The tabulated amounts are the display
+  values: the raw fits (Helios 0.6287, Canon FD 0.7587, MIR-1B 0.7338,
+  Distagon 0.7137) saturate the corner weight and put corners at 24 to 40 % of
+  centre brightness, which reads crushed in the host, so every amount is scaled
+  to 0.65 of its fit (decision of 2026-12-16), corners at 51 to 61 %. The
+  recorded errors refer to the unscaled fits; the Joseph Petzval row is an
+  artistic approximation and its amount (0.39) follows the same scale.
 - **TCA**: E4's lateral model s_c(r) = 1 + amount_c·r^edgeBias with edgeBias 2
   anchors the lensfun per-channel edge scale (v + c + b) exactly; the radial
   shape difference (lensfun's cubic versus E4's quadratic) is of order 1e-5 and

@@ -60,7 +60,9 @@ not an OFX-parity port.
   `THIRD-PARTY-NOTICES.md` section 13), plus the Joseph Petzval portrait
   objective approximated from two ray-trace studies (no lensfun fit exists).
   The radial warp is fitted to the shader's undistort family, the
-  widest-aperture vignetting fitted where the data exists, the lensfun edge
+  widest-aperture vignetting fitted where the data exists and scaled to
+   0.65 of the fit so the corners read as photographs rather than crushed
+   (decision recorded in the research doc), the lensfun edge
   TCA anchored in Chromatic Aberration, and the Helios-44, Biotar and Petzval
   swirls enabling Bokeh and Petzval swirl at a documented artistic strength,
   the Petzval carrying its own melt, swirl and astigmatic-stretch values.
