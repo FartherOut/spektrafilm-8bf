@@ -553,7 +553,10 @@ colour. A base-first per-layer weighting makes the burn read warm under any
 tint, and the stock's own per-layer D-max spacing paints the spectral fringe,
 so the per-stock look emerges from the profile curves rather than from
 per-stock leak code. Amount at full drives the dye layers into the shoulder
-(white core), and the quadratic slider response keeps the low end usable.
+(white core). The soft archetypes develop inside the first quarter of the
+amount range, so the slider is compressed into that window (the cassette
+burn's narrow torn band keeps the full range), and its full travel then
+takes fine steps where the leak develops.
 
 ### F2 dust, scratches and hairs (removed): one effect, a stage control
 

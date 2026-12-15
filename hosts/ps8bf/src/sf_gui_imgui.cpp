@@ -2757,7 +2757,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "Leak strength. A leak is raw light on the film, so at full "
                  "strength it drives the dye layers into the shoulder of the "
                  "H&D curve and the burn goes white with a spectral fringe. "
-                 "Default 0.", &changed);
+                 "For every archetype except the cassette burn the slider "
+                 "travels the first quarter of that strength, so the useful "
+                 "part of the effect fills the slider. Default 0.", &changed);
         sf_row_combo("Type", &b->film_leak_type, SF_LEAK_TYPE_LABELS,
                      SF_LEAK_TYPE_COUNT,
                      "Leak archetype, grouped by where the light enters: the "

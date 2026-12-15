@@ -378,7 +378,14 @@ void main() {
   if (flag(kFilmLeaksEnabled)) {
     const uint type = uint(clamp(f(kFilmLeakType), 0.0, 6.0));
     const uint seed = uint(f(kFilmLeakSeed));
-    const float amount = f(kFilmLeakAmount);
+    /* The amount slider travels 0..1, but every archetype except the cassette
+     * burn develops inside the first quarter of the amount range: the soft
+     * fields spread over the frame and drive the dye layers into the shoulder
+     * well before the slider ends, while the cassette burn's narrow torn band
+     * keeps the whole range usable. Compressing the slider into the window
+     * gives its full travel fine steps where the leak develops; the cassette
+     * burn keeps the full range. */
+    const float amount = f(kFilmLeakAmount) * (type == 1u ? 1.0f : 0.25f);
     const vec3 userColor = vec3(f(kFilmLeakColorR), f(kFilmLeakColorG), f(kFilmLeakColorB));
     const vec2 uv = (absoluteGid + 0.5) / dims;
     const float field = leakField(uv, type, seed);
@@ -389,10 +396,10 @@ void main() {
     const vec3 tint = mix(vec3(1.0), userColor / userPeak, 0.55);
     const vec3 color = leakPalette(seed, field, uv) * tint;
     /* The leak exposure in linear units. A leak is raw light on the film for
-     * a long time, so it is many stops over: amount 1 drives the dye layers
-     * into the shoulder of the H&D curve (a white core with a spectral
-     * fringe), and the quadratic response keeps the low end of the slider
-     * usable. The per-layer weighting is the base-first reading of a leak
+     * a long time, so it is many stops over: a full amount drives the dye
+     * layers into the shoulder of the H&D curve (a white core with a spectral
+     * fringe), and the quadratic response gives the window its fine low-end
+     * steps. The per-layer weighting is the base-first reading of a leak
      * (the red-sensitive layer nearest the base records first, so the burn
      * reads warm under any tint; Danilova 2006, Rebate FFGL). */
     const vec3 layerWeight = vec3(1.0, 0.82, 0.55);
