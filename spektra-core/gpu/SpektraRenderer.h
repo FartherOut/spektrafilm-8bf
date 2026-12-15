@@ -95,6 +95,8 @@ struct RendererDiagnostics {
   uint32_t tileWidth = 0;
   uint32_t tileHeight = 0;
   uint32_t tileOverlap = 0;
+  uint64_t tiledWorkingBudgetBytes = 0;
+  uint64_t tiledWorkingSetBytes = 0;
   uint32_t diffusionGroupSize = 2;
   std::string threadgroupMode = "auto";
   std::string passTimingMode;

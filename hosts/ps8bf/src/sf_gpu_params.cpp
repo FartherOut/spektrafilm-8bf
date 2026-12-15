@@ -121,7 +121,11 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
    * that is ~23 GB of VRAM, which spills to system RAM on a 12 GB card and
    * makes the render PCIe-bound. The tiled path processes the image in
    * 512x256 tiles and reuses the scratch buffers across tiles, so the same
-   * render needs ~800 MB. The host never selects Grain Synthesis (its grain
+   * render needs ~800 MB. When the enabled effect stack grows the tile overlap
+   * (and with it the working window), the renderer's budget-aware planner
+   * shrinks the tiles so the working set stays within a VRAM budget derived
+   * from the card's device memory; the shrink only changes where the frame is
+   * cut, never the pixels. The host never selects Grain Synthesis (its grain
    * model is 0 or 1 only), so the tiled path's one unsupported feature does
    * not apply here. */
   out->gpuRenderTiling = GpuRenderTilingMode::Tiled;

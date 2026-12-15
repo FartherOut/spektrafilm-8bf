@@ -1700,6 +1700,152 @@ uint32_t estimateVulkanTileOverlap(
   return overlap;
 }
 
+/* Estimates the device memory the tiled path holds for the fixed full-frame
+ * source upload plus one working tile, so the planner can pick tile sizes that
+ * fit a VRAM budget at any resolution. Mirrors the per-path scratch allocations
+ * of renderCoreBootstrap; keep the two in sync. Deliberate approximations, all
+ * safe for planning: the diffusion component count is not reconstructed (the
+ * overlap estimator's enable conditions stand in), the diffusion group size
+ * uses its default of 2, the blur-downsample buffers are approximated as one
+ * extra full-window buffer per diffusion family, and the fixed non-pixel
+ * buffers (frame params, filtered enlarger response) are negligible and
+ * skipped. The result is a planning estimate, not a strict contract. */
+uint64_t estimateTiledWorkingSetBytes(
+  const RenderParams &params, uint32_t fullWidth, uint32_t fullHeight,
+  uint32_t overlap, uint32_t tileWidth, uint32_t tileHeight,
+  bool destinationIsHalf
+) {
+  constexpr uint64_t kPixelFloatBytes = 4ull * sizeof(float);
+  const uint64_t workingWidth = std::min<uint64_t>(
+    fullWidth, static_cast<uint64_t>(tileWidth) + 2ull * overlap);
+  const uint64_t workingHeight = std::min<uint64_t>(
+    fullHeight, static_cast<uint64_t>(tileHeight) + 2ull * overlap);
+  const uint64_t workingPixels = workingWidth * workingHeight;
+  const uint64_t fullFramePixels = static_cast<uint64_t>(fullWidth) * fullHeight;
+
+  const bool finalOutput = params.renderOutput == RenderOutputMode::FinalPreview;
+  const bool rcmOutput = finalOutput && params.outputRole == OutputRole::Rcm;
+  const bool finalPrintSimulation =
+    finalOutput && params.process == ProcessMode::PrintSimulation;
+  const bool finalProcessNegative =
+    finalOutput && params.process == ProcessMode::ProcessNegative;
+  const bool finalPostProcessPath =
+    finalOutput &&
+    (params.process == ProcessMode::ScanNegative ||
+     finalPrintSimulation || finalProcessNegative);
+  const bool printLikeFinalPath = finalPrintSimulation || finalProcessNegative;
+  const bool printScanPassEnabled = finalPostProcessPath;
+
+  const bool halationFeatureEnabled = params.halationEnabled && !finalProcessNegative;
+  const bool halationScatterEnabled =
+    halationFeatureEnabled &&
+    params.scatterAmount > 0.0f && params.scatterScale > 0.0f;
+  const bool halationBounceEnabled =
+    halationFeatureEnabled &&
+    params.halationAmount > 0.0f && params.halationScale > 0.0f &&
+    (params.halationStrengthR > 0.0f || params.halationStrengthG > 0.0f ||
+     params.halationStrengthB > 0.0f);
+  const bool halationBoostEnabled =
+    halationFeatureEnabled && params.halationBoostEv > 0.0f;
+  const bool halationPassEnabled =
+    halationBoostEnabled || halationScatterEnabled || halationBounceEnabled;
+
+  const bool cameraDiffusionPath =
+    params.cameraDiffusionEnabled &&
+    params.process != ProcessMode::ProcessNegative &&
+    params.cameraDiffusionStrength > 0.0f &&
+    params.cameraDiffusionSpatialScale > 0.0f;
+  const bool printDiffusionPath =
+    printScanPassEnabled && printLikeFinalPath &&
+    params.printDiffusionEnabled && params.printDiffusionStrength > 0.0f &&
+    params.printDiffusionSpatialScale > 0.0f;
+
+  const bool dirPath =
+    params.dirCouplersAmount > 0.0f &&
+    params.process != ProcessMode::ProcessNegative;
+
+  const bool grainFeatureEnabled = params.grainEnabled && !finalProcessNegative;
+  const bool previewGrainPath =
+    grainFeatureEnabled && params.grainModel == GrainModel::Preview;
+  const bool productionGrainPath =
+    grainFeatureEnabled && params.grainModel == GrainModel::Production;
+  const bool grainSynthesisPath =
+    grainFeatureEnabled && params.grainModel == GrainModel::GrainSynthesis;
+  const bool grainPath =
+    previewGrainPath || productionGrainPath || grainSynthesisPath;
+  const bool grainLayerPath = productionGrainPath || grainSynthesisPath;
+
+  const bool scannerPostPath =
+    finalPostProcessPath && !rcmOutput && params.scannerEnabled &&
+    ((params.glarePercent > 0.0f && params.glareBlur > 0.0f) ||
+     params.scannerMtf50LpMm > 0.0f ||
+     (params.scannerUnsharpRadiusUm > 0.0f &&
+      params.scannerUnsharpAmount > 0.0f));
+  const bool printGlarePath =
+    printScanPassEnabled && printLikeFinalPath && !rcmOutput &&
+    params.scannerEnabled && params.glarePercent > 0.0f;
+
+  /* Full-window float32 RGBA buffers, counted per enabled path. */
+  uint64_t floatBuffers = 2u; /* film raw, destination */
+  if (halationPassEnabled) {
+    floatBuffers += 5u; /* raw A-D, log raw */
+  }
+  if (halationBoostEnabled) {
+    floatBuffers += 1u; /* boosted raw; the tiled path uses the milestone, so
+                          no per-tile chunk buffers */
+  }
+  if (cameraDiffusionPath || printDiffusionPath) {
+    floatBuffers += 3u; /* accumulator, diffusion temp (group size 2) */
+  }
+  if (cameraDiffusionPath) {
+    floatBuffers += 2u; /* camera diffusion raw, downsample approximation */
+  }
+  if (printDiffusionPath) {
+    floatBuffers += 3u; /* print raw, print diffusion raw, downsample approximation */
+  }
+  if (dirPath) {
+    floatBuffers += 4u;
+  }
+  if (scannerPostPath) {
+    floatBuffers += 3u;
+  }
+  if (printGlarePath) {
+    floatBuffers += 2u;
+  }
+  if (printScanPassEnabled || dirPath || grainPath) {
+    floatBuffers += 1u; /* film density intermediate */
+  }
+  if (grainPath) {
+    floatBuffers += 2u; /* grain density A and B */
+  }
+  if (grainLayerPath) {
+    floatBuffers += 2u; /* grain micro A and B */
+  }
+  if (params.distortionEnabled) {
+    floatBuffers += 1u;
+  }
+  if (params.bokehEnabled) {
+    floatBuffers += 1u;
+  }
+  if (params.chromaticAberrationEnabled) {
+    floatBuffers += 1u;
+  }
+  if (params.comaEnabled) {
+    floatBuffers += 1u;
+  }
+
+  uint64_t bytes = floatBuffers * workingPixels * kPixelFloatBytes;
+  if (destinationIsHalf) {
+    bytes += 2ull * workingPixels * 4ull * sizeof(uint16_t); /* half destination + staging */
+  }
+  if (grainLayerPath) {
+    bytes += 2ull * workingPixels * 9ull * sizeof(float); /* grain layer A and B */
+  }
+  /* The tiled path always holds the full-frame source and its staging copy. */
+  bytes += 2ull * fullFramePixels * kPixelFloatBytes;
+  return bytes;
+}
+
 uint32_t alignedReducedDimension(
   uint32_t localSize,
   uint32_t tileOrigin,
@@ -2333,6 +2479,40 @@ private:
     return envPositiveMb("SPEKTRAFILM_VULKAN_TRANSIENT_BUDGET_MB", autoBudget);
   }
 
+ public:
+  /* The tiled planner's VRAM budget: the working set it keeps alive must fit
+   * alongside everything else the process holds on the card. The auto value is
+   * 65% of the largest device-local heap, floored at 8 GB: cards with at least
+   * 8 GB (the norm for modern cards) scale with their heap, and smaller cards
+   * do not over-shrink their tiles, they spill as they always did. The 35%
+   * reserve covers the plug-in's own persistent footprint (the preview working
+   * set stays attributed to the process until the program closes, ~2.7 GB
+   * measured with all effects on a 12 GB card), the desktop compositor (0.6 to
+   * 0.9 GB in a typical Windows session), driver overhead and the estimator's
+   * approximations. Override with SPEKTRAFILM_VULKAN_TILE_BUDGET_MB, which can
+   * go below the floor (4096 for a 4 GB card) when testing on old hardware. */
+  uint64_t computeTiledWorkingBudgetBytes() const {
+    constexpr uint64_t kMb = 1024ull * 1024ull;
+    constexpr uint64_t kMinBudget = 8192ull * kMb;
+
+    VkPhysicalDeviceMemoryProperties memoryProperties{};
+    vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memoryProperties);
+    uint64_t largestDeviceLocalHeap = 0;
+    uint64_t largestHeap = 0;
+    for (uint32_t heapIndex = 0; heapIndex < memoryProperties.memoryHeapCount; ++heapIndex) {
+      const uint64_t heapSize = static_cast<uint64_t>(memoryProperties.memoryHeaps[heapIndex].size);
+      largestHeap = std::max(largestHeap, heapSize);
+      if ((memoryProperties.memoryHeaps[heapIndex].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0u) {
+        largestDeviceLocalHeap = std::max(largestDeviceLocalHeap, heapSize);
+      }
+    }
+
+    const uint64_t baseHeap = largestDeviceLocalHeap != 0 ? largestDeviceLocalHeap : largestHeap;
+    const uint64_t autoBudget = std::max(baseHeap * 13u / 20u, kMinBudget);
+    return envPositiveMb("SPEKTRAFILM_VULKAN_TILE_BUDGET_MB", autoBudget);
+  }
+
+ private:
   void cleanup() {
     available = false;
     if (device != VK_NULL_HANDLE) {
@@ -8520,6 +8700,42 @@ bool VulkanRenderer::Impl::renderTiledBootstrap(
   };
   centerTileWidth = growTileForOverlap(centerTileWidth, static_cast<uint32_t>(fullWidth));
   centerTileHeight = growTileForOverlap(centerTileHeight, static_cast<uint32_t>(fullHeight));
+
+  /* Budget-aware shrink: growTileForOverlap sizes tiles for halo amortisation,
+   * which at 48 MP with a full effect stack grows the working window towards
+   * the full frame. When the user has not pinned tile dimensions, halve them
+   * until the estimated working set fits the device's tiled-render budget.
+   * Quality-neutral: the overlap (each pass's real reach) and the full-frame
+   * anchoring are untouched, so every pixel is computed from the same inputs;
+   * only the cut pattern changes. The halation boost milestone is the only
+   * computation that takes tile dimensions as input, and it is a strict
+   * max-reduce, invariant to the partition. When even the smallest tile does
+   * not fit, the planner proceeds as before: there is nothing more it can cut
+   * without clipping halos. */
+  const bool explicitTileOverride =
+    !envString("SPEKTRAFILM_VULKAN_TILE_WIDTH", "").empty() ||
+    !envString("SPEKTRAFILM_VULKAN_TILE_HEIGHT", "").empty();
+  uint64_t tiledWorkingBudgetBytes = 0;
+  if (!explicitTileOverride) {
+    tiledWorkingBudgetBytes = backend
+      ? backend->computeTiledWorkingBudgetBytes()
+      : std::numeric_limits<uint64_t>::max();
+    constexpr uint32_t kMinTileDimension = 64u;
+    while (centerTileWidth > kMinTileDimension || centerTileHeight > kMinTileDimension) {
+      const uint64_t estimatedBytes = estimateTiledWorkingSetBytes(
+        params, static_cast<uint32_t>(fullWidth), static_cast<uint32_t>(fullHeight),
+        overlap, centerTileWidth, centerTileHeight, destination.bytesPerComponent == 2);
+      if (estimatedBytes <= tiledWorkingBudgetBytes) {
+        break;
+      }
+      if (centerTileWidth > kMinTileDimension) {
+        centerTileWidth = std::max(kMinTileDimension, centerTileWidth / 2u);
+      } else {
+        centerTileHeight = std::max(kMinTileDimension, centerTileHeight / 2u);
+      }
+    }
+  }
+
   const uint32_t tileColumns =
     (static_cast<uint32_t>(fullWidth) + centerTileWidth - 1u) / centerTileWidth;
   const uint32_t tileRows =
@@ -8604,6 +8820,10 @@ bool VulkanRenderer::Impl::renderTiledBootstrap(
   aggregate.tileWidth = centerTileWidth;
   aggregate.tileHeight = centerTileHeight;
   aggregate.tileOverlap = overlap;
+  aggregate.tiledWorkingBudgetBytes = tiledWorkingBudgetBytes;
+  aggregate.tiledWorkingSetBytes = estimateTiledWorkingSetBytes(
+    params, static_cast<uint32_t>(fullWidth), static_cast<uint32_t>(fullHeight),
+    overlap, centerTileWidth, centerTileHeight, destination.bytesPerComponent == 2);
   aggregate.uploadBytes = static_cast<uint64_t>(fullSourceByteCount);
 
   const int32_t pixelBytes = destination.components * destination.bytesPerComponent;
