@@ -2370,6 +2370,178 @@ bool runFilmRender(const char *resourceDir) {
 
 } // namespace
 
+/* Grain probe: renders one textured scene four ways (grain off, preview,
+ * production, synthesis) and reports, per model, the rms of the per-pixel
+ * difference against the grain-off baseline plus the laplacian std of the
+ * output. This isolates the grain amplitude a model contributes and the edge
+ * sharpness the grain path leaves behind, which is the pair of numbers that
+ * distinguishes a working grain path from a washed-out one. Writes each
+ * render to a PPM beside the test for visual inspection. */
+bool runGrainProbe(const char *resourceDir) {
+  (void)resourceDir; /* the renderer reads SPEKTRAFILM_RESOURCE_DIR itself */
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 1600, height = 1200;
+  std::vector<float> source;
+  source.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0.0f);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const float u = static_cast<float>(x) / static_cast<float>(width - 1);
+      const float v = static_cast<float>(y) / static_cast<float>(height - 1);
+      float value = 0.30f + 0.20f * u;
+      value += 0.05f * std::sin(40.0f * u) * std::cos(37.0f * v);
+      /* Fine texture witness: high-frequency content the grain must survive. */
+      value += 0.06f * std::sin(300.0f * u) * std::sin(280.0f * v);
+      const float dx = u - 0.5f, dy = v - 0.5f;
+      if (dx * dx + dy * dy < 0.0625f) {
+        value += 0.45f; /* sharp-edged blob: edge-sharpness witness */
+      }
+      float *px = &source[(static_cast<size_t>(y) * width + x) * 4];
+      px[0] = value;
+      px[1] = value * 0.9f;
+      px[2] = value * 0.8f;
+      px[3] = 1.0f;
+    }
+  }
+
+  auto renderWith = [&](const spektrafilm::RenderParams &params, std::vector<float> &out,
+                        const char *label) -> bool {
+    std::vector<float> destination(source.size(), 0.0f);
+
+    spektrafilm::ImageView src{};
+    src.data = source.data();
+    src.width = width;
+    src.height = height;
+    src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    src.components = 4;
+    src.bytesPerComponent = 4;
+
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "grain probe (%s) failed: %s\n", label, renderer.lastError().c_str());
+      return false;
+    }
+    out = std::move(destination);
+    return true;
+  };
+
+  auto writePpm = [&](const std::vector<float> &img, const std::string &name) {
+    const std::string path = std::string(getenv("SPEKTRAFILM_PROBE_OUT") ?
+      getenv("SPEKTRAFILM_PROBE_OUT") : "/tmp") + "/" + name + ".ppm";
+    std::FILE *file = std::fopen(path.c_str(), "wb");
+    if (file == nullptr) {
+      return;
+    }
+    std::fprintf(file, "P6\n%d %d\n255\n", width, height);
+    for (size_t i = 0; i < img.size(); i += 4) {
+      unsigned char rgb[3];
+      for (int c = 0; c < 3; ++c) {
+        const float srgb = img[i + c] <= 0.0031308f
+          ? img[i + c] * 12.92f
+          : 1.055f * std::pow(img[i + c], 1.0f / 2.4f) - 0.055f;
+        rgb[c] = static_cast<unsigned char>(srgb <= 0.0f ? 0.0f :
+          (srgb >= 1.0f ? 255.0f : srgb * 255.0f));
+      }
+      std::fwrite(rgb, 1, 3, file);
+    }
+    std::fclose(file);
+  };
+
+  auto lapStd = [&](const std::vector<float> &img) -> double {
+    double sum = 0.0, sumSq = 0.0;
+    long n = 0;
+    for (int y = 1; y + 1 < height; ++y) {
+      for (int x = 1; x + 1 < width; ++x) {
+        const size_t i = static_cast<size_t>(y) * width + x;
+        const size_t up = i - static_cast<size_t>(width);
+        const size_t dn = i + static_cast<size_t>(width);
+        for (int c = 0; c < 3; ++c) {
+          const double value = 4.0 * img[i * 4 + c] - img[up * 4 + c] - img[dn * 4 + c] -
+            img[i * 4 - 4 + c] - img[i * 4 + 4 + c];
+          sum += value;
+          sumSq += value * value;
+          ++n;
+        }
+      }
+    }
+    if (n == 0) {
+      return 0.0;
+    }
+    const double mean = sum / static_cast<double>(n);
+    return std::sqrt(std::max(sumSq / static_cast<double>(n) - mean * mean, 0.0));
+  };
+
+  struct ModelCase {
+    const char *label;
+    spektrafilm::GrainModel model;
+  };
+  const ModelCase cases[] = {
+    { "preview", spektrafilm::GrainModel::Preview },
+    { "production", spektrafilm::GrainModel::Production },
+    { "synthesis", spektrafilm::GrainModel::GrainSynthesis },
+  };
+
+  std::vector<float> baseline;
+  spektrafilm::RenderParams off;
+  off.grainEnabled = false;
+  /* Space-preserving: the probe feeds linear values, so input and output stay
+   * in the same space and the printed floats are directly comparable. */
+  off.inputColorSpace = spektrafilm::ColorSpace::LinearRec709;
+  off.outputColorSpace = spektrafilm::ColorSpace::LinearRec709;
+  if (!renderWith(off, baseline, "none")) {
+    return false;
+  }
+  writePpm(baseline, "probe_none");
+
+  bool ok = true;
+  for (const ModelCase &tc : cases) {
+    spektrafilm::RenderParams params;
+    params.grainEnabled = true;
+    params.grainModel = tc.model;
+
+    params.inputColorSpace = spektrafilm::ColorSpace::LinearRec709;
+    params.outputColorSpace = spektrafilm::ColorSpace::LinearRec709;
+    std::vector<float> out;
+    if (!renderWith(params, out, tc.label)) {
+      ok = false;
+      continue;
+    }
+    writePpm(out, std::string("probe_") + tc.label);
+    double sum = 0.0, sumSq = 0.0;
+    long n = 0;
+    for (size_t i = 0; i < out.size(); i += 4) {
+      const double d = (out[i] + out[i + 1] + out[i + 2] -
+        baseline[i] - baseline[i + 1] - baseline[i + 2]) / 3.0;
+      sum += d;
+      sumSq += d * d;
+      ++n;
+    }
+    const double mean = sum / static_cast<double>(n);
+    const double rms = std::sqrt(std::max(sumSq / static_cast<double>(n) - mean * mean, 0.0));
+    std::printf("grain probe %-10s grainRms=%.5f lapStd=%8.3f\n",
+      tc.label, rms, lapStd(out));
+  }
+  std::printf("grain probe baseline lapStd=%8.3f\n", lapStd(baseline));
+  return ok;
+}
+
 int main(int argc, char **argv) {
   const char *mode = (argc > 1) ? argv[1] : "copy";
   const bool full = std::strcmp(mode, "full") == 0;
@@ -2383,6 +2555,7 @@ int main(int argc, char **argv) {
   const bool tiling = std::strcmp(mode, "tiling") == 0;
   const bool film = std::strcmp(mode, "film") == 0;
   const bool processneg = std::strcmp(mode, "processneg") == 0;
+  const bool grainprobe = std::strcmp(mode, "grainprobe") == 0;
 
   /* Point the renderer at a resource directory when the caller has not. The
    * driver always sets SPEKTRAFILM_RESOURCE_DIR to its build directory; this
@@ -2442,6 +2615,8 @@ int main(int argc, char **argv) {
     ok = runFilmRender(resourceDir);
   } else if (processneg) {
     ok = runProcessNegativeRender(resourceDir);
+  } else if (grainprobe) {
+    ok = runGrainProbe(resourceDir);
   } else {
     /* The copy path is selected by the renderer through this env flag. */
     envSet("SPEKTRAFILM_VULKAN_COPY_PASS", "1");

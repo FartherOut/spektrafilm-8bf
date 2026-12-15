@@ -6214,8 +6214,13 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
       std::max(filmFormatLongEdgeMm(params.filmFormat) / 35.0f, 1.0e-6f),
       0.62f
     );
-    frameFloats[61] = std::max(params.grainFinalBlurUm, 0.0f) * grainFormatScale /
-      std::max(filmPixelSizeUm, 1.0e-6f);
+    /* The reference's final grain blur is a fixed 0.65 px Gaussian, so grain
+     * visibility does not change with render resolution. Convert the
+     * micrometre parameter at a canonical 18.15 um pitch, where the 11.8 um
+     * default equals the reference 0.65 px. Using the live pixel pitch would
+     * grow sigma with resolution and erase the grain at higher resolutions
+     * and in supersampled previews. */
+    frameFloats[61] = std::max(params.grainFinalBlurUm, 0.0f) * grainFormatScale / 18.15f;
     frameFloats[62] = params.grainBlurDyeCloudsUm;
     frameFloats[63] = params.grainMicroStructureScale;
     frameFloats[64] = params.grainMicroStructureSigmaNm * 0.001f / std::max(filmPixelSizeUm, 1.0e-6f);
