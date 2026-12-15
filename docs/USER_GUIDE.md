@@ -452,10 +452,11 @@ every effect has its own controls rather than a second strength multiplier.
   full frame. Chromatic aberration always follows the gate.
 - *Light leaks*: stray light reaching the film through a bad seal or a leak in
   the body. It is added to the scene exposure before the film's tone response,
-  so the stock's own curve decides how it renders. *Amount* is how much light
-  comes in, *Type* the archetype (veiled seal, cassette burn, start-of-roll
-  flash, hinge streak, full-frame fog), *Seed* a different shape, and the three
-  *Colour* rows its colour.
+  so the stock's own curve decides how it renders: a strong burn shows a white
+  core and a warm fringe, like a real frame burn. *Amount* is how much light
+  comes in, *Type* the archetype, grouped by where the light enters (the back
+  seal, the gate and transport, the whole roll), *Seed* a different shape and
+  frame edge, and the three *Colour* rows its tint.
 
 ## A sensible order of work
 

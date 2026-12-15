@@ -37,9 +37,12 @@ not an OFX-parity port.
   section under the new *Effects* group, with an enable checkbox; the Petzval
   swirl, being a control on the E3 pass, lives inside the Bokeh section
   instead. Every effect has its own knob, no second global multiplier.
-- **The film-body effects family, F1**: light leaks (five archetypes, seed
-  picks the leak edge). The pass runs in the exposure domain before the tone
-  response, so the H&D curve responds to the leak as scene light.
+- **The film-body effects family, F1**: light leaks, seven archetypes grouped
+  by where the light enters (back seal, gate and transport, whole roll), the
+  seed picking the frame edge or corner. The pass runs in the exposure domain
+  before the tone response, so the H&D curve responds to the leak as scene
+  light: a full-strength burn shows a white core and a spectral fringe from
+  the stock's own per-layer curves.
 - **A built-in lens-profile library**: ten stills lenses load into a new Lens
   profile combo at the top of the Lens distortion group and set the
   lens-dependent effects as one coherent package: nine measured lenses (vintage

@@ -11,14 +11,18 @@
  * The pass is point-wise, so it needs no tile-local scratch and no copy-back
  * dispatch.
  *
- * F1 light leaks are modelled from first principles (no dedicated paper; the
- * sensitometry basis is Hurter & Driffield): light entering through a faulty
- * seal, a burnt cassette edge, a flash at the start of the roll, a hinge-side
- * streak or a full-frame fog wash adds exposure E_leak(x) to the scene
- * exposure, E_total = E_scene + E_leak, per channel and before the tone
- * response. In the log10 domain the combination is a log-add-exp,
- * log10(10^a + 10^b), so a weak leak lifts the toe gently and a strong one
- * saturates the highlights, exactly as an added exposure would.
+ * F1 light leaks are modelled from first principles with the sensitometry
+ * basis of Hurter & Driffield and the reference set in
+ * docs/EFFECTS_FAMILY_REFERENCES.md (Danilova 2006 on emulsion-layer light
+ * leakage; the Rebate FFGL reading of a leak as base-side exposure): light
+ * entering through a faulty seal, a burnt cassette edge, a flash at the start
+ * of the roll, a hinge-side streak or a full-frame fog wash adds exposure
+ * E_leak(x) to the scene exposure, E_total = E_scene + E_leak, per channel and
+ * before the tone response. In the log10 domain the combination is a
+ * log-add-exp, log10(10^a + 10^b), so a weak leak lifts the toe gently and a
+ * strong one drives the dye layers into the shoulder of the H&D curve and
+ * saturates, exactly as an added exposure would; the per-layer D-max spacing
+ * is what paints the spectral fringe at the burn boundary.
  *
  * Indexing follows the vendored ScannerPost convention: the active rect is the
  * sub-rectangle of the tile buffer that needs processing, and full-frame pixel
@@ -31,6 +35,7 @@ layout(local_size_x = 32, local_size_y = 8, local_size_z = 1) in;
 const float PI = 3.14159265358979323846;
 const float kLog2To10 = 3.321928094887362;    /* log2(10) */
 const float kLog10To2 = 0.3010299956639812;   /* log10(2) */
+const float kLog10E = 0.4342944819032518;     /* log10(e) */
 
 /* Film-body parameter indices (the effects parameter buffer, 68..74). */
 const uint kFilmLeaksEnabled = 68u;
@@ -129,54 +134,112 @@ vec2 fullFrameDims() {
 }
 
 /* F1: the leak field in normalised full-frame coordinates, per archetype.
- * The leak edge is chosen by the seed (0 left, 1 right, 2 top, 3 bottom); the
- * field decays from that edge into the frame, with the archetype setting the
- * decay shape and the along-edge texture. */
+ *
+ * The field is built from the physics of a leak: light entering through a gap
+ * forms a hot lip right where it enters, a body that decays into the frame,
+ * fine striations running parallel to the edge (light piping along the film
+ * guide and the transport hardware), and a boundary torn by the irregularity
+ * of the gap. The archetypes are grouped by where the light enters: the back
+ * seal (camera-back foam), the gate and transport (hinges, corners, the
+ * leader), and the whole roll (flash and fog). The seed picks which edge or
+ * corner a directional leak comes from. */
 float leakField(vec2 uv, uint type, uint seed) {
-  const uint edge = spektraHash(seed ^ 0x51ed270bu) & 3u;
-  float d;
-  float along;
-  if (edge == 0u) {
-    d = uv.x;
-    along = uv.y;
-  } else if (edge == 1u) {
-    d = 1.0 - uv.x;
-    along = uv.y;
-  } else if (edge == 2u) {
-    d = uv.y;
-    along = uv.x;
-  } else {
-    d = 1.0 - uv.y;
-    along = uv.x;
-  }
-  const vec2 noiseCoord = vec2(along, d) * 9.0;
-
-  if (type == 1u) {
-    /* Cassette / back edge burn: a hard, narrow band hugging the edge, with
-     * hot spots where the foam pressed against the film. */
-    const float band = exp(-(d / 0.085) * (d / 0.085));
-    return band * (0.7 + 0.6 * valueNoise(noiseCoord * vec2(3.0, 1.0), seed ^ 0x2f6e02b7u));
-  }
-  if (type == 2u) {
-    /* Start-of-roll flash burn: a strong wash over the leading part of the
-     * roll, brightest at the leading edge and decaying along transport. */
+  /* The whole-roll washes are not edge-bound, so they short-circuit. */
+  if (type == 5u) {
+    /* Start-of-roll flash: a strong wash over the leading part of the roll,
+     * brightest at the leading edge and decaying along transport. */
     const float gradient = 0.55 + 0.45 * (1.0 - uv.x);
     return gradient * (0.85 + 0.3 * valueNoise(uv * 5.0, seed ^ 0x7a3d1f5bu));
   }
-  if (type == 3u) {
-    /* Hinge-side streak: light through a hinge-side gap, striated along the
-     * edge by the hinge hardware. */
-    const float falloff = exp(-d / 0.19);
-    const float streaks = 0.4 + 0.6 * pow(0.5 + 0.5 * sin(along * PI * 9.0 + rand01(seed ^ 0x4d4f7d97u) * 6.2831853), 0.7);
-    return falloff * streaks;
-  }
-  if (type == 4u) {
+  if (type == 6u) {
     /* Full-frame fog wash: a uniform lift, with a gentle large-scale texture. */
     return 0.85 + 0.3 * valueNoise(uv * 3.0, seed ^ 0x13b6a1e3u);
   }
-  /* Type 0, veiled seal leak: a soft glow from the edge, veiled by the seal
-   * gap's irregularity. */
-  return exp(-d / 0.33) * (0.65 + 0.55 * valueNoise(noiseCoord, seed ^ 0x6c078965u));
+
+  float d = 0.0;     /* depth from the edge, 0 at the edge, increasing inward */
+  float along = 0.0; /* coordinate along the edge */
+  if (type == 4u) {
+    /* Corner burn: radial from one corner of the frame. */
+    const uint cx = spektraHash(seed ^ 0x1c695bd3u) & 1u;
+    const uint cy = spektraHash(seed ^ 0x77e3d9a1u) & 1u;
+    const vec2 corner = vec2(cx > 0u ? 1.0 : 0.0, cy > 0u ? 1.0 : 0.0);
+    d = distance(uv, corner) * 1.41421356;
+    along = atan(uv.y - corner.y, uv.x - corner.x);
+  } else {
+    const uint edge = spektraHash(seed ^ 0x51ed270bu) & 3u;
+    if (edge == 0u) {
+      d = uv.x;
+      along = uv.y;
+    } else if (edge == 1u) {
+      d = 1.0 - uv.x;
+      along = uv.y;
+    } else if (edge == 2u) {
+      d = uv.y;
+      along = uv.x;
+    } else {
+      d = 1.0 - uv.y;
+      along = uv.x;
+    }
+  }
+
+  /* Per-archetype geometry: the body's tail length and shape, the boundary's
+   * tear amplitude and frequency, the hot lip's sharpness and strength, the
+   * striations' strength and frequency, and the along-edge modulation that
+   * gives a seal its irregularity and a cassette its foam hot spots. */
+  float tailLen, tailPow, tornAmp, tornFreq, lipSharp, lipAmp;
+  float streakAmp, streakFreq, edgeBase, edgeAmp;
+  if (type == 1u) {
+    /* Cassette burn: a hard, narrow band hugging the edge, with hot spots
+     * where the cassette foam pressed against the film. */
+    tailLen = 0.055; tailPow = 2.2; tornAmp = 0.018; tornFreq = 11.0;
+    lipSharp = 22.0; lipAmp = 0.40; streakAmp = 0.30; streakFreq = 40.0;
+    edgeBase = 0.70; edgeAmp = 0.60;
+  } else if (type == 2u) {
+    /* Long fringe: a broad, soft gradient burn with a long tail into the
+     * frame, the camera-door leak of a rangefinder with a worn back. */
+    tailLen = 0.45; tailPow = 1.2; tornAmp = 0.07; tornFreq = 3.5;
+    lipSharp = 4.0; lipAmp = 0.30; streakAmp = 0.10; streakFreq = 8.0;
+    edgeBase = 0.85; edgeAmp = 0.30;
+  } else if (type == 3u) {
+    /* Hinge streak: light through a hinge-side gap, striated along the edge
+     * by the hinge hardware. */
+    tailLen = 0.22; tailPow = 1.5; tornAmp = 0.03; tornFreq = 6.0;
+    lipSharp = 9.0; lipAmp = 0.22; streakAmp = 0.55; streakFreq = 60.0;
+    edgeBase = 0.90; edgeAmp = 0.20;
+  } else if (type == 4u) {
+    /* Corner burn: a wedge of light from one corner gap. */
+    tailLen = 0.30; tailPow = 1.3; tornAmp = 0.05; tornFreq = 6.0;
+    lipSharp = 7.0; lipAmp = 0.25; streakAmp = 0.12; streakFreq = 20.0;
+    edgeBase = 0.80; edgeAmp = 0.40;
+  } else {
+    /* Seal, veiled glow: a soft glow from the edge, veiled by the seal gap's
+     * irregularity. */
+    tailLen = 0.30; tailPow = 1.4; tornAmp = 0.05; tornFreq = 5.0;
+    lipSharp = 6.0; lipAmp = 0.18; streakAmp = 0.12; streakFreq = 12.0;
+    edgeBase = 0.80; edgeAmp = 0.40;
+  }
+
+  /* Tear the boundary: the gap is irregular, so the leak edge is jagged.
+   * Two octaves of noise displace the decay curve along the edge. */
+  float warp = (valueNoise(vec2(along * tornFreq, 0.37), seed ^ 0x3a1f00d7u) - 0.5) * 2.0 * tornAmp;
+  warp += (valueNoise(vec2(along * tornFreq * 3.1 + 7.0, 1.13), seed ^ 0x5c2f1a93u) - 0.5) * tornAmp;
+  const float depth = max(d + warp, 0.0);
+
+  /* The body: a hot core at the edge decaying into the frame. */
+  const float body = exp(-pow(depth / tailLen, tailPow));
+  /* The hot lip: a thin brighter band right where the light enters. */
+  const float lip = lipAmp * exp(-depth * lipSharp);
+  /* The striations: fine bands parallel to the edge, light piping along the
+   * film guide and the transport hardware. They modulate across the gap depth
+   * (so the lines run parallel to the edge) and follow the torn boundary,
+   * with a slow along-edge phase so the lines waver. */
+  const float streakPhase = valueNoise(vec2(along * 2.0, 0.51), seed ^ 0x71b3c4e5u) * 6.2831853;
+  const float streak = max(1.0 + streakAmp * sin(depth * streakFreq * 6.2831853 + streakPhase), 0.0);
+  /* The along-edge modulation: the seal's irregularity and the cassette's
+   * foam hot spots. */
+  const float edgeMod = edgeBase + edgeAmp * valueNoise(vec2(along * 4.0, 2.7), seed ^ 0x2d8f6b11u);
+
+  return clamp((body + lip) * streak * edgeMod, 0.0, 2.0);
 }
 
 void main() {
@@ -203,19 +266,26 @@ void main() {
   const bool linearDomain = params._pad1 == 1u;
 
   if (flag(kFilmLeaksEnabled)) {
-    const uint type = uint(clamp(f(kFilmLeakType), 0.0, 4.0));
+    const uint type = uint(clamp(f(kFilmLeakType), 0.0, 6.0));
     const uint seed = uint(f(kFilmLeakSeed));
     const float amount = f(kFilmLeakAmount);
     const vec3 color = vec3(f(kFilmLeakColorR), f(kFilmLeakColorG), f(kFilmLeakColorB));
     const vec2 uv = (absoluteGid + 0.5) / dims;
     const float field = leakField(uv, type, seed);
-    /* The leak exposure, relative to the scene exposure scale: amount 1 with a
-     * full-white colour peaks near 3x the local scene exposure. */
-    const vec3 leak = color * (amount * 3.0) * field;
+    /* The leak exposure in linear units. A leak is raw light on the film for
+     * a long time, so it is many stops over: amount 1 drives the dye layers
+     * into the shoulder of the H&D curve (a white core with a spectral
+     * fringe), and the quadratic response keeps the low end of the slider
+     * usable. The per-layer weighting is the base-first reading of a leak
+     * (the red-sensitive layer nearest the base records first, so the burn
+     * reads warm under any tint; Danilova 2006, Rebate FFGL). */
+    const vec3 layerWeight = vec3(1.0, 0.82, 0.55);
+    const vec3 leak = color * layerWeight * (amount * amount * 8000.0) * field;
     if (linearDomain) {
       pixel.rgb = max(pixel.rgb, vec3(0.0)) + leak;
     } else {
-      const vec3 leakLog = log(max(leak, vec3(1.0e-12))) * kLog10To2;
+      /* log10 of the leak, in the log10 domain the raw buffer uses. */
+      const vec3 leakLog = log(max(leak, vec3(1.0e-12))) * kLog10E;
       pixel.rgb = vec3(
         logAddExp10(pixel.rgb.r, leakLog.r),
         logAddExp10(pixel.rgb.g, leakLog.g),

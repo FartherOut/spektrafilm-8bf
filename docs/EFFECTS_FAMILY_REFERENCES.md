@@ -485,7 +485,7 @@ The E family models the lens and the gate; the F family models the **film
 body itself**: light that reaches the film through a bad seal, dust and hairs
 stuck in the gate or on the emulsion, scratches from the transport, and the
 film strip's own transport features. The references below were researched
-2026-12-12/13; none is vendored.
+2026-12-12/15; none is vendored.
 
 Status: F2 (dust, scratches and hairs) and F3 (sprocket holes and film edge)
 were removed on 2026-12-15, before the 0.3.0 tag: F2 needs a framework
@@ -502,18 +502,35 @@ in the present tense, read it as historical.
 | AbsoluteDegradation (arXiv 2607.02131) | consulted only (no code or text reproduced) | The scratch model: a physically grounded width (5 to 40 micrometres) and a sinc²-Gaussian hybrid kernel standing in for the Fraunhofer diffraction point spread of a narrow slit, plus the polarity split bright (emulsion abrasion) against dark (surface contamination) that justifies F2's stage control. |
 | Scratch-iridescence diffraction work (arXiv 1705.06086) | consulted only (no code or text reproduced) | Wave-optical diffraction for the spectral sheen of a scratch; deferred, recorded as the anchor if the sheen phase is picked up. |
 | KS-1870 135-format geometry, via SMPTE 56-2005, the Kodak 135 specifications and the ISO 1007 preview geometry | standards data, consulted and not redistributed | The F3 perforation geometry (below). No standard text or data files are reproduced; only the dimensional facts are used. |
+| Danilova 2006 (SPIE), light leakage across emulsion layers | consulted only (no text reproduced) | The layer-wise reading of a leak: light entering through the base records the layer nearest it first, so a burn reads warm and fringes at its boundary. Justifies the base-first per-layer leak weighting. |
+| Rebate FFGL open-source light-leak plugin | consulted only (no code reproduced) | A leak as exposure through the film base: shoulder saturation of the dye layers and rebate fog. Supports the headroom model in which amount 1 drives the layers into the H&D shoulder. |
+| Frame-burn reference scans and light-leak photos (the Johnny Martyr frame-burn article and a personal photo set, consulted 2026-12-15) | personal reference, not redistributed | The physical structure of a burn: a white core where every layer saturates, an ordered red-orange then yellow fringe, a torn jagged boundary, fine striations parallel to the edge and a width that varies with the camera. |
 
-### F1 light leaks: sensitometry, not a paper
+### F1 light leaks: sensitometry plus layer physics
 
-There is no dedicated leak paper, and none is needed: a leak is stray exposure
-reaching the film, and the sensitometry basis (Hurter and Driffield) is
-published science. The model is additive exposure before the tone response,
-per channel, `E_total = E_scene + E_leak(x)`, implemented in the in-camera
-branch of `SpektraFilmBody.comp`. Five archetypes cover the physical failure
-modes: the veiled seal leak, the cassette/back edge burn, the start-of-roll
-flash burn, the hinge-side streak and the full-frame fog wash. The seed picks
-which frame edge a directional leak comes from (0 left, 1 right, 2 top,
-3 bottom).
+A leak is stray exposure reaching the film, and the sensitometry basis (Hurter
+and Driffield) is published science. The model is additive exposure before the
+tone response, per channel, `E_total = E_scene + E_leak(x)`, implemented in the
+in-camera branch of `SpektraFilmBody.comp`. The reference set researched
+2026-12-15 (Danilova 2006, Rebate FFGL, the frame-burn scans) gives the rest
+of the physics: a leak enters through the base, so the layer nearest the base
+records first and the burn reads warm; the added exposure saturates on the
+shoulder of the H&D curve, so a strong burn has a white core; and the scans
+show the boundary torn and jagged, a thin ordered red-orange then yellow
+fringe, fine striations parallel to the edge (light piping along the film
+guide) and a width that varies with the camera.
+
+The field therefore has a hot lip where the light enters, a power-law tail
+into the frame, a domain-warped torn boundary and anisotropic striations
+parallel to the edge. Seven archetypes, grouped by where the light enters: the
+back seal (veiled glow, cassette burn, long fringe), the gate and transport
+(hinge streak, corner burn, start-of-roll flash) and the whole roll (full-frame
+fog). The seed picks which frame edge or corner a directional leak comes from.
+A base-first per-layer weighting makes the burn read warm under any tint, and
+the stock's own per-layer D-max spacing paints the spectral fringe, so the
+per-stock look emerges from the profile curves rather than from per-stock leak
+code. Amount at full drives the dye layers into the shoulder (white core), and
+the quadratic slider response keeps the low end usable.
 
 ### F2 dust, scratches and hairs (removed): one effect, a stage control
 

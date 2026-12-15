@@ -724,12 +724,12 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->swirl_strength)) return 119;
 
   /* Film-body effects family (F1: Light Leaks): the flag is 0 or 1; the leak
-   * amount is 0..1; the leak type is 0..4 (the five archetypes); the colour
+   * amount is 0..1; the leak type is 0..6 (the seven archetypes); the colour
    * channels are 0..1; the seed is arbitrary. */
   if(b->film_leaks_on < 0 || b->film_leaks_on > 1) return 120;
   if(!(b->film_leak_amount >= 0.0f && b->film_leak_amount <= 1.0f) ||
      !isfinite(b->film_leak_amount)) return 121;
-  if(b->film_leak_type < 0 || b->film_leak_type > 4) return 122;
+  if(b->film_leak_type < 0 || b->film_leak_type > 6) return 122;
   if(!(b->film_leak_color_r >= 0.0f && b->film_leak_color_r <= 1.0f) ||
      !isfinite(b->film_leak_color_r)) return 123;
   if(!(b->film_leak_color_g >= 0.0f && b->film_leak_color_g <= 1.0f) ||

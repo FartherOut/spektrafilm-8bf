@@ -506,10 +506,14 @@ static const char *const SF_LENS_PROFILE_LABELS[] = {
 };
 
 static const char *const SF_LEAK_TYPE_LABELS[] = {
-  "Veiled seal", "Cassette burn", "Start-of-roll flash", "Hinge streak",
-  "Full-frame fog"
+  /* Back seal: light through the camera-back foam and cassette. */
+  "Seal: veiled glow", "Seal: cassette burn", "Seal: long fringe",
+  /* Gate and transport: light through the hinge, a corner or the leader. */
+  "Gate: hinge streak", "Gate: corner burn", "Gate: start-of-roll flash",
+  /* Whole roll. */
+  "Roll: full-frame fog"
 };
-#define SF_LEAK_TYPE_COUNT 5
+#define SF_LEAK_TYPE_COUNT 7
 
 /* Settings-row geometry, in em, so a row holds its text at any font size or
  * DPI (the UI font scales with DPI, and these columns used to be fixed pixels
@@ -2787,11 +2791,16 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                      "before the film's tone response. Default off.", &changed);
         ImGui::BeginDisabled(b->film_leaks_on == 0);
         sf_row_f("Amount", &b->film_leak_amount, 0.0f, 1.0f, 0.0f, "%.3f",
-                 "Leak strength. Default 0.", &changed);
+                 "Leak strength. A leak is raw light on the film, so at full "
+                 "strength it drives the dye layers into the shoulder of the "
+                 "H&D curve and the burn goes white with a spectral fringe. "
+                 "Default 0.", &changed);
         sf_row_combo("Type", &b->film_leak_type, SF_LEAK_TYPE_LABELS,
                      SF_LEAK_TYPE_COUNT,
-                     "Leak archetype. The seed picks which frame edge a "
-                     "directional leak comes from. Default Veiled seal.", &changed);
+                     "Leak archetype, grouped by where the light enters: the "
+                     "back seal, the gate and transport, or the whole roll. "
+                     "The seed picks which frame edge or corner a directional "
+                     "leak comes from. Default Seal: veiled glow.", &changed);
         sf_row_i("Seed", &b->film_leak_seed, 0, 1000000, 1,
                  "Seed of the leak field; for directional leaks it also picks "
                  "the frame edge. Default 1.", &changed);

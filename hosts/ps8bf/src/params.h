@@ -340,9 +340,10 @@ typedef struct sf_params_block
    * before the film's tone response. */
   int32_t film_leaks_on;
   float film_leak_amount;          /* leak strength 0..1 */
-  int32_t film_leak_type;          /* 0 veiled seal, 1 cassette burn,
-                                    * 2 start-of-roll flash, 3 hinge streak,
-                                    * 4 full-frame fog */
+  int32_t film_leak_type;          /* 0 seal veiled glow, 1 seal cassette
+                                    * burn, 2 seal long fringe, 3 gate hinge
+                                    * streak, 4 gate corner burn, 5 gate
+                                    * start-of-roll flash, 6 roll fog */
   int32_t film_leak_seed;          /* leak edge and texture seed */
   float film_leak_color_r;         /* leak colour, linear 0..1 */
   float film_leak_color_g;

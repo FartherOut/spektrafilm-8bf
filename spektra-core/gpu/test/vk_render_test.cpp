@@ -2206,8 +2206,8 @@ bool runFilmRender(const char *resourceDir) {
     p.filmLeakType = 1;
     p.filmLeakSeed = 1;
     p.filmLeakColorR = 1.0f;
-    p.filmLeakColorG = 1.0f;
-    p.filmLeakColorB = 1.0f;
+    p.filmLeakColorG = 0.85f;
+    p.filmLeakColorB = 0.6f;
     if (!renderWith(grey, p, leaked, "leak")) {
       return false;
     }
@@ -2248,8 +2248,38 @@ bool runFilmRender(const char *resourceDir) {
                                             width - width / 4, height - height / 4);
   const double leakEdge = std::max(std::max(leakTop, leakBottom), std::max(leakLeft, leakRight));
 
-  std::printf("  diagnostics: leak edge %g (t %g b %g l %g r %g) centre %g\n",
-              leakEdge, leakTop, leakBottom, leakLeft, leakRight, leakCentre);
+  /* White core: the mean of the darkest channel over the burn edge band. A
+   * full-strength leak drives every dye layer into the shoulder, so the core
+   * reads as a neutral white strip. */
+  double coreSum = 0.0;
+  int coreN = 0;
+  for (int y = 0; y < height; ++y) {
+    for (int x = width - edgeBand; x < width; ++x) {
+      const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+      const float mn = std::min(std::min(leaked[i], leaked[i + 1]), leaked[i + 2]);
+      coreSum += static_cast<double>(mn);
+      ++coreN;
+    }
+  }
+  const double leakCore = coreN > 0 ? coreSum / static_cast<double>(coreN) : 0.0;
+
+  /* Spectral fringe: the warm peak (green minus blue) in the tail band
+   * between the image and the core. The per-layer develop curves and the
+   * base-first layer weighting paint a warm fringe before the white core, so
+   * the tail must separate channels towards warm. */
+  double leakFringe = 0.0;
+  for (int y = 0; y < height; ++y) {
+    for (int x = width / 2; x < width - edgeBand; ++x) {
+      const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+      leakFringe = std::max(leakFringe,
+                            static_cast<double>(leaked[i + 1] - leaked[i + 2]));
+    }
+  }
+
+  std::printf("  diagnostics: leak edge %g (t %g b %g l %g r %g) centre %g "
+              "core %g fringe %g\n",
+              leakEdge, leakTop, leakBottom, leakLeft, leakRight, leakCentre,
+              leakCore, leakFringe);
 
   /* --- F1: the leak must appear and concentrate at a frame edge. --- */
   if (!(leakEdge > 0.02 && leakCentre < leakEdge / 5.0)) {
@@ -2258,7 +2288,15 @@ bool runFilmRender(const char *resourceDir) {
                  leakEdge, leakCentre);
     return false;
   }
-  std::printf("  light leak OK (edge %g, centre %g)\n", leakEdge, leakCentre);
+  /* --- F1: a full-strength leak shows a white core and a warm fringe. --- */
+  if (!(leakCore >= 0.8 && leakFringe >= 0.02)) {
+    std::fprintf(stderr,
+                 "light leak lacks core/fringe structure (core %g, fringe %g)\n",
+                 leakCore, leakFringe);
+    return false;
+  }
+  std::printf("  light leak OK (edge %g, centre %g, core %g, fringe %g)\n",
+              leakEdge, leakCentre, leakCore, leakFringe);
 
   std::printf("film render OK\n");
   (void)resourceDir;
