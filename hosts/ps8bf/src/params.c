@@ -123,8 +123,10 @@ void sf_params_init(sf_params_block *b)
   b->scan_negative_invert = 0;
   b->camera_uv_filter_enabled = 0;
   b->camera_uv_cut_nm = 410.0f;
+  b->camera_uv_amplitude = 1.0f;
   b->camera_ir_filter_enabled = 0;
   b->camera_ir_cut_nm = 675.0f;
+  b->camera_ir_amplitude = 1.0f;
   b->exposure_ev = 0.0;
   b->print_exposure = 1.0;
   b->print_auto_exposure = 0;
@@ -444,6 +446,10 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->camera_ir_cut_nm)) return 18;
   if(b->camera_uv_cut_nm < 280.0 || b->camera_uv_cut_nm > 460.0) return 18;
   if(b->camera_ir_cut_nm < 600.0 || b->camera_ir_cut_nm > 760.0) return 18;
+  if(!isfinite(b->camera_uv_amplitude) ||
+     !isfinite(b->camera_ir_amplitude)) return 18;
+  if(b->camera_uv_amplitude < 0.0 || b->camera_uv_amplitude > 1.0) return 18;
+  if(b->camera_ir_amplitude < 0.0 || b->camera_ir_amplitude > 1.0) return 18;
   if(b->grain_on < 0 || b->grain_on > 1) return 19;
   if(b->grain_model < 0 || b->grain_model > 1) return 36;
   if(b->grain_sublayers_enabled < 0 || b->grain_sublayers_enabled > 1) return 37;

@@ -167,8 +167,10 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   /* --- camera filters ----------------------------------------------------- */
   out->cameraUvFilterEnabled = b->camera_uv_filter_enabled != 0;
   out->cameraUvCutNm = b->camera_uv_cut_nm;
+  out->cameraUvAmplitude = b->camera_uv_amplitude;
   out->cameraIrFilterEnabled = b->camera_ir_filter_enabled != 0;
   out->cameraIrCutNm = b->camera_ir_cut_nm;
+  out->cameraIrAmplitude = b->camera_ir_amplitude;
 
   /* --- input colour space ------------------------------------------------- */
   out->inputColorSpace = sf_gpu_color_space(b->input_space, b->input_transfer);

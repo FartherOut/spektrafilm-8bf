@@ -563,10 +563,12 @@ std::vector<float> applyCameraBandPass(
   for (uint32_t wavelength = 0; wavelength < filmCurves.wavelengthCount; ++wavelength) {
     const float wl = filmCurves.wavelengths[wavelength];
     const float uvTransmission = params.cameraUvFilterEnabled
-      ? smoothErfEdge(wl, params.cameraUvCutNm, kPythonUvTransitionNm)
+      ? 1.0f - params.cameraUvAmplitude +
+          params.cameraUvAmplitude * smoothErfEdge(wl, params.cameraUvCutNm, kPythonUvTransitionNm)
       : 1.0f;
     const float irTransmission = params.cameraIrFilterEnabled
-      ? smoothErfEdge(wl, params.cameraIrCutNm, -kPythonIrTransitionNm)
+      ? 1.0f - params.cameraIrAmplitude +
+          params.cameraIrAmplitude * smoothErfEdge(wl, params.cameraIrCutNm, -kPythonIrTransitionNm)
       : 1.0f;
     const float transmission = uvTransmission * irTransmission;
     transmissionByWavelength[wavelength] = transmission;
@@ -3453,8 +3455,10 @@ struct VulkanRenderer::Impl {
     RgbToRawMethod rgbToRawMethod = RgbToRawMethod::Hanatos2026;
     bool cameraUvFilterEnabled = false;
     float cameraUvCutNm = 0.0f;
+    float cameraUvAmplitude = 0.0f;
     bool cameraIrFilterEnabled = false;
     float cameraIrCutNm = 0.0f;
+    float cameraIrAmplitude = 0.0f;
     float processNegativeFilterC = 0.0f;
     float processNegativeFilterMShift = 0.0f;
     float processNegativeFilterYShift = 0.0f;
@@ -4240,8 +4244,10 @@ void VulkanRenderer::Impl::destroyStaticFilmResources() {
   staticFilm.rgbToRawMethod = RgbToRawMethod::Hanatos2026;
   staticFilm.cameraUvFilterEnabled = false;
   staticFilm.cameraUvCutNm = 0.0f;
+  staticFilm.cameraUvAmplitude = 0.0f;
   staticFilm.cameraIrFilterEnabled = false;
   staticFilm.cameraIrCutNm = 0.0f;
+  staticFilm.cameraIrAmplitude = 0.0f;
   staticFilm.processNegativeFilterC = 0.0f;
   staticFilm.processNegativeFilterMShift = 0.0f;
   staticFilm.processNegativeFilterYShift = 0.0f;
@@ -4705,8 +4711,10 @@ bool VulkanRenderer::Impl::prepareStaticFilmResources(
     staticFilm.rgbToRawMethod == params.rgbToRawMethod &&
     staticFilm.cameraUvFilterEnabled == params.cameraUvFilterEnabled &&
     staticFilm.cameraUvCutNm == params.cameraUvCutNm &&
+    staticFilm.cameraUvAmplitude == params.cameraUvAmplitude &&
     staticFilm.cameraIrFilterEnabled == params.cameraIrFilterEnabled &&
     staticFilm.cameraIrCutNm == params.cameraIrCutNm &&
+    staticFilm.cameraIrAmplitude == params.cameraIrAmplitude &&
     processNegativeResponseCached &&
     staticFilm.curves &&
     staticFilm.exposureCount > 0u &&
@@ -5018,8 +5026,10 @@ bool VulkanRenderer::Impl::prepareStaticFilmResources(
   staticFilm.rgbToRawMethod = params.rgbToRawMethod;
   staticFilm.cameraUvFilterEnabled = params.cameraUvFilterEnabled;
   staticFilm.cameraUvCutNm = params.cameraUvCutNm;
+  staticFilm.cameraUvAmplitude = params.cameraUvAmplitude;
   staticFilm.cameraIrFilterEnabled = params.cameraIrFilterEnabled;
   staticFilm.cameraIrCutNm = params.cameraIrCutNm;
+  staticFilm.cameraIrAmplitude = params.cameraIrAmplitude;
   staticFilm.processNegativeFilterC = params.filterC;
   staticFilm.processNegativeFilterMShift = params.filterMShift;
   staticFilm.processNegativeFilterYShift = params.filterYShift;

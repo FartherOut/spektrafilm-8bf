@@ -2383,15 +2383,21 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   {
     ImGui::PushID("Camera Filters");
     sf_row_check("Filter UV", &b->camera_uv_filter_enabled,
-                 "Apply camera-side UV cut before film exposure (spectral "
-                 "feasibility work pending). Default off.", &changed);
+                 "Apply a camera-side UV cut before film exposure as a smooth "
+                 "erf bandpass. Default off.", &changed);
     sf_row_f("UV cut nm", &b->camera_uv_cut_nm, 280.0f, 460.0f, 410.0f, "%.0f",
              "UV cut centre wavelength, nm. Default 410.", &changed);
+    sf_row_f("UV amplitude", &b->camera_uv_amplitude, 0.0f, 1.0f, 1.0f, "%.2f",
+             "Strength of the UV cut, 0..1. 1 blocks the cut band fully; "
+             "lower values soften it towards identity. Default 1.", &changed);
     sf_row_check("Filter IR", &b->camera_ir_filter_enabled,
-                 "Apply camera-side IR cut before film exposure (spectral "
-                 "feasibility work pending). Default off.", &changed);
+                 "Apply a camera-side IR cut before film exposure as a smooth "
+                 "erf bandpass. Default off.", &changed);
     sf_row_f("IR cut nm", &b->camera_ir_cut_nm, 600.0f, 760.0f, 675.0f, "%.0f",
              "IR cut centre wavelength, nm. Default 675, range 600..760.", &changed);
+    sf_row_f("IR amplitude", &b->camera_ir_amplitude, 0.0f, 1.0f, 1.0f, "%.2f",
+             "Strength of the IR cut, 0..1. 1 blocks the cut band fully; "
+             "lower values soften it towards identity. Default 1.", &changed);
     ImGui::PopID();
   }
 

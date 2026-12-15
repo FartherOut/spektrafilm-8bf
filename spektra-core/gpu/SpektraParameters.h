@@ -149,8 +149,10 @@ struct RenderParams {
 
   bool cameraUvFilterEnabled = false;
   float cameraUvCutNm = 410.0f;
+  float cameraUvAmplitude = 1.0f;
   bool cameraIrFilterEnabled = false;
   float cameraIrCutNm = 675.0f;
+  float cameraIrAmplitude = 1.0f;
 
   float filmExposureEv = 0.0f;
   bool autoExposure = false;
