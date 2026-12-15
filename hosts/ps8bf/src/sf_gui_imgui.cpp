@@ -1096,12 +1096,17 @@ struct sf_lens_profile
    * aperture edge softness. Read only when swirl is set; the non-swirl
    * rows carry zeroes. */
   float swirl_strength, bokeh_radius, bokeh_softness;
+  /* The astigmatic tangential stretch at the field edge (0..1), the
+   * concave-field signature of the Petzval: the off-axis blur of a concave
+   * best-focus surface is an ellipse stretched tangentially. Non-swirl rows
+   * carry zeroes. */
+  float astig;
 };
 
 static const sf_lens_profile SF_LENS_PROFILES[] = {
   /* 0: Custom, leaves every value as-is. */
   { 0.0f, 0.0f, 0.0f, 1.0f, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 0.0f, 0,
-    0, 0.0f, 0.0f, 0.0f, 0.0f },
+    0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 1: Helios-44 58 mm, ptlens (-0.00006, -0.00202, 0.00992) at f/2. The
    * swirl of the double-Gauss is its signature; the swirl strength and
    * direction are an artistic approximation, not a measurement. The melt
@@ -1109,44 +1114,44 @@ static const sf_lens_profile SF_LENS_PROFILES[] = {
    * rendered with before the profile owned them. */
   { +0.01486f, -0.01477f, +0.00633f, 1.006343f,
     1, 0.6287f, 0.45f, 0.90f, 0.6462f, 1.0000f,
-    1, +0.000070f, -0.000172f, 1, 8, 0.60f, 90.0f, 24.0f, 0.1f },
+    1, +0.000070f, -0.000172f, 1, 8, 0.60f, 90.0f, 24.0f, 0.1f, 0.0f },
   /* 2: Zeiss Biotar 58 mm, ptlens (0.00485921, -0.0152192, 0.0170975);
    * the other swirl lens of the pair. */
   { +0.01539f, -0.02085f, +0.00976f, 1.004166f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    1, -0.000013f, -0.000001f, 1, 0, 0.60f, 90.0f, 24.0f, 0.1f },
+    1, -0.000013f, -0.000001f, 1, 0, 0.60f, 90.0f, 24.0f, 0.1f, 0.0f },
   /* 3: Zeiss Tessar 50 mm, ptlens (-0.00106042, -0.00203377, 0.00474299). */
   { +0.00563f, -0.00788f, +0.00320f, 1.000908f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    1, +0.000106f, -0.000092f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
+    1, +0.000106f, -0.000092f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 4: Super-Takumar 50 mm, poly3 k1 = -0.0055; near-pure, tiny negative
    * distortion with a slight barrel bias. */
   { -0.00541f, -0.00006f, 0.0f, 0.994530f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    1, +0.000150f, -0.000111f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
+    1, +0.000150f, -0.000111f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 5: Canon FD 50 mm f/1.4, ptlens (-0.00283862, 0.00747813, -0.0157141). */
   { -0.01985f, +0.02024f, -0.00913f, 0.991368f,
     1, 0.7587f, 0.45f, 0.90f, 0.6113f, 1.0000f,
-    1, +0.000073f, -0.000013f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
+    1, +0.000073f, -0.000013f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 6: MIR-1B 37 mm, ptlens (-0.00258, 0.00265, -0.00597) at f/2.8; the
    * strongest measured TCA of the set. */
   { -0.00826f, +0.00642f, -0.00319f, 0.995013f,
     1, 0.7338f, 0.45f, 0.90f, 0.6287f, 1.0000f,
-    1, +0.000717f, -0.000392f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
+    1, +0.000717f, -0.000392f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 7: Nikon AF-S DX 12-24 mm at 12 mm, ptlens (-0.016006, 0.024041, 0);
    * the mustache distortion of the ultra-wide zoom. */
   { +0.01887f, -0.01448f, +0.00356f, 1.007921f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0, 0.0f, 0.0f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
+    0, 0.0f, 0.0f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 8: Zeiss Distagon T* 35 mm f/2, ptlens (0.00786, -0.02862, 0.01911). */
   { +0.00646f, -0.02106f, +0.01026f, 0.995527f,
     1, 0.7137f, 0.45f, 0.90f, 0.7162f, 1.0000f,
-    1, +0.000152f, +0.000143f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
+    1, +0.000152f, +0.000143f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 9: Zeiss Otus 85 mm, poly3 k1 = 0.001793; the modern near-perfect
    * reference, an almost pure identity warp. */
   { +0.00180f, -0.00001f, 0.0f, 1.001796f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0, 0.0f, 0.0f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
+    0, 0.0f, 0.0f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 10: Joseph Petzval portrait objective (Vienna, 1840) as the modern
    * swirl replicas shoot it. No lensfun fit exists, so the numbers are an
    * artistic approximation anchored to two ray-trace studies: the COMSOL
@@ -1155,11 +1160,15 @@ static const sf_lens_profile SF_LENS_PROFILES[] = {
    * spot analysis (f = 88.9 mm at f/2.8, fields to 13.7 deg: on-axis spots
    * stay circular, off-axis spots turn into ellipses whose orientation
    * rotates through focus). The design is well corrected for distortion,
-   * so E2 stays identity; the look is the E3 melt, the E6 rotation and the
-   * E1 falloff together. Replica diaphragm: eight blades. */
+   * so E2 stays identity; the look is the E3 melt, the E6 rotation, the
+   * astigmatic stretch and the E1 falloff together. The stretch is the
+   * concave best-focus surface of the basic configuration, which the COMSOL
+   * Petzval tutorial states it invariably has: the off-axis blur is an
+   * ellipse stretched tangentially, the carrier of the swirl in real
+   * portraits. Replica diaphragm: eight blades. */
   { 0.0f, 0.0f, 0.0f, 1.0f,
     1, 0.60f, 0.45f, 0.90f, 0.60f, 1.0000f,
-    0, 0.0f, 0.0f, 1, 8, 0.70f, 135.0f, 48.0f, 0.25f },
+    0, 0.0f, 0.0f, 1, 8, 0.70f, 135.0f, 48.0f, 0.25f, 0.85f },
 };
 
 #define SF_LENS_PROFILE_COUNT ((int)(sizeof SF_LENS_PROFILES / sizeof SF_LENS_PROFILES[0]))
@@ -1214,7 +1223,8 @@ static void sf_apply_lens_profile(sf_params_block *b, int idx)
    * something to turn. Written unconditionally with the profile's melt and
    * swirl values, or the neutral defaults: selecting Helios after Petzval
    * restores 90 deg / 24 px / 0.1 softness rather than inheriting Petzval's
-   * stronger values, and a non-swirl profile switches the pass off. */
+   * stronger values, and a non-swirl profile switches the pass off. The
+   * astigmatic stretch follows the same rule. */
   b->bokeh_on = p->swirl;
   b->bokeh_radius = p->swirl ? p->bokeh_radius : 24.0f;
   b->bokeh_blades = p->blades;
@@ -1222,6 +1232,7 @@ static void sf_apply_lens_profile(sf_params_block *b, int idx)
   b->bokeh_softness = p->swirl ? p->bokeh_softness : 0.1f;
   b->swirl_on = p->swirl;
   b->swirl_strength = p->swirl ? p->swirl_strength : 0.0f;
+  b->astig_strength = p->astig;
 }
 
 /* The settings pane: the full parameter surface in collapsible groups. */
@@ -2549,6 +2560,10 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "lens. Default 0.", &changed);
         sf_row_f("Softness", &b->bokeh_softness, 0.0f, 1.0f, 0.1f, "%.3f",
                  "Softness of the aperture edge. Default 0,100.", &changed);
+        sf_row_f("Astigmatism", &b->astig_strength, 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Astigmatic tangential stretch of the off-axis blur, the "
+                 "concave-field Petzval signature: the kernel ellipse grows "
+                 "tangentially towards the corners. Default 0.", &changed);
         {
           int ch0 = changed;
           sf_row_check("Enable Petzval swirl", &b->swirl_on,

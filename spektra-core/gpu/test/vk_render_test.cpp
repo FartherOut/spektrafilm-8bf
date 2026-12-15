@@ -47,9 +47,10 @@
  *   swirl            the Effects family pass (E6: Petzval swirl, which extends
  *                     the E3 Bokeh pass) over a checkerboard with an eight-blade
  *                     aperture: a zero-strength swirl must be the identity, a
- *                     strong swirl must visibly rotate the bokeh, and the
+ *                     strong swirl must visibly rotate the bokeh, the
  *                     rotation (theta = k * r^2) must change the corners much
- *                     more than the centre, all staying finite.
+ *                     more than the centre, the full astigmatic stretch must
+ *                     likewise concentrate at the corners, all staying finite.
  *   film             the film-body effects family (F1 light leaks) over a
  *                     uniform dark grey: a full-strength cassette burn must
  *                     appear and concentrate at a frame edge, leaving the
@@ -1911,7 +1912,10 @@ bool runComaRender(const char *resourceDir) {
  *   swirl     a strong swirl must visibly change the bokeh and keep every
  *             component finite.
  *   field     the swirl grows with r^2, so the corner region must change much
- *             more than the centre region. */
+ *             more than the centre region.
+ *   astig     the full astigmatic stretch must likewise concentrate at the
+ *             corners: the stretch factor grows with r^2, so the centre
+ *             keeps the round kernel while the corners turn tangential. */
 bool runSwirlRender(const char *resourceDir) {
   spektrafilm::VulkanRenderer renderer;
   if (!renderer.isAvailable()) {
@@ -2032,7 +2036,7 @@ bool runSwirlRender(const char *resourceDir) {
     return peak;
   };
 
-  std::vector<float> baseline, identity, swirled;
+  std::vector<float> baseline, identity, swirled, astigged;
   {
     /* Baseline: bokeh on (uniform radius, eight-blade aperture), swirl off. */
     spektrafilm::RenderParams p;
@@ -2070,6 +2074,20 @@ bool runSwirlRender(const char *resourceDir) {
       return false;
     }
   }
+  {
+    /* Full astigmatic stretch: the off-axis blur becomes a tangential
+     * ellipse (area-preserving), so the corners must change while the
+     * centre (r = 0, e = 1) stays the round kernel. */
+    spektrafilm::RenderParams p;
+    p.bokehEnabled = true;
+    p.bokehRadius = 6.0f;
+    p.bokehFieldPower = 0.0f;
+    p.bokehBlades = 8;
+    p.astigStrength = 1.0f;
+    if (!renderWith(p, astigged, "astig")) {
+      return false;
+    }
+  }
 
   /* Compute every diagnostic first, then assert, so a failure still prints the
    * full distribution. */
@@ -2079,9 +2097,13 @@ bool runSwirlRender(const char *resourceDir) {
   const double centreDiff = meanAbsDiff(swirled, baseline, 0.0, 0.3);
   const double cornerDiff = meanAbsDiff(swirled, baseline, 0.7, 1.0);
   const double cornerPeak = maxAbsDiff(swirled, baseline, 0.7, 1.0);
+  const double astigCentre = meanAbsDiff(astigged, baseline, 0.0, 0.3);
+  const double astigCorner = meanAbsDiff(astigged, baseline, 0.7, 1.0);
   std::printf("  diagnostics: identity mean %g | swirl mean %g peak %g | "
-              "centre mean %g | corner mean %g peak %g\n",
-              identityDiff, swirlDiff, swirlPeak, centreDiff, cornerDiff, cornerPeak);
+              "centre mean %g | corner mean %g peak %g | "
+              "astig centre %g corner %g\n",
+              identityDiff, swirlDiff, swirlPeak, centreDiff, cornerDiff,
+              cornerPeak, astigCentre, astigCorner);
 
   /* --- Identity: the output must match the baseline. --- */
   if (!(identityDiff < 1e-5)) {
@@ -2113,6 +2135,21 @@ bool runSwirlRender(const char *resourceDir) {
     return false;
   }
   std::printf("  field-dependent swirl OK (centre %g, corner %g)\n", centreDiff, cornerDiff);
+
+  /* --- Astigmatism: the tangential stretch grows with r^2, so the corner
+   * region must change much more than the centre, where e = 1 leaves the
+   * kernel round. The stretch is geometric (the kernel ellipse rotates into
+   * the radial/tangent basis), so unlike the swirl it changes the bokeh at
+   * every aperture orientation and the signal is large. --- */
+  if (!(astigCorner > astigCentre * 2.0 && astigCorner > 0.005)) {
+    std::fprintf(stderr,
+                 "astigmatic stretch did not concentrate at the corners "
+                 "(centre %g, corner %g)\n",
+                 astigCentre, astigCorner);
+    return false;
+  }
+  std::printf("  field-dependent astigmatism OK (centre %g, corner %g)\n",
+              astigCentre, astigCorner);
 
   std::printf("swirl render OK\n");
   (void)resourceDir;

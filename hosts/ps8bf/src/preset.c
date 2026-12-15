@@ -254,6 +254,7 @@ static const sf_pfield sf_pfields[] =
   PF(coma_mix, PT_F32),
   PF(swirl_on, PT_I32),
   PF(swirl_strength, PT_F32),
+  PF(astig_strength, PT_F32),
   PF(film_leaks_on, PT_I32),
   PF(film_leak_amount, PT_F32),
   PF(film_leak_type, PT_I32),

@@ -416,6 +416,7 @@ struct RenderParams {
    * set renders exactly as before. See docs/EFFECTS_FAMILY_REFERENCES.md. */
   bool swirlEnabled = false;
   float swirlStrength = 0.0f;           /* rotation at the field edge, degrees (-180..180) */
+  float astigStrength = 0.0f;           /* astigmatic tangential stretch 0..1 */
 
   /* --- Film-body effects family (F1: Light Leaks) --------------------------
    * A leak adds light through a faulty seal, a burnt cassette edge, a flash

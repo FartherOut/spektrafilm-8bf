@@ -1767,7 +1767,7 @@ static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kCoreFrameFloatCount = 102u;
 constexpr uint32_t kCoreFrameIntCount = 26u;
-constexpr uint32_t kCoreEffectsParamCount = 77u;
+constexpr uint32_t kCoreEffectsParamCount = 78u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
 constexpr uint32_t kCorePrintDiffusionSetCount = 2u;
@@ -6165,6 +6165,10 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     effectsParams[63] = params.comaMix;
     effectsParams[64] = params.swirlEnabled ? 1.0f : 0.0f;
     effectsParams[65] = params.swirlStrength;
+    /* The astigmatic stretch is the E6 tail addition: 66..76 are already
+     * owned by the film-leak family and the gate rect, so it appends at the
+     * new last slot (the buffer grew 77 -> 78) rather than renumbering. */
+    effectsParams[77] = params.astigStrength;
     effectsParams[66] = params.filmLeaksEnabled ? 1.0f : 0.0f;
     effectsParams[67] = params.filmLeakAmount;
     effectsParams[68] = static_cast<float>(params.filmLeakType);

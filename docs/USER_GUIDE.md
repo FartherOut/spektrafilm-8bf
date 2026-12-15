@@ -415,8 +415,10 @@ every effect has its own controls rather than a second strength multiplier.
   corners and *Field power* how fast it grows towards them. *Blades*,
   *Curvature* and *Rotation* shape the aperture; *Cat's eye*, *Rim bias*,
   *Highlight response*, *Obstruction* and *Softness* are the lens's own
-  character. This is the expensive one: it gathers a fixed number of samples
-  per pixel.
+  character. *Astigmatism* stretches the off-axis blur tangentially, the
+  concave-field signature of the Petzval lenses: the kernel ellipse grows
+  towards the corners with the orientation following the field. This is the
+  expensive one: it gathers a fixed number of samples per pixel.
 - *Chromatic aberration*: colour fringing. *Lateral R* and *Lateral B* pull the
   red and blue channels apart radially (an asymmetric split is possible, as on
   real lenses); *Edge bias* and *Tangential* shape it. *Axial amount*, *Axial
@@ -437,7 +439,9 @@ every effect has its own controls rather than a second strength multiplier.
   cannot show it: give the aperture a shape with *Blades* (3 or more) or
   *Cat's eye*, which is what the real Petzval lenses do, their off-axis
   highlights clipping into rotating ellipses. The Helios and Biotar profiles
-  set both.
+  set both. The Petzval profile also sets *Astigmatism*: the tangential
+  stretch is what carries the swirl in real portraits, where the concave
+  best-focus surface turns the off-axis blur into tangential ellipses.
 
 **Camera body effects** sit in the camera:
 

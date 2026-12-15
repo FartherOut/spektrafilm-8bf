@@ -33,7 +33,8 @@ not an OFX-parity port.
   Gate and Vignette (E1), Lens Distortion with the five fisheye projections
   (E2), Bokeh with the DiscBlades aperture and the LensStyle forward model
   (E3), Chromatic Aberration (E4), Coma from third-order Seidel optics (E5)
-  and Petzval swirl (E6, extending the E3 pass). Each effect is a collapsible
+  and Petzval swirl with its astigmatic tangential stretch (E6, extending
+  the E3 pass). Each effect is a collapsible
   section under the new *Effects* group, with an enable checkbox; the Petzval
   swirl, being a control on the E3 pass, lives inside the Bokeh section
   instead. Every effect has its own knob, no second global multiplier.
@@ -53,7 +54,8 @@ not an OFX-parity port.
   widest-aperture vignetting fitted where the data exists, the lensfun edge
   TCA anchored in Chromatic Aberration, and the Helios-44, Biotar and Petzval
   swirls enabling Bokeh and Petzval swirl at a documented artistic strength,
-  the Petzval carrying its own melt and swirl values. Every selection
+  the Petzval carrying its own melt, swirl and astigmatic-stretch values.
+  Every selection
   rewrites each effect family in full, so switching profiles never inherits a
   value from the previously selected one. A third radial term (k3) rides the
   effects parameter block so the measured profiles land exactly; it is exactly

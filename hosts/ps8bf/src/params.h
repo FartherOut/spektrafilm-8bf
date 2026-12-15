@@ -27,7 +27,7 @@ extern "C" {
 
 /* Four-char tag: 'SFP1'. */
 #define SF_PARAMS_BLOCK_MAGIC 0x31504653u
-#define SF_PARAMS_BLOCK_VERSION 33
+#define SF_PARAMS_BLOCK_VERSION 34
 
 /* Highest halation ceiling the surface accepts, um. The GUI's "Sigma max um"
  * slider stops here and sf_params_validate() rejects anything above it, so the
@@ -332,6 +332,12 @@ typedef struct sf_params_block
    * runs. */
   int32_t swirl_on;
   float swirl_strength;            /* rotation at the field edge, degrees (-180..180) */
+  /* The astigmatic stretch completes the E6 Petzval mechanism: a concave
+   * best-focus surface makes the off-axis blur an ellipse stretched
+   * tangentially, which is the carrier of the swirl look in real portraits.
+   * It extends the E3 bokeh pass like the swirl, so it only has an effect
+   * while the bokeh pass runs. */
+  float astig_strength;            /* astigmatic tangential stretch 0..1 */
 
   /* Film-body effects family (F1: Light Leaks). Defaults off, so an unedited
    * block renders exactly as before. The leak acts in the exposure domain,

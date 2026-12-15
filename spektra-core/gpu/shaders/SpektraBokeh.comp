@@ -42,6 +42,13 @@
  * weights change but the sample positions do not. The rim bias and the
  * highlight response are rotation-invariant and are unaffected.
  *
+ * The astigmatic stretch completes the same mechanism: a concave best-focus
+ * surface (the basic Petzval configuration always has one) makes the
+ * off-axis blur an ellipse stretched tangentially, so the kernel position is
+ * scaled by sqrt(e) radially and 1/sqrt(e) tangentially with
+ * e = 1 + astig * 8 * r^2, area-preserving. The stretch is applied before
+ * the swirl rotation, so the swirl twists the whole ellipse.
+ *
  * Indexing follows the vendored ScannerPost convention: the active rect is the
  * sub-rectangle of the tile buffer that needs processing, and full-frame pixel
  * coordinates are recovered as gid + (tileOriginX, tileOriginY). Sample
@@ -75,6 +82,7 @@ const uint kBokehSoftness = 42u;           /* aperture edge softness 0..1 */
  * stored as 0.0 / 1.0 so the buffer stays homogeneous. */
 const uint kSwirlEnabled = 64u;
 const uint kSwirlStrength = 65u;           /* rotation at the field edge, degrees */
+const uint kBokehAstig = 77u;              /* astigmatic tangential stretch 0..1 */
 
 /* Film gate world rect: active flag, half width and half height in pixels
  * (centred on the frame), published by the renderer so this pass can treat
@@ -252,6 +260,14 @@ void main() {
   const float swirlCos = cos(swirlAngle);
   const float swirlSin = sin(swirlAngle);
 
+  /* Astigmatic stretch: the off-axis blur of a concave field is an ellipse
+   * stretched tangentially. Area-preserving: the kernel radius scales by
+   * astigSq radially and 1/astigSq tangentially (sqrt of the stretch e),
+   * e = 1 + astig * 8 * r^2, so the corner blobs are widest across the
+   * tangent at full strength. astig = 0 leaves the round kernel untouched. */
+  const float astig = clamp(f(kBokehAstig), 0.0, 1.0);
+  const float astigSq = sqrt(1.0f + astig * 8.0f * rNorm * rNorm);
+
   vec4 accum = vec4(0.0);
   float weightSum = 0.0;
   for (uint i = 0u; i < K_BOKEH_SAMPLES; ++i) {
@@ -263,11 +279,16 @@ void main() {
     const vec2 q = offset / R; /* kernel position, unit disc */
     const float qR = length(q);
 
-    /* Rotate the kernel position by -swirlAngle so the aperture shape and the
-     * cat's-eye clip rotate by +swirlAngle (the Petzval swirl). The sampling
-     * offset above is not rotated: only the convolution weights change. */
-    const vec2 qs = vec2(swirlCos * q.x + swirlSin * q.y,
-                         -swirlSin * q.x + swirlCos * q.y);
+    /* Stretch the kernel position tangentially (the astigmatic ellipse), then
+     * rotate by -swirlAngle so the aperture shape and the cat's-eye clip
+     * rotate by +swirlAngle (the Petzval swirl). The sampling offset above is
+     * not transformed: only the convolution weights change. At astig = 0 the
+     * stretch is skipped entirely, so the default render is bit-identical to
+     * the round-kernel path. */
+    const vec2 qProj = vec2(dot(q, radialDir), dot(q, tangentDir));
+    const vec2 qAst = astig > 0.0 ? vec2(qProj.x * astigSq, qProj.y / astigSq) : q;
+    const vec2 qs = vec2(swirlCos * qAst.x + swirlSin * qAst.y,
+                         -swirlSin * qAst.x + swirlCos * qAst.y);
 
     float w = apertureWeight(qs, blades, curvature, rotation, obstruction, softness);
     if (w <= 0.0) {

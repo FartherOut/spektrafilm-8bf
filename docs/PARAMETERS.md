@@ -153,6 +153,7 @@ three never pass a slider, which is why one clamp is not enough.
    | 118-119 | E6 Petzval swirl: flag 0/1; strength finite |
    | 120-125 | F1 light leaks: flag; amount finite; type 0..4; colour r/g/b finite |
    | 137 | E2 `distortion_k3` -10..10, finite (the r^6 radial term; the same envelope as k1/k2) |
+   | 138 | E6 astigmatism: `astig_strength` 0..1, finite (the tangential stretch of the off-axis blur) |
 
    Codes 40-43 are reused: the enlarger fields (scale, offsets) share codes
    with the halation and blur-scale checks, which is why codes are documented

@@ -452,7 +452,8 @@ Useful as sensible defaults for the controls:
 E6 extends the E3 bokeh pass (`SpektraBokeh.comp`) rather than adding a pass: a
 separate swirl pass would double-convolve when E3 is also on. E3 already supplies
 the other two Petzval ingredients (field curvature via `fieldPower`, default 2 =
-the r² Petzval sag; cat's-eye via `catEye`); E6 adds only the rotational swirl.
+the r² Petzval sag; cat's-eye via `catEye`); E6 adds the rotational swirl and,
+since 2026-12-15, the astigmatic tangential stretch.
 
 - **Rotation.** The kernel position `q = offset/R` is rotated by −θ into `qs`
   before `apertureWeight()` and the cat's-eye clip; this is equivalent to
@@ -462,14 +463,27 @@ the r² Petzval sag; cat's-eye via `catEye`); E6 adds only the rotational swirl.
   `rNorm`, not the sample position), so the rotation is computed once per pixel.
   `swirl_strength` is the rotation at the field edge in degrees (−180..180);
   the Lomography Petzval's ~3.2°/mm at the field edge is the empirical anchor.
+- **Astigmatic stretch (added 2026-12-15).** A rotated round kernel cannot
+  show the swirl signature of the reference portraits: the off-axis blur of a
+  concave best-focus surface (which the basic Petzval configuration invariably
+  has) is an *ellipse stretched tangentially*, and its orientation rotates
+  across the field. The kernel position is therefore scaled by `sqrt(e)`
+  radially and `1/sqrt(e)` tangentially with `e = 1 + astig * 8 * r²`,
+  area-preserving, in the frame's radial/tangent basis, *before* the swirl
+  rotation, so the swirl twists the whole ellipse. `astig_strength` (0..1) is
+  the stretch at the field edge; 0 is the round kernel, so the term is inert
+  by default and the pre-existing renders are bit-identical.
 - **Unchanged machinery.** Rim bias is rotation-invariant (`length(q)` is
   preserved), so it needs no change. The swirl does not change the gather
   radius, so `estimateVulkanTileOverlap` is unchanged. No new pass, scratch
   buffer, descriptor set or overlap term.
-- **Parameters.** Two fields extend the `effectsParams` float buffer (indices
-  66..67): `swirl_on` (0/1) and `swirl_strength` (degrees at the field edge).
-  The swirl is a sub-control of the bokeh pass: it only has effect when bokeh
-  is on, which is physically correct (the swirl is a bokeh phenomenon).
+- **Parameters.** The swirl occupies `effectsParams` 64..65 (`swirl_on`,
+  0/1, and `swirl_strength`, degrees at the field edge; renumbered from
+  66..67 when the distortion type/focal slots left the buffer), and the
+  astigmatic stretch appends at 77, the buffer's new last slot (count
+  77 -> 78; 66..76 are the film-leak family and the gate rect). The swirl
+  and the stretch are sub-controls of the bokeh pass: they only have effect
+  when bokeh is on, which is physically correct (both are bokeh phenomena).
 - **Test.** The GPU render test (`swirl` mode) renders a checkerboard through
   the eight-blade aperture: a zero-strength swirl must be the identity, a
   strong swirl must visibly change the bokeh, and the change must concentrate
@@ -597,8 +611,8 @@ additive shift in the log10 domain, which keeps the shift local to the speck.
 
 F1 occupies `effectsParams` 66..72 (on, amount, type, seed, colour RGB). The
 F2 and F3 slots were removed with the features; `kCoreEffectsParamCount` is
-now 77 and `SF_PARAMS_BLOCK_VERSION` is 33 (the 0.3.0 lens-distortion
-removal), so stale blocks reset to
+now 78 and `SF_PARAMS_BLOCK_VERSION` is 34 (the 2026-12-15 astigmatic
+stretch appended at 77), so stale blocks reset to
 defaults. The original allocation, historical: F2 75..84 (on, stage, seed,
 density, size, scratch count, scratch width in micrometres, hair on, hair
 count, hair edge), F3 85..87 (on, base density, spare), count 88, version 30,

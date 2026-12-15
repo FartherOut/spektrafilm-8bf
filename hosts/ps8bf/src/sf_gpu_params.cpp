@@ -448,6 +448,7 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
    * straight through; sf_params_validate() has already bounded them. */
   out->swirlEnabled = b->swirl_on != 0;
   out->swirlStrength = b->swirl_strength;
+  out->astigStrength = b->astig_strength;
 
   /* --- film-body effects family (F1 light leaks) ----------------------------
    * Defaults off, so an unedited block renders exactly as before. The leak

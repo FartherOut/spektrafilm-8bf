@@ -357,6 +357,7 @@ void sf_params_init(sf_params_block *b)
    * the bokeh pass runs. */
   b->swirl_on = 0;
   b->swirl_strength = 0.0f;
+  b->astig_strength = 0.0f;
 
   /* Film-body effects family (F1: Light Leaks): off by default, so an
    * unedited block renders exactly as before. The neutral default matches the
@@ -717,6 +718,10 @@ int sf_params_validate(const sf_params_block *b)
   if(b->swirl_on < 0 || b->swirl_on > 1) return 118;
   if(!(b->swirl_strength >= -180.0f && b->swirl_strength <= 180.0f) ||
      !isfinite(b->swirl_strength)) return 119;
+  /* The astigmatic stretch is a 0..1 amount: 0 is the round kernel, 1 the
+   * full tangential ellipse at the field edge. */
+  if(!(b->astig_strength >= 0.0f && b->astig_strength <= 1.0f) ||
+     !isfinite(b->astig_strength)) return 138;
 
   /* Film-body effects family (F1: Light Leaks): the flag is 0 or 1; the leak
    * amount is 0..1; the leak type is 0..6 (the seven archetypes); the colour
