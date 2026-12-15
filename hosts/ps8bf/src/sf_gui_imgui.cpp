@@ -583,7 +583,11 @@ static bool sf_group_header(const char *label, const char *tip_key = NULL,
 {
   if(depth > 0) ImGui::Indent(depth * ImGui::GetStyle().IndentSpacing);
   bool open = ImGui::CollapsingHeader(label, flags);
-  if(depth > 0) ImGui::Unindent();
+  /* Unindent exactly what was indented: the argumentless Unindent() would
+   * drop only one step, leaving the depth-2 headers a net indent that made
+   * the following siblings stagger and dragged the next top-level section
+   * along with them. */
+  if(depth > 0) ImGui::Unindent(depth * ImGui::GetStyle().IndentSpacing);
   if(tip_key && ImGui::IsItemHovered())
   {
     const char *tip = spektrafilm::tooltipForParam(tip_key);
@@ -2400,66 +2404,6 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     if(sf_group_header("Lens effects", NULL, 0, 1))
     {
       ImGui::PushID("Lens effects");
-      if(sf_group_header("Vignette", NULL, 0, 2))
-      {
-        ImGui::PushID("Vignette");
-        sf_row_check("Enable vignette", &b->vignette_on,
-                     "Radial darkening towards the frame corners, the way "
-                     "light falls off in a lens. Default off.", &changed);
-        ImGui::BeginDisabled(b->vignette_on == 0);
-        {
-          int ch0 = changed;
-          sf_row_f("Amount", &b->vignette_amount, 0.0f, 1.0f, 0.5f, "%.3f",
-                   "Overall darkening strength; 0 is off. Default 0,500.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        sf_row_f("Roundness", &b->vignette_roundness, 0.0f, 1.0f, 1.0f, "%.3f",
-                 "Superellipse roundness of the falloff; 1 is round, 0 is "
-                 "rectangular. Default 1,000.", &changed);
-        {
-          int ch0 = changed;
-          sf_row_f("Midpoint", &b->vignette_midpoint, 0.0f, 1.0f, 0.5f, "%.3f",
-                   "Where the falloff begins; 0 at the centre, 1 at the edge. "
-                   "Default 0,500.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        {
-          int ch0 = changed;
-          sf_row_f("Softness", &b->vignette_softness, 0.0f, 1.0f, 0.5f, "%.3f",
-                   "Feather of the falloff edge. Default 0,500.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        sf_row_f("F-stop", &b->vignette_fstop, 0.0f, 128.0f, 0.0f, "%.2f",
-                 "Aperture f-number. With the focal length it sizes the "
-                 "entrance cone; stopping down tapers the mechanical and "
-                 "cat's-eye excess towards the geometric falloff. 0 bypasses "
-                 "the taper. Default 0.",
-                 &changed);
-        sf_row_f("Focal length", &b->vignette_focal_length, 0.0f, 4000.0f,
-                 0.0f, "%.0f",
-                 "Focal length in mm for the natural lens falloff; 0 bypasses "
-                 "it. Default 0.", &changed);
-        {
-          int ch0 = changed;
-          sf_row_f("Mechanical", &b->vignette_mechanical, 0.0f, 1.0f, 0.0f, "%.3f",
-                   "Mechanical vignetting from the barrel. Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        sf_row_f("Cat's eye", &b->vignette_cat_eye, 0.0f, 1.0f, 0.0f, "%.3f",
-                 "Cat's-eye clipping of the falloff towards the corners. "
-                 "Default 0.", &changed);
-        {
-          int ch0 = changed;
-          sf_row_f("Edge darkening", &b->vignette_edge_darkening, 0.0f, 1.0f,
-                   0.0f, "%.3f",
-                   "Extra darkening on top of the falloff, at the corners. "
-                   "Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        ImGui::EndDisabled();
-        ImGui::PopID();
-      }
-
       if(sf_group_header("Lens distortion", NULL, 0, 2))
       {
         ImGui::PushID("Lens distortion");
@@ -2570,6 +2514,66 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                    "it is inert for Nuke radial and Rectilinear. Default 0.",
                    &changed);
           ImGui::EndDisabled();
+        }
+        ImGui::EndDisabled();
+        ImGui::PopID();
+      }
+
+      if(sf_group_header("Vignette", NULL, 0, 2))
+      {
+        ImGui::PushID("Vignette");
+        sf_row_check("Enable vignette", &b->vignette_on,
+                     "Radial darkening towards the frame corners, the way "
+                     "light falls off in a lens. Default off.", &changed);
+        ImGui::BeginDisabled(b->vignette_on == 0);
+        {
+          int ch0 = changed;
+          sf_row_f("Amount", &b->vignette_amount, 0.0f, 1.0f, 0.5f, "%.3f",
+                   "Overall darkening strength; 0 is off. Default 0,500.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        sf_row_f("Roundness", &b->vignette_roundness, 0.0f, 1.0f, 1.0f, "%.3f",
+                 "Superellipse roundness of the falloff; 1 is round, 0 is "
+                 "rectangular. Default 1,000.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_f("Midpoint", &b->vignette_midpoint, 0.0f, 1.0f, 0.5f, "%.3f",
+                   "Where the falloff begins; 0 at the centre, 1 at the edge. "
+                   "Default 0,500.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        {
+          int ch0 = changed;
+          sf_row_f("Softness", &b->vignette_softness, 0.0f, 1.0f, 0.5f, "%.3f",
+                   "Feather of the falloff edge. Default 0,500.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        sf_row_f("F-stop", &b->vignette_fstop, 0.0f, 128.0f, 0.0f, "%.2f",
+                 "Aperture f-number. With the focal length it sizes the "
+                 "entrance cone; stopping down tapers the mechanical and "
+                 "cat's-eye excess towards the geometric falloff. 0 bypasses "
+                 "the taper. Default 0.",
+                 &changed);
+        sf_row_f("Focal length", &b->vignette_focal_length, 0.0f, 4000.0f,
+                 0.0f, "%.0f",
+                 "Focal length in mm for the natural lens falloff; 0 bypasses "
+                 "it. Default 0.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_f("Mechanical", &b->vignette_mechanical, 0.0f, 1.0f, 0.0f, "%.3f",
+                   "Mechanical vignetting from the barrel. Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        sf_row_f("Cat's eye", &b->vignette_cat_eye, 0.0f, 1.0f, 0.0f, "%.3f",
+                 "Cat's-eye clipping of the falloff towards the corners. "
+                 "Default 0.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_f("Edge darkening", &b->vignette_edge_darkening, 0.0f, 1.0f,
+                   0.0f, "%.3f",
+                   "Extra darkening on top of the falloff, at the corners. "
+                   "Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
         }
         ImGui::EndDisabled();
         ImGui::PopID();

@@ -150,6 +150,11 @@ not an OFX-parity port.
   role there. The slider is now greyed out for those two types, and the
   distortion render test asserts the focal length changes the fisheye
   projection (f/24 vs f/8 render differently).
+- The Effects tree no longer staggers: each nested collapsing header left a
+  net indent behind, so the siblings drifted one step further right each and
+  Camera body effects moved whenever Lens effects was open. The header now
+  undoes exactly the indent it applied. In the same pass, Lens distortion is
+  listed above Vignette in the Lens effects group.
 
 ### Removed
 
