@@ -397,10 +397,12 @@ every effect has its own controls rather than a second strength multiplier.
   geometric falloff; either at 0 bypasses the taper. *Edge darkening* is the
   extra corner bite.
 - *Lens distortion*: barrel, pincushion and friends. *Lens profile* is the
-  shortcut: it loads a measured real-lens profile (nine stills lenses, fitted
-  from the lensfun database) into the distortion, vignette, aberration and
-  swirl fields at once, as a starting point you can keep tweaking; *Custom*
-  keeps whatever the sliders hold. *Type* picks the model
+  shortcut: it loads a real-lens profile (nine stills lenses fitted from the
+  lensfun database, plus the Joseph Petzval portrait objective, approximated
+  from ray-trace studies) into the distortion, vignette, aberration and swirl
+  fields at once, as a starting point you can keep tweaking; each selection
+  rewrites every effect family, so switching profiles never inherits a value
+  from the previous one; *Custom* keeps whatever the sliders hold. *Type* picks the model
   (Nuke radial, the fisheye projections, rectilinear); *K1*, *K2* and *K3*
   bend it radially (*K3* is the r-sixth term the measured lenses need);
   *Squeeze*, *Twist*, *Scale X/Y* and the two *Asymmetric* rows re-centre and

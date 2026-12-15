@@ -501,7 +501,8 @@ static const char *const SF_DISTORTION_TYPE_LABELS[] = {
 static const char *const SF_LENS_PROFILE_LABELS[] = {
   "Custom", "Helios-44 58 mm", "Zeiss Biotar 58 mm", "Zeiss Tessar 50 mm",
   "Super-Takumar 50 mm", "Canon FD 50 mm", "MIR-1B 37 mm",
-  "Nikon 12-24 mm at 12 mm", "Zeiss Distagon 35 mm", "Zeiss Otus 85 mm"
+  "Nikon 12-24 mm at 12 mm", "Zeiss Distagon 35 mm", "Zeiss Otus 85 mm",
+  "Joseph Petzval 55 mm"
 };
 
 static const char *const SF_LEAK_TYPE_LABELS[] = {
@@ -1068,8 +1069,11 @@ static void sf_apply_halation_colour(sf_params_block *b, float r, float g, float
  * lateral CA anchors the lensfun per-channel edge scale in E4. Fitting
  * details, per-profile numbers and the lensfun attributions live in
  * docs/LENS_SIMULATION_RESEARCH.md. Everything a profile fills stays fully
- * tweakable afterwards; fields a profile has no measured data for are left
- * alone. Cinema lenses are deliberately absent until measured data turns up. */
+ * tweakable afterwards. Every selection rewrites each effect family in
+ * full, so switching profiles never inherits a value from the previous
+ * one: a family the profile has no data for is reset to the neutral
+ * defaults. Cinema lenses are deliberately absent until measured data
+ * turns up. */
 struct sf_lens_profile
 {
   float k1, k2, k3;       /* E2 radial coefficients (undistort family) */
@@ -1086,55 +1090,75 @@ struct sf_lens_profile
    * field, so both carry a cat's-eye clip. */
   int blades;
   float cat_eye;
+  /* The melt and swirl values the profile owns: E6 rotation at the field
+   * edge in degrees, the E3 peak defocus radius in pixels and the E3
+   * aperture edge softness. Read only when swirl is set; the non-swirl
+   * rows carry zeroes. */
+  float swirl_strength, bokeh_radius, bokeh_softness;
 };
 
 static const sf_lens_profile SF_LENS_PROFILES[] = {
   /* 0: Custom, leaves every value as-is. */
   { 0.0f, 0.0f, 0.0f, 1.0f, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 0.0f, 0,
-    0, 0.0f },
+    0, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 1: Helios-44 58 mm, ptlens (-0.00006, -0.00202, 0.00992) at f/2. The
    * swirl of the double-Gauss is its signature; the swirl strength and
-   * direction are an artistic approximation, not a measurement. */
+   * direction are an artistic approximation, not a measurement. The melt
+   * values are the renderer defaults, which is what this profile always
+   * rendered with before the profile owned them. */
   { +0.01486f, -0.01477f, +0.00633f, 1.006343f,
     1, 0.6287f, 0.45f, 0.90f, 0.6462f, 1.0000f,
-    1, +0.000070f, -0.000172f, 1, 8, 0.60f },
+    1, +0.000070f, -0.000172f, 1, 8, 0.60f, 90.0f, 24.0f, 0.1f },
   /* 2: Zeiss Biotar 58 mm, ptlens (0.00485921, -0.0152192, 0.0170975);
    * the other swirl lens of the pair. */
   { +0.01539f, -0.02085f, +0.00976f, 1.004166f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    1, -0.000013f, -0.000001f, 1, 0, 0.60f },
+    1, -0.000013f, -0.000001f, 1, 0, 0.60f, 90.0f, 24.0f, 0.1f },
   /* 3: Zeiss Tessar 50 mm, ptlens (-0.00106042, -0.00203377, 0.00474299). */
   { +0.00563f, -0.00788f, +0.00320f, 1.000908f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    1, +0.000106f, -0.000092f, 0, 0, 0.0f },
+    1, +0.000106f, -0.000092f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 4: Super-Takumar 50 mm, poly3 k1 = -0.0055; near-pure, tiny negative
    * distortion with a slight barrel bias. */
   { -0.00541f, -0.00006f, 0.0f, 0.994530f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    1, +0.000150f, -0.000111f, 0, 0, 0.0f },
+    1, +0.000150f, -0.000111f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 5: Canon FD 50 mm f/1.4, ptlens (-0.00283862, 0.00747813, -0.0157141). */
   { -0.01985f, +0.02024f, -0.00913f, 0.991368f,
     1, 0.7587f, 0.45f, 0.90f, 0.6113f, 1.0000f,
-    1, +0.000073f, -0.000013f, 0, 0, 0.0f },
+    1, +0.000073f, -0.000013f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 6: MIR-1B 37 mm, ptlens (-0.00258, 0.00265, -0.00597) at f/2.8; the
    * strongest measured TCA of the set. */
   { -0.00826f, +0.00642f, -0.00319f, 0.995013f,
     1, 0.7338f, 0.45f, 0.90f, 0.6287f, 1.0000f,
-    1, +0.000717f, -0.000392f, 0, 0, 0.0f },
+    1, +0.000717f, -0.000392f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 7: Nikon AF-S DX 12-24 mm at 12 mm, ptlens (-0.016006, 0.024041, 0);
    * the mustache distortion of the ultra-wide zoom. */
   { +0.01887f, -0.01448f, +0.00356f, 1.007921f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0, 0.0f, 0.0f, 0, 0, 0.0f },
+    0, 0.0f, 0.0f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 8: Zeiss Distagon T* 35 mm f/2, ptlens (0.00786, -0.02862, 0.01911). */
   { +0.00646f, -0.02106f, +0.01026f, 0.995527f,
     1, 0.7137f, 0.45f, 0.90f, 0.7162f, 1.0000f,
-    1, +0.000152f, +0.000143f, 0, 0, 0.0f },
+    1, +0.000152f, +0.000143f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
   /* 9: Zeiss Otus 85 mm, poly3 k1 = 0.001793; the modern near-perfect
    * reference, an almost pure identity warp. */
   { +0.00180f, -0.00001f, 0.0f, 1.001796f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0, 0.0f, 0.0f, 0, 0, 0.0f },
+    0, 0.0f, 0.0f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f },
+  /* 10: Joseph Petzval portrait objective (Vienna, 1840) as the modern
+   * swirl replicas shoot it. No lensfun fit exists, so the numbers are an
+   * artistic approximation anchored to two ray-trace studies: the COMSOL
+   * Petzval case study (f = 100 mm at f/2.4, fields 0/6/9 deg, rms spot
+   * 155/232/207 um at best focus) and a home-made swirl-tweaked doublet's
+   * spot analysis (f = 88.9 mm at f/2.8, fields to 13.7 deg: on-axis spots
+   * stay circular, off-axis spots turn into ellipses whose orientation
+   * rotates through focus). The design is well corrected for distortion,
+   * so E2 stays identity; the look is the E3 melt, the E6 rotation and the
+   * E1 falloff together. Replica diaphragm: eight blades. */
+  { 0.0f, 0.0f, 0.0f, 1.0f,
+    1, 0.60f, 0.45f, 0.90f, 0.60f, 1.0000f,
+    0, 0.0f, 0.0f, 1, 8, 0.70f, 135.0f, 48.0f, 0.25f },
 };
 
 #define SF_LENS_PROFILE_COUNT ((int)(sizeof SF_LENS_PROFILES / sizeof SF_LENS_PROFILES[0]))
@@ -1164,41 +1188,40 @@ static void sf_apply_lens_profile(sf_params_block *b, int idx)
   b->distortion_ax = 0.0f;
   b->distortion_ay = 0.0f;
 
-  /* E1: only when pa data was fitted; the natural-falloff inputs stay at
-   * their defaults so the amount carries the whole profile. */
-  if(p->has_vig)
-  {
-    b->vignette_on = 1;
-    b->vignette_amount = p->vig_amount;
-    b->vignette_midpoint = p->vig_mid;
-    b->vignette_softness = p->vig_soft;
-    b->vignette_mechanical = p->vig_mech;
-    b->vignette_edge_darkening = p->vig_edge;
-  }
+  /* E1: written unconditionally, so a profile switch never inherits the
+   * previous profile's vignetting; profiles without fitted pa data reset to
+   * the neutral defaults. The natural-falloff inputs (roundness, f-stop,
+   * focal length, cat's eye) are not profile-owned and stay as left. */
+  b->vignette_on = p->has_vig;
+  b->vignette_amount = p->has_vig ? p->vig_amount : 0.5f;
+  b->vignette_midpoint = p->has_vig ? p->vig_mid : 0.5f;
+  b->vignette_softness = p->has_vig ? p->vig_soft : 0.5f;
+  b->vignette_mechanical = p->has_vig ? p->vig_mech : 0.0f;
+  b->vignette_edge_darkening = p->has_vig ? p->vig_edge : 0.0f;
 
-  /* E4: only when lensfun TCA data exists; edge bias 2 anchors the lensfun
-   * per-channel edge scale exactly (the radial shape difference is ~1e-5). */
-  if(p->has_tca)
-  {
-    b->chromatic_aberration_on = 1;
-    b->chromatic_aberration_lateral_amount_r = p->lat_r;
-    b->chromatic_aberration_lateral_amount_b = p->lat_b;
-    b->chromatic_aberration_edge_bias = 2.0f;
-  }
+  /* E4: same rule; edge bias 2 anchors the lensfun per-channel edge scale
+   * exactly when a fit exists (the radial shape difference is ~1e-5) and
+   * equals the neutral default when it does not. */
+  b->chromatic_aberration_on = p->has_tca;
+  b->chromatic_aberration_lateral_amount_r = p->has_tca ? p->lat_r : 0.0f;
+  b->chromatic_aberration_lateral_amount_b = p->has_tca ? p->lat_b : 0.0f;
+  b->chromatic_aberration_edge_bias = 2.0f;
 
   /* E3 and E6: the swirl profiles. The swirl only acts while the bokeh pass
    * runs, so enabling it enables the bokeh too. The swirl rotates the bokeh
    * kernel, so a rotationally symmetric (circular, unclipped) aperture shows
    * nothing; the profile's blade count and cat's-eye clip give the rotation
-   * something to turn. The remaining bokeh fields keep their defaults. */
-  if(p->swirl)
-  {
-    b->bokeh_on = 1;
-    b->swirl_on = 1;
-    b->swirl_strength = 90.0f;
-    b->bokeh_blades = p->blades;
-    b->bokeh_cat_eye = p->cat_eye;
-  }
+   * something to turn. Written unconditionally with the profile's melt and
+   * swirl values, or the neutral defaults: selecting Helios after Petzval
+   * restores 90 deg / 24 px / 0.1 softness rather than inheriting Petzval's
+   * stronger values, and a non-swirl profile switches the pass off. */
+  b->bokeh_on = p->swirl;
+  b->bokeh_radius = p->swirl ? p->bokeh_radius : 24.0f;
+  b->bokeh_blades = p->blades;
+  b->bokeh_cat_eye = p->cat_eye;
+  b->bokeh_softness = p->swirl ? p->bokeh_softness : 0.1f;
+  b->swirl_on = p->swirl;
+  b->swirl_strength = p->swirl ? p->swirl_strength : 0.0f;
 }
 
 /* The settings pane: the full parameter surface in collapsible groups. */

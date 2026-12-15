@@ -40,19 +40,23 @@ not an OFX-parity port.
 - **The film-body effects family, F1**: light leaks (five archetypes, seed
   picks the leak edge). The pass runs in the exposure domain before the tone
   response, so the H&D curve responds to the leak as scene light.
-- **A built-in lens-profile library**: nine measured stills lenses (vintage
+- **A built-in lens-profile library**: ten stills lenses load into a new Lens
+  profile combo at the top of the Lens distortion group and set the
+  lens-dependent effects as one coherent package: nine measured lenses (vintage
   and modern) from the lensfun database (CC BY-SA 3.0, attribution in
-  `THIRD-PARTY-NOTICES.md` section 13) load into a new Lens profile combo at
-  the top of the Lens distortion group and set the lens-dependent effects as
-  one coherent package: the radial warp fitted to the shader's undistort
-  family, the widest-aperture vignetting fitted where the data exists, the
-  lensfun edge TCA anchored in Chromatic Aberration, and the Helios-44 and
-  Biotar swirls enabling Bokeh and Petzval swirl at a documented artistic
-  strength. A third radial term (k3) rides the effects parameter block so the
-  measured profiles land exactly; it is exactly neutral at 0, so the identity
-  render is bit-identical. Cinema profiles are cut from v1. The fitted
-  coefficients and the settled scope decisions are in
-  `docs/LENS_SIMULATION_RESEARCH.md`.
+  `THIRD-PARTY-NOTICES.md` section 13), plus the Joseph Petzval portrait
+  objective approximated from two ray-trace studies (no lensfun fit exists).
+  The radial warp is fitted to the shader's undistort family, the
+  widest-aperture vignetting fitted where the data exists, the lensfun edge
+  TCA anchored in Chromatic Aberration, and the Helios-44, Biotar and Petzval
+  swirls enabling Bokeh and Petzval swirl at a documented artistic strength,
+  the Petzval carrying its own melt and swirl values. Every selection
+  rewrites each effect family in full, so switching profiles never inherits a
+  value from the previously selected one. A third radial term (k3) rides the
+  effects parameter block so the measured profiles land exactly; it is exactly
+  neutral at 0, so the identity render is bit-identical. Cinema profiles are
+  cut from v1. The fitted coefficients, the Petzval anchors and the settled
+  scope decisions are in `docs/LENS_SIMULATION_RESEARCH.md`.
 - **Dialog additions**: the Film Plane enlarger controls (crop, scale, pan), an
   output colour-space control that preserves the input colour space on output,
   the Arctic 2026 spectral upsampler (beta) in the RGB-to-raw combo, grain

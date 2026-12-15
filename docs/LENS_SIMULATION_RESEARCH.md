@@ -297,6 +297,41 @@ attribution in `THIRD-PARTY-NOTICES.md` and the references doc; the fitting
 script and its output are kept out of the repository (the numbers above and in
 the source table are the record).
 
+### The Petzval profile (added 2026-12-15)
+
+The lensfun database carries no Petzval or Lomography entry, so this profile
+has no measured fit; like the Helios and Biotar swirls it is a documented
+artistic approximation, anchored to two ray-trace studies of Petzval-type
+designs supplied as reference material:
+
+- The COMSOL Multiphysics case study "Petzval Lens Optimization": two cemented
+  doublets plus a field flattener, f = 100 mm at about f/2.4, fields 0/6/9 deg,
+  entrance pupil 41.5 mm, rms spot 155/232/207 um at best focus before the
+  glass-substitution optimisation and 3.6/6.9/7.5 um after. Its field flattener
+  suppresses the look at best focus, so it anchors the geometry and the cone,
+  not the character.
+- A home-made "Swirly Petzval" (f = 88.9 mm, NA 0.1786, about f/2.8, four
+  elements in two cemented doublets, design tweaked for swirl) with a
+  spot-size versus focus-shift analysis to 13.7 deg field: on-axis spots stay
+  circular at every focus setting while off-axis spots turn into ellipses whose
+  orientation rotates through focus. That is the swirl mechanism measured
+  directly, and it matches the three-ingredient model (r-squared defocus,
+  cat's-eye clipping, rotation with field) in the references doc.
+
+The profile therefore leaves E2 at identity (the design is well corrected for
+distortion), sets E3 to a strong melt (radius 48 px, softness 0.25, eight
+replica blades, cat's-eye 0.70), E6 swirl at 135 deg of edge rotation, and E1
+to a progressive falloff (amount 0.60, midpoint 0.45, softness 0.90, mechanical
+0.60, edge darkening 1.0). The wide f/2.4-to-f/2.8 cone means the natural cos⁴
+falloff is negligible (0.95 at 9 deg), so the mechanical clip carries the
+corners, as in the reference portraits.
+
+The same change made every profile selection rewrite each effect family in
+full: a family the profile has no data for is reset to the neutral defaults, so
+selecting Helios after Petzval restores 90 deg / 24 px / 0.1 softness instead of
+inheriting Petzval's stronger values, and a non-swirl profile switches the
+bokeh and swirl pass off.
+
 ### Phase B: model completion
 
 - ~~Add the k3 radial term (one new effectsParams index, shader, bridge, GUI
