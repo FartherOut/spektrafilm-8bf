@@ -231,11 +231,26 @@ void main() {
     }
 
     /* Mechanical vignetting: a steeper radial falloff (the lens barrel or a
-     * filter clipping the cone of light towards the edges). */
+     * filter clipping the cone of light towards the edges). Both pupil
+     * effects (mechanical and cat's-eye below) taper with the aperture:
+     * the f-number sets the entrance-cone diameter D = f/N mm in the same
+     * 36 x 24 mm world, and a cone no wider than the frame half-diagonal
+     * (21.65 mm) clips nothing, so stopping down removes the wide-open
+     * look and the falloff approaches the geometric cos^4 baseline, which
+     * is aperture-independent and stays untouched. Either the focal
+     * length or the f-stop at 0 bypasses the taper and the excess stands
+     * as set. */
+    const float fstop = f(kVignetteFstop);
+    float apertureScale = 1.0;
+    if (focalLength > 0.0 && fstop > 0.0) {
+      apertureScale = clamp(focalLength / fstop / 21.65, 0.0, 1.0);
+    }
+
     const float mechanical = clamp(f(kVignetteMechanical), 0.0, 1.0);
     if (mechanical > 0.0) {
       const float mechW = clamp((cplen - 0.3) / 0.6, 0.0, 1.0);
-      const float mechanicalWeight = mechanical * (0.5 - cos(PI * mechW) * 0.5);
+      const float mechanicalWeight =
+        mechanical * (0.5 - cos(PI * mechW) * 0.5) * apertureScale;
       vignetteWeight = max(vignetteWeight, mechanicalWeight);
     }
 
@@ -245,7 +260,8 @@ void main() {
     if (catEye > 0.0) {
       const float phi = atan(n.y, n.x);
       const float diagonalness = abs(sin(2.0 * phi));
-      const float catEyeWeight = catEye * diagonalness * clamp(cplen, 0.0, 1.5);
+      const float catEyeWeight =
+        catEye * diagonalness * clamp(cplen, 0.0, 1.5) * apertureScale;
       vignetteWeight = max(vignetteWeight, clamp(catEyeWeight, 0.0, 1.0));
     }
 

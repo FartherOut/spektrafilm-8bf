@@ -2403,8 +2403,11 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
           if(changed != ch0) c->lens_profile = 0;
         }
         sf_row_f("F-stop", &b->vignette_fstop, 0.0f, 128.0f, 0.0f, "%.2f",
-                 "Aperture f-number for the natural lens falloff; 0 bypasses "
-                 "it. Default 0.", &changed);
+                 "Aperture f-number. With the focal length it sizes the "
+                 "entrance cone; stopping down tapers the mechanical and "
+                 "cat's-eye excess towards the geometric falloff. 0 bypasses "
+                 "the taper. Default 0.",
+                 &changed);
         sf_row_f("Focal length", &b->vignette_focal_length, 0.0f, 4000.0f,
                  0.0f, "%.0f",
                  "Focal length in mm for the natural lens falloff; 0 bypasses "

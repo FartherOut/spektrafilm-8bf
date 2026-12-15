@@ -311,7 +311,7 @@ struct RenderParams {
   float vignetteRoundness = 1.0f;     /* superellipse roundness (1 = round) */
   float vignetteMidpoint = 0.5f;      /* 0..1, where the falloff begins */
   float vignetteSoftness = 0.5f;      /* 0..1, falloff feather */
-  float vignetteFstop = 0.0f;         /* aperture f-number, natural falloff */
+  float vignetteFstop = 0.0f;         /* aperture f-number; tapers the pupil effects */
   float vignetteFocalLength = 0.0f;   /* mm, natural falloff */
   float vignetteMechanical = 0.0f;    /* mechanical vignetting amount */
   float vignetteCatEye = 0.0f;        /* cat's-eye amount */

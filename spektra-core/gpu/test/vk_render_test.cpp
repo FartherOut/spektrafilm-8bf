@@ -692,7 +692,12 @@ bool runSpacePreservingRender(const char *resourceDir) {
  *   gate world + gate softness
  *            the vignette with the gate as its world (hard edge, then a soft
  *            edge): it must deepen towards the gate boundary and the softness
- *            feather must not suppress it near the edge. */
+ *            feather must not suppress it near the edge.
+ *   f-stop taper
+ *            with mechanical vignetting on, stopping down lightens the
+ *            corners (the pupil excess tapers with the aperture); with the
+ *            pupil excess off the geometric baseline is aperture-
+ *            independent, so the f-stop changes nothing. */
 bool runEffectsRender(const char *resourceDir) {
   spektrafilm::VulkanRenderer renderer;
   if (!renderer.isAvailable()) {
@@ -930,6 +935,66 @@ bool runEffectsRender(const char *resourceDir) {
     return false;
   }
   std::printf("  gate softness OK (near edge %g < inner %g)\n", softNearEdge, softInner);
+
+  /* --- F-stop taper: stopping down removes the pupil excess. ---
+   * With focal length 50 mm and mechanical vignetting on, the entrance
+   * cone is 25 mm at f/2 (wider than the 21.65 mm frame half-diagonal, so
+   * the excess stands in full) and 3.1 mm at f/16 (tapered to ~0.14).
+   * Midpoint 1 keeps the base ramp out of the corner, so the corners must
+   * come back brighter stopped down. With the pupil excess off, the
+   * geometric cos^4 baseline is aperture-independent, so f/2 and f/16
+   * must render identically. */
+  {
+    spektrafilm::RenderParams p;
+    p.vignetteEnabled = true;
+    p.vignetteAmount = 1.0f;
+    p.vignetteRoundness = 1.0f; /* circular */
+    p.vignetteMidpoint = 1.0f;
+    p.vignetteSoftness = 1.0f;
+    p.vignetteMechanical = 1.0f;
+    p.vignetteFocalLength = 50.0f;
+    p.vignetteFstop = 2.0f;
+    if (!renderWith(p, vignetted, "vignette f/2")) {
+      return false;
+    }
+    const double wideCorner = blockMean(vignetted, 0, 0, 8, 8);
+    p.vignetteFstop = 16.0f;
+    if (!renderWith(p, gateVignetted, "vignette f/16")) {
+      return false;
+    }
+    const double stoppedCorner = blockMean(gateVignetted, 0, 0, 8, 8);
+    if (!(stoppedCorner > wideCorner + 0.02)) {
+      std::fprintf(stderr,
+                   "f-stop taper did not lighten the corners (f/2 %g, f/16 %g)\n",
+                   wideCorner, stoppedCorner);
+      return false;
+    }
+    std::printf("  f-stop taper OK (f/2 corner %g < f/16 corner %g)\n", wideCorner,
+                stoppedCorner);
+
+    p.vignetteMechanical = 0.0f; /* baseline: aperture-independent */
+    p.vignetteFstop = 2.0f;
+    if (!renderWith(p, vignetted, "vignette baseline f/2")) {
+      return false;
+    }
+    p.vignetteFstop = 16.0f;
+    if (!renderWith(p, gateVignetted, "vignette baseline f/16")) {
+      return false;
+    }
+    double maxDiff = 0.0;
+    for (size_t i = 0; i < vignetted.size(); i += 4) {
+      for (int c = 0; c < 3; ++c) {
+        maxDiff = std::max(maxDiff,
+                           std::abs((double)vignetted[i + c] - gateVignetted[i + c]));
+      }
+    }
+    if (!(maxDiff < 1e-6)) {
+      std::fprintf(stderr, "the geometric baseline depends on the f-stop (max diff %g)\n",
+                   maxDiff);
+      return false;
+    }
+    std::printf("  aperture-independent baseline OK (max diff %g)\n", maxDiff);
+  }
 
   std::printf("effects render OK\n");
   (void)resourceDir;

@@ -84,6 +84,17 @@ Fitting method, per-profile numbers and conventions:
 | LensStyle cat-eye aperture (see below) | CC BY 4.0 | The elliptical clip formula for mechanical (pupil) vignetting, shared with the bokeh cat's-eye control. |
 | Photivra/engine `pupil-vignetting.ts` | Apache-2.0 (concept only) | Cat's-eye bokeh from mechanical vignetting. Concept reference, not a dependency (see Decisions). |
 
+The F-stop taper (wired 2026-12-15): the cos^4 natural falloff is geometric
+and aperture-independent, so the f-number does not enter it. The
+aperture-dependent part is the pupil excess (mechanical clip and cat's-eye),
+which the measured lensfun data shows fading as the lens is stopped down.
+The model takes the entrance-cone diameter `D = f/N` mm in the 36 x 24 mm
+world and scales both excess terms by `clamp(D / 21.65, 0, 1)`, the cone
+against the frame half-diagonal: full excess wide open (a cone at least as
+wide as the half-diagonal), tapering towards the geometric baseline as the
+cone narrows. This is a first-principles ratio, not a per-lens barrel
+measurement; either the focal length or the f-stop at 0 bypasses the taper.
+
 ### Bokeh (~45 params)
 
 | Reference | Licence | What it gives |

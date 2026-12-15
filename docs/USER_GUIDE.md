@@ -390,9 +390,12 @@ every effect has its own controls rather than a second strength multiplier.
 
 - *Vignette*: radial darkening towards the corners, the way light falls off in a
   lens. *Amount* sets how much, *Roundness* and *Midpoint* the shape, *Softness*
-  the edge of the falloff. *F-stop* and *Focal length* drive the natural
-  falloff; *Mechanical* and *Cat's eye* add the wide-open look where the corners
-  clip into an ellipse. *Edge darkening* is the extra corner bite.
+  the edge of the falloff. *Focal length* drives the natural (cos^4) falloff.
+  *Mechanical* and *Cat's eye* add the wide-open look where the corners clip
+  into an ellipse; *F-stop* sets the aperture, and with the focal length sizes
+  the entrance cone, so stopping down tapers those two excesses towards the
+  geometric falloff; either at 0 bypasses the taper. *Edge darkening* is the
+  extra corner bite.
 - *Lens distortion*: barrel, pincushion and friends. *Lens profile* is the
   shortcut: it loads a measured real-lens profile (nine stills lenses, fitted
   from the lensfun database) into the distortion, vignette, aberration and

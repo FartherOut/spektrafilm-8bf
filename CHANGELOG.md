@@ -128,6 +128,14 @@ not an OFX-parity port.
   geometric boundary; the softness feathers the black-outside mask only. The
   render test asserts the darkening reaches the gate edge with the soft edge
   on.
+- The vignette's *F-stop* control did nothing: the field was plumbed through
+  the parameter block into the shader's effects buffer, but the shader never
+  read it. It now sets the aperture of the pupil effects: with the focal
+  length it sizes the entrance cone (D = f/N mm), and stopping down tapers
+  the mechanical and cat's-eye excess towards the geometric cos^4 falloff,
+  which is aperture-independent and unchanged. Either control at 0 bypasses
+  the taper. The effects render test covers both the taper and the
+  aperture-independent baseline.
 
 ### Removed
 

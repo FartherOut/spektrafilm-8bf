@@ -241,7 +241,7 @@ typedef struct sf_params_block
   float vignette_roundness;     /* superellipse roundness (1 = round) */
   float vignette_midpoint;      /* 0..1, where the falloff begins */
   float vignette_softness;      /* 0..1, falloff feather */
-  float vignette_fstop;         /* aperture f-number, natural falloff */
+  float vignette_fstop;         /* aperture f-number; tapers the pupil effects */
   float vignette_focal_length;  /* mm, natural falloff */
   float vignette_mechanical;    /* mechanical vignetting amount */
   float vignette_cat_eye;       /* cat's-eye amount */
