@@ -404,7 +404,9 @@ every effect has its own controls rather than a second strength multiplier.
   (Nuke radial, the fisheye projections, rectilinear); *K1*, *K2* and *K3*
   bend it radially (*K3* is the r-sixth term the measured lenses need);
   *Squeeze*, *Twist*, *Scale X/Y* and the two *Asymmetric* rows re-centre and
-  stretch it; *Focal length* feeds the projection. Editing any row a profile
+  stretch it; *Focal length* feeds the projection of the four fisheye types
+  only (the Nuke radial and rectilinear types ignore it, and the slider is
+  greyed out for them). Editing any row a profile
   filled drops the combo back to *Custom*.
 - *Bokeh*: defocus with a chosen aperture shape. There is no depth map, so the
   blur follows a field-curvature profile: *Radius* is the peak blur at the

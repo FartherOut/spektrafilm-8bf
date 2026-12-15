@@ -136,6 +136,12 @@ not an OFX-parity port.
   which is aperture-independent and unchanged. Either control at 0 bypasses
   the taper. The effects render test covers both the taper and the
   aperture-independent baseline.
+- The lens distortion's *Focal length* slider looked dead because it is only
+  read by the four fisheye projections: the Nuke radial model is
+  lens-specific and rectilinear is the identity map, so the f-number has no
+  role there. The slider is now greyed out for those two types, and the
+  distortion render test asserts the focal length changes the fisheye
+  projection (f/24 vs f/8 render differently).
 
 ### Removed
 

@@ -2530,10 +2530,20 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                    "Asymmetric (decentering) distortion Y. Default 0.", &changed);
           if(changed != ch0) c->lens_profile = 0;
         }
-        sf_row_f("Focal length", &b->distortion_focal_length, 0.0f, 1000.0f,
-                 0.0f, "%.0f",
-                 "Fisheye projection focal length in mm; used by the fisheye "
-                 "types. Default 0.", &changed);
+        {
+          /* The focal length only enters the four fisheye projections: the
+           * Nuke radial model is lens-specific and rectilinear is the
+           * identity map, so the knob is inert there and greyed out. */
+          const int type = b->distortion_type;
+          ImGui::BeginDisabled(type < 1 || type > 4);
+          sf_row_f("Focal length", &b->distortion_focal_length, 0.0f, 1000.0f,
+                   0.0f, "%.0f",
+                   "Fisheye projection focal length in mm; only the Equisolid, "
+                   "Equidistant, Stereographic and Orthographic types use it, "
+                   "it is inert for Nuke radial and Rectilinear. Default 0.",
+                   &changed);
+          ImGui::EndDisabled();
+        }
         ImGui::EndDisabled();
         ImGui::PopID();
       }

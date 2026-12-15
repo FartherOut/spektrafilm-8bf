@@ -1004,7 +1004,7 @@ bool runEffectsRender(const char *resourceDir) {
 /* E2: Lens Distortion. The warp is not point-wise, so it reads the destination
  * through the distortion map into a tile-local scratch buffer that a copy-back
  * dispatch returns to the destination. This test uses a gradient input (so the
- * warp is detectable) and checks three things:
+ * warp is detectable) and checks four things:
  *
  *   identity  distortion enabled with neutral parameters must be the identity
  *             map: the output must match the baseline render. This exercises
@@ -1014,8 +1014,12 @@ bool runEffectsRender(const char *resourceDir) {
  *             point-sample bilinear reader.
  *   radial    a strong Nuke radial k1 must visibly warp the gradient and keep
  *             every component finite.
+ *   k3        the r-sixth term alone must warp, distinctly from k1.
  *   fisheye   the equisolid projection must likewise warp the gradient and
- *             keep every component finite. */
+ *             keep every component finite, and the focal length must change
+ *             the projection: the same projection at two focal lengths must
+ *             render differently (the knob is not dead inside the fisheye
+ *             types). */
 bool runDistortionRender(const char *resourceDir) {
   spektrafilm::VulkanRenderer renderer;
   if (!renderer.isAvailable()) {
@@ -1082,7 +1086,7 @@ bool runDistortionRender(const char *resourceDir) {
     return n > 0 ? sum / static_cast<double>(n) : 0.0;
   };
 
-  std::vector<float> baseline, identity, radial, k3only, fisheye;
+  std::vector<float> baseline, identity, radial, k3only, fisheye, fisheyeWide;
   if (!renderWith(spektrafilm::RenderParams{}, baseline, "baseline")) {
     return false;
   }
@@ -1127,6 +1131,17 @@ bool runDistortionRender(const char *resourceDir) {
       return false;
     }
   }
+  {
+    /* The same projection at a narrower focal length: the projection scale
+     * follows the focal length, so the two renders must differ. */
+    spektrafilm::RenderParams p;
+    p.distortionEnabled = true;
+    p.distortionType = 1;
+    p.distortionFocalLength = 8.0f;
+    if (!renderWith(p, fisheyeWide, "equisolid fisheye f8")) {
+      return false;
+    }
+  }
 
   /* --- Identity warp: the output must match the baseline. --- */
   const double identityDiff = meanAbsDiff(identity, baseline);
@@ -1167,6 +1182,15 @@ bool runDistortionRender(const char *resourceDir) {
     return false;
   }
   std::printf("  equisolid fisheye OK (mean abs diff %g)\n", fisheyeDiff);
+
+  /* --- Fisheye focal length: two focal lengths must render differently. --- */
+  const double focalDiff = meanAbsDiff(fisheye, fisheyeWide);
+  if (!(focalDiff > 0.005)) {
+    std::fprintf(stderr, "the fisheye focal length did not change the projection (mean abs diff %g)\n",
+                 focalDiff);
+    return false;
+  }
+  std::printf("  fisheye focal length OK (f24 vs f8 mean abs diff %g)\n", focalDiff);
 
   std::printf("distortion render OK\n");
   (void)resourceDir;
