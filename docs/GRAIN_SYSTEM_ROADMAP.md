@@ -33,14 +33,14 @@ OFX hue stock, paper format, density matrix, grain layer, and sub-layer paramete
 | Grain saturation | `grainSaturation` | `grain_saturation` | `c->grain_saturation` | Implemented | Interpolates luminance and color-equivalent grain. |
 | Sublayers enabled | `grainSublayersEnabled` | `grain_sublayers_enabled` | `grain_sublayers_enabled` | Implemented | Off renders a single coarsest layer. |
 | Sublayer count | `grainSubLayerCount` | `grain_sublayer_count` | `grain_sublayer_count` | Implemented | Clamps *down* only; the stock fits curves for its own layer count. |
-| Particle area scale | `grainParticleAreaUm2` | `grain_granularity` | `c->params.grain_rms_scale` | Implemented | Exposed as "Granularity": scales the stock's rms particle count. |
-| Particle scale R/G/B | `grainParticleScaleR/G/B` | `grain_particle_scale[3]` | `grain_particle_scale[3]` | Implemented | Relative: 1.0 = the stock's own figure. |
-| Particle scale layer 0/1/2 | `grainParticleScaleLayer0...2` | `grain_particle_scale_layer[3]` | `grain_particle_scale_layer[3]` | Implemented | Relative: 1.0 = the stock's own figure. |
-| Density minimum R/G/B | `grainDensityMinR/G/B` | `grain_density_min_rgb[3]` | `grain_density_min_rgb[3]` | Implemented | Relative multiplier on the stock's per-channel floor. |
-| Uniformity R/G/B | `grainUniformityR/G/B` | `grain_uniformity_rgb[3]` | `grain_uniformity_rgb[3]` | Implemented | Relative multiplier on the stock's per-channel uniformity. |
+| Particle area scale | `grainParticleAreaUm2` | `grain_granularity` | `c->params.grain_rms_scale` | Implemented | Exposed as "Granularity": scales the stock's rms particle count. Host default 0.2 um2 follows the Python reference schema. |
+| Particle scale R/G/B | `grainParticleScaleR/G/B` | `grain_particle_scale[3]` | `grain_particle_scale[3]` | Implemented | Absolute per-channel particle-area scales from the reference schema (defaults 1.6/1.6/3.2); larger means coarser. |
+| Particle scale layer 0/1/2 | `grainParticleScaleLayer0...2` | `grain_particle_scale_layer[3]` | `grain_particle_scale_layer[3]` | Implemented | Absolute per-sub-layer particle-area scales from the reference schema (defaults 2.0/1.0/0.5). |
+| Density minimum R/G/B | `grainDensityMinR/G/B` | `grain_density_min_rgb[3]` | `grain_density_min_rgb[3]` | Implemented | Multiplier on the engine's per-channel floor; the engine floor matches the reference schema (0.03). |
+| Uniformity R/G/B | `grainUniformityR/G/B` | `grain_uniformity_rgb[3]` | `grain_uniformity_rgb[3]` | Implemented | Absolute per-channel uniformity from the reference schema (defaults 0.97/0.99/0.97); lower means stronger grain. |
 | Clump blur (absolute) | `grainFinalBlurUm` | `grain_final_blur_um` | `grain_final_blur_um` | Implemented | `> 0` = absolute um; `< 0` = stock-scaled clump blur. |
 | Dye cloud blur (absolute) | `grainBlurDyeCloudsUm` | `grain_dye_cloud_um` | `grain_dye_cloud_um` | Implemented | `> 0` = absolute um; `< 0` = stock-scaled dye-cloud blur (scalar `grain_dye_cloud` still scales it). |
-| Micro structure scale | `grainMicroStructureScale` | `grain_micro_structure_scale` | `c->grain_micro_structure_scale` | Implemented | Multiplier on the dye-cloud blur (1.0 = stock). Deliberately *not* the OFX cell-size meaning — see §*Format scaling review*. |
+| Micro structure scale | `grainMicroStructureScale` | `grain_micro_structure_scale` | `c->grain_micro_structure_scale` | Implemented | Absolute clump cell size in um from the reference schema (default 0.2). |
 | Micro structure sigma | `grainMicroStructureSigmaNm` | `grain_micro_structure_sigma_nm` | stored only | Red stub (by decision) | The OFX field is dormant at its own defaults (see §*Format scaling review*); left stored-only on purpose. |
 | Grain seed | `grainSeed` | `grain_seed` | `grain_seed` | Implemented | 0 keeps the stock pattern. |
 | Grain animation | `grainAnimate` | absent | unsupported | Red stub | Not part of still-frame mode. |

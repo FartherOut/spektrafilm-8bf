@@ -200,19 +200,21 @@ struct RenderParams {
   float grainSaturation = 1.0f;
   bool grainSublayersEnabled = true;
   int32_t grainSubLayerCount = 1;
-  float grainParticleAreaUm2 = 0.1f;
-  float grainParticleScaleR = 1.2f;
-  float grainParticleScaleG = 1.0f;
-  float grainParticleScaleB = 2.5f;
-  float grainParticleScaleLayer0 = 6.0f;
+  /* The grain structure figures follow the Python reference's GrainParams
+   * schema, which takes precedence over the OFX port's figures. */
+  float grainParticleAreaUm2 = 0.2f;
+  float grainParticleScaleR = 1.6f;
+  float grainParticleScaleG = 1.6f;
+  float grainParticleScaleB = 3.2f;
+  float grainParticleScaleLayer0 = 2.0f;
   float grainParticleScaleLayer1 = 1.0f;
-  float grainParticleScaleLayer2 = 0.4f;
-  float grainDensityMinR = 0.04f;
-  float grainDensityMinG = 0.05f;
-  float grainDensityMinB = 0.06f;
-  float grainUniformityR = 0.99f;
-  float grainUniformityG = 0.97f;
-  float grainUniformityB = 0.98f;
+  float grainParticleScaleLayer2 = 0.5f;
+  float grainDensityMinR = 0.03f;
+  float grainDensityMinG = 0.03f;
+  float grainDensityMinB = 0.03f;
+  float grainUniformityR = 0.97f;
+  float grainUniformityG = 0.99f;
+  float grainUniformityB = 0.97f;
   float grainFinalBlurUm = 11.8f;
   float grainBlurDyeCloudsUm = 1.0f;
   float grainMicroStructureScale = 0.2f;

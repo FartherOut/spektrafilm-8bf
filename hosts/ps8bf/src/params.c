@@ -173,7 +173,7 @@ void sf_params_init(sf_params_block *b)
   b->grain_amount = 1.0f;
   b->grain_saturation = 1.0f;
   b->grain_seed = 0;
-  b->grain_micro_structure_scale = 1.0f;
+  b->grain_micro_structure_scale = 0.2f; /* the reference clump cell, um */
   b->grain_micro_structure_sigma_nm = 30.0f;
   b->grain_blur = 1.0f;
   b->grain_granularity = 1.0f;
@@ -186,13 +186,22 @@ void sf_params_init(sf_params_block *b)
   b->grain_model = 1; /* production */
   b->grain_sublayers_enabled = 1; /* layered */
   b->grain_sublayer_count = 0; /* stock */
+  /* The grain structure defaults are the Python reference's schema values
+   * (GrainParams in the reference repo), which take precedence over the
+   * engine's own figures: the per-channel and per-layer scales are absolute
+   * particle-area scales, not multipliers, so a flat 1 here would erase the
+   * colour and layer structure and weaken the grain. Density min stays a
+   * multiplier on the engine floor. */
   {
+    static const float kParticleScale[3] = { 1.6f, 1.6f, 3.2f };
+    static const float kParticleScaleLayer[3] = { 2.0f, 1.0f, 0.5f };
+    static const float kUniformity[3] = { 0.97f, 0.99f, 0.97f };
     int i;
     for(i = 0; i < 3; i++)
     {
-      b->grain_particle_scale[i] = 1.0f;
-      b->grain_particle_scale_layer[i] = 1.0f;
-      b->grain_uniformity_rgb[i] = 1.0f;
+      b->grain_particle_scale[i] = kParticleScale[i];
+      b->grain_particle_scale_layer[i] = kParticleScaleLayer[i];
+      b->grain_uniformity_rgb[i] = kUniformity[i];
       b->grain_density_min_rgb[i] = 1.0f;
     }
   }
@@ -254,7 +263,7 @@ void sf_params_init(sf_params_block *b)
   b->dir_couplers_diffusion_tail_um = 200.0f;
   b->dir_couplers_diffusion_tail_weight = 0.06f;
   /* Grain particle area: renderer default is 0.1 um^2. */
-  b->grain_particle_area_um2 = 0.1f;
+  b->grain_particle_area_um2 = 0.2f;
   /* Colour adaptation: off by default, sub-flags on by default (matching the
    * renderer's RenderParams defaults). */
   b->color_adaptation = 0;

@@ -2295,44 +2295,47 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     sf_row_i("Seed", &b->grain_seed, 0, 1000000, 0,
              "0 uses the stock pattern; any other value reseeds the grain "
              "field. Default 0.", &changed);
-    sf_row_f("Micro structure", &b->grain_micro_structure_scale, 0.05f, 4.0f, 1.0f,
+    sf_row_f("Micro structure", &b->grain_micro_structure_scale, 0.05f, 4.0f, 0.2f,
              "%.3f",
-             "Multiplier on the dye-cloud blur; 1,0 keeps the stock's own "
-             "dye-cloud structure. Default 1,000.", &changed);
+             "Clump cell size of the dye-cloud micro structure, in micrometres. "
+             "Default 0,200.", &changed);
     sf_row_f("Final blur um", &b->grain_final_blur_um, -1.0f, 25.0f, -1.0f, "%.2f",
              "Absolute clump-blur sigma; -1 keeps the stock-scaled clump blur. "
              "Default -1.", &changed);
     sf_row_f("Dye cloud um", &b->grain_dye_cloud_um, -1.0f, 10.0f, -1.0f, "%.2f",
              "Absolute dye-cloud blur in um; -1 keeps the stock-scaled "
              "dye-cloud blur. Default -1.", &changed);
-    sf_row_f("Particle area um2", &b->grain_particle_area_um2, 0.01f, 1.0f, 0.1f, "%.3f",
+    sf_row_f("Particle area um2", &b->grain_particle_area_um2, 0.01f, 1.0f, 0.2f, "%.3f",
              "Mean silver-halide particle area before scaling, in square "
-             "micrometres. Default 0.100.", &changed);
-    ImGui::TextDisabled("Per-channel / per-layer (1 = the stock's own)");
-    sf_row_f("Uniformity R", &b->grain_uniformity_rgb[0], 0.0f, 1.0f, 1.0f, "%.3f",
-             "Red uniformity multiplier on the stock's own figure. Default 1.", &changed);
-    sf_row_f("Uniformity G", &b->grain_uniformity_rgb[1], 0.0f, 1.0f, 1.0f, "%.3f",
-             "Green uniformity multiplier on the stock's own figure. Default 1.", &changed);
-    sf_row_f("Uniformity B", &b->grain_uniformity_rgb[2], 0.0f, 1.0f, 1.0f, "%.3f",
-             "Blue uniformity multiplier on the stock's own figure. Default 1.", &changed);
-    sf_row_f("Particle R", &b->grain_particle_scale[0], 0.1f, 5.0f, 1.0f, "%.3f",
-             "Red particle-area scale; > 1 makes red grain coarser. Default 1.", &changed);
-    sf_row_f("Particle G", &b->grain_particle_scale[1], 0.1f, 5.0f, 1.0f, "%.3f",
-             "Green particle-area scale; > 1 makes green grain coarser. Default 1.", &changed);
-    sf_row_f("Particle B", &b->grain_particle_scale[2], 0.1f, 5.0f, 1.0f, "%.3f",
-             "Blue particle-area scale; > 1 makes blue grain coarser. Default 1.", &changed);
-    sf_row_f("Layer 0 scale", &b->grain_particle_scale_layer[0], 0.1f, 8.0f, 1.0f,
-             "%.3f", "Coarsest sub-layer particle-area scale. Default 1.", &changed);
+             "micrometres. Default 0.200.", &changed);
+    ImGui::TextDisabled("Per-channel / per-layer");
+    sf_row_f("Uniformity R", &b->grain_uniformity_rgb[0], 0.0f, 1.0f, 0.97f, "%.3f",
+             "Red uniformity of the particle model; lower makes red grain "
+             "stronger. Default 0.970.", &changed);
+    sf_row_f("Uniformity G", &b->grain_uniformity_rgb[1], 0.0f, 1.0f, 0.99f, "%.3f",
+             "Green uniformity of the particle model; lower makes green grain "
+             "stronger. Default 0.990.", &changed);
+    sf_row_f("Uniformity B", &b->grain_uniformity_rgb[2], 0.0f, 1.0f, 0.97f, "%.3f",
+             "Blue uniformity of the particle model; lower makes blue grain "
+             "stronger. Default 0.970.", &changed);
+    sf_row_f("Particle R", &b->grain_particle_scale[0], 0.1f, 5.0f, 1.6f, "%.3f",
+             "Red particle-area scale; > 1 makes red grain coarser. Default 1.6.", &changed);
+    sf_row_f("Particle G", &b->grain_particle_scale[1], 0.1f, 5.0f, 1.6f, "%.3f",
+             "Green particle-area scale; > 1 makes green grain coarser. Default 1.6.", &changed);
+    sf_row_f("Particle B", &b->grain_particle_scale[2], 0.1f, 5.0f, 3.2f, "%.3f",
+             "Blue particle-area scale; > 1 makes blue grain coarser. Default 3.2.", &changed);
+    sf_row_f("Layer 0 scale", &b->grain_particle_scale_layer[0], 0.1f, 8.0f, 2.0f,
+             "%.3f", "Coarsest sub-layer particle-area scale. Default 2.0.", &changed);
     sf_row_f("Layer 1 scale", &b->grain_particle_scale_layer[1], 0.1f, 8.0f, 1.0f,
-             "%.3f", "Middle sub-layer particle-area scale. Default 1.", &changed);
-    sf_row_f("Layer 2 scale", &b->grain_particle_scale_layer[2], 0.1f, 8.0f, 1.0f,
-             "%.3f", "Finest sub-layer particle-area scale. Default 1.", &changed);
-    sf_row_f("Density min R", &b->grain_density_min_rgb[0], 0.0f, 1.0f, 0.05f, "%.3f",
-             "Red multiplier on the stock's grain density floor. Default 1.", &changed);
-    sf_row_f("Density min G", &b->grain_density_min_rgb[1], 0.0f, 1.0f, 0.05f, "%.3f",
-             "Green multiplier on the stock's grain density floor. Default 1.", &changed);
-    sf_row_f("Density min B", &b->grain_density_min_rgb[2], 0.0f, 1.0f, 0.05f, "%.3f",
-             "Blue multiplier on the stock's grain density floor. Default 1.", &changed);
+             "%.3f", "Middle sub-layer particle-area scale. Default 1.0.", &changed);
+    sf_row_f("Layer 2 scale", &b->grain_particle_scale_layer[2], 0.1f, 8.0f, 0.5f,
+             "%.3f", "Finest sub-layer particle-area scale. Default 0.5.", &changed);
+    sf_row_f("Density min R", &b->grain_density_min_rgb[0], 0.0f, 2.0f, 1.0f, "%.3f",
+             "Red multiplier on the engine's grain density floor. Default 1.", &changed);
+    sf_row_f("Density min G", &b->grain_density_min_rgb[1], 0.0f, 2.0f, 1.0f, "%.3f",
+             "Green multiplier on the engine's grain density floor. Default 1.", &changed);
+    sf_row_f("Density min B", &b->grain_density_min_rgb[2], 0.0f, 2.0f, 1.0f, "%.3f",
+             "Blue multiplier on the engine's grain density floor. Default 1.", &changed);
     ImGui::PopID();
   }
 
