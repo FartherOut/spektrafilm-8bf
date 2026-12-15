@@ -479,13 +479,20 @@ the r² Petzval sag; cat's-eye via `catEye`); E6 adds only the rotational swirl.
   GPUs); the checkerboard's dense field of edges makes the signal robust
   without relying on a single feature landing on the aperture's soft edge.
 
-## Film-body effects family (F1 to F3, item 17)
+## Film-body effects family (F1, item 17; F2 and F3 removed)
 
 The E family models the lens and the gate; the F family models the **film
 body itself**: light that reaches the film through a bad seal, dust and hairs
 stuck in the gate or on the emulsion, scratches from the transport, and the
 film strip's own transport features. The references below were researched
 2026-12-12/13; none is vendored.
+
+Status: F2 (dust, scratches and hairs) and F3 (sprocket holes and film edge)
+were removed on 2026-12-15, before the 0.3.0 tag: F2 needs a framework
+redesign, so it came out rather than ship half-finished, and F3 went with it
+(7c05d40). F1 light leaks stay. The F2 and F3 material below is kept as
+historical reference for that redesign; where it describes the implementation
+in the present tense, read it as historical.
 
 ### References
 
@@ -508,7 +515,7 @@ flash burn, the hinge-side streak and the full-frame fog wash. The seed picks
 which frame edge a directional leak comes from (0 left, 1 right, 2 top,
 3 bottom).
 
-### F2 dust, scratches and hairs: one effect, a stage control
+### F2 dust, scratches and hairs (removed): one effect, a stage control
 
 The two damage classes live at different points of the film's life, and the
 polarity split follows from that (the AbsoluteDegradation bright-against-dark
@@ -523,7 +530,7 @@ one side or the other), modelling hairs stuck in the film gate during loading
 and unloading. Hair width is 30 to 60 micrometres (the KS-1870 scale), and
 the scratch width control is in micrometres mapped through the same scale.
 
-### F3 sprocket holes and film edge: a standards problem
+### F3 sprocket holes and film edge (removed): a standards problem
 
 The 135 (KS-1870) perforation geometry is exact and standardised. Fact-checked
 2026-12-13 against SMPTE 56-2005, the Kodak 135 specifications, the ISO 1007
@@ -552,7 +559,7 @@ Edge markings (frame numbers, edge codes) and the other gauges (120, 110,
 motion-picture KS/BH) are later extensions; 135 is the only format for the
 first cut.
 
-### Placement and pipeline (settled 2026-12-13)
+### Placement and pipeline (settled 2026-12-13; F2 and F3 removed)
 
 F1 light leaks and F2's in-camera dust and hairs act in the **exposure
 domain, before the film's tone response**: a pass immediately after
@@ -572,12 +579,13 @@ additive shift in the log10 domain, which keeps the shift local to the speck.
 
 ### Parameters
 
-F1 occupies `effectsParams` 68..74 (on, amount, type, seed, colour RGB), F2
-75..84 (on, stage, seed, density, size, scratch count, scratch width in
-micrometres, hair on, hair count, hair edge), F3 85..87 (on, base density,
-spare). `kCoreEffectsParamCount` is 88 and `SF_PARAMS_BLOCK_VERSION` is 30;
-host validation codes 120..136 cover the new fields. Seeds are unvalidated,
-matching `grain_seed`.
+F1 occupies `effectsParams` 68..74 (on, amount, type, seed, colour RGB). The
+F2 and F3 slots were removed with the features: `kCoreEffectsParamCount` is
+now 79 and `SF_PARAMS_BLOCK_VERSION` is 32, so stale blocks reset to
+defaults. The original allocation, historical: F2 75..84 (on, stage, seed,
+density, size, scratch count, scratch width in micrometres, hair on, hair
+count, hair edge), F3 85..87 (on, base density, spare), count 88, version 30,
+host validation codes 120..136. Seeds are unvalidated, matching `grain_seed`.
 
 ## Recommended implementation order
 
