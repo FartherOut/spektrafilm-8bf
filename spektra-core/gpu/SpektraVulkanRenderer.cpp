@@ -2493,38 +2493,6 @@ private:
   }
 
  public:
-  /* The tiled planner's VRAM budget: the working set it keeps alive must fit
-   * alongside everything else the process holds on the card. The auto value is
-   * 65% of the largest device-local heap, floored at 8 GB: cards with at least
-   * 8 GB (the norm for modern cards) scale with their heap, and smaller cards
-   * do not over-shrink their tiles, they spill as they always did. The 35%
-   * reserve covers the plug-in's own persistent footprint (the preview working
-   * set stays attributed to the process until the program closes, ~2.7 GB
-   * measured with all effects on a 12 GB card), the desktop compositor (0.6 to
-   * 0.9 GB in a typical Windows session), driver overhead and the estimator's
-   * approximations. Override with SPEKTRAFILM_VULKAN_TILE_BUDGET_MB, which can
-   * go below the floor (4096 for a 4 GB card) when testing on old hardware. */
-  uint64_t computeTiledWorkingBudgetBytes() const {
-    constexpr uint64_t kMb = 1024ull * 1024ull;
-    constexpr uint64_t kMinBudget = 8192ull * kMb;
-
-    VkPhysicalDeviceMemoryProperties memoryProperties{};
-    vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memoryProperties);
-    uint64_t largestDeviceLocalHeap = 0;
-    uint64_t largestHeap = 0;
-    for (uint32_t heapIndex = 0; heapIndex < memoryProperties.memoryHeapCount; ++heapIndex) {
-      const uint64_t heapSize = static_cast<uint64_t>(memoryProperties.memoryHeaps[heapIndex].size);
-      largestHeap = std::max(largestHeap, heapSize);
-      if ((memoryProperties.memoryHeaps[heapIndex].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0u) {
-        largestDeviceLocalHeap = std::max(largestDeviceLocalHeap, heapSize);
-      }
-    }
-
-    const uint64_t baseHeap = largestDeviceLocalHeap != 0 ? largestDeviceLocalHeap : largestHeap;
-    const uint64_t autoBudget = std::max(baseHeap * 13u / 20u, kMinBudget);
-    return envPositiveMb("SPEKTRAFILM_VULKAN_TILE_BUDGET_MB", autoBudget);
-  }
-
  private:
   void cleanup() {
     available = false;
@@ -8737,40 +8705,13 @@ bool VulkanRenderer::Impl::renderTiledBootstrap(
   centerTileWidth = growTileForOverlap(centerTileWidth, static_cast<uint32_t>(fullWidth));
   centerTileHeight = growTileForOverlap(centerTileHeight, static_cast<uint32_t>(fullHeight));
 
-  /* Budget-aware shrink: growTileForOverlap sizes tiles for halo amortisation,
-   * which at 48 MP with a full effect stack grows the working window towards
-   * the full frame. When the user has not pinned tile dimensions, halve them
-   * until the estimated working set fits the device's tiled-render budget.
-   * Quality-neutral: the overlap (each pass's real reach) and the full-frame
-   * anchoring are untouched, so every pixel is computed from the same inputs;
-   * only the cut pattern changes. The halation boost milestone is the only
-   * computation that takes tile dimensions as input, and it is a strict
-   * max-reduce, invariant to the partition. When even the smallest tile does
-   * not fit, the planner proceeds as before: there is nothing more it can cut
-   * without clipping halos. */
-  const bool explicitTileOverride =
-    !envString("SPEKTRAFILM_VULKAN_TILE_WIDTH", "").empty() ||
-    !envString("SPEKTRAFILM_VULKAN_TILE_HEIGHT", "").empty();
-  uint64_t tiledWorkingBudgetBytes = 0;
-  if (!explicitTileOverride) {
-    tiledWorkingBudgetBytes = backend
-      ? backend->computeTiledWorkingBudgetBytes()
-      : std::numeric_limits<uint64_t>::max();
-    constexpr uint32_t kMinTileDimension = 64u;
-    while (centerTileWidth > kMinTileDimension || centerTileHeight > kMinTileDimension) {
-      const uint64_t estimatedBytes = estimateTiledWorkingSetBytes(
-        params, static_cast<uint32_t>(fullWidth), static_cast<uint32_t>(fullHeight),
-        overlap, centerTileWidth, centerTileHeight, destination.bytesPerComponent == 2);
-      if (estimatedBytes <= tiledWorkingBudgetBytes) {
-        break;
-      }
-      if (centerTileWidth > kMinTileDimension) {
-        centerTileWidth = std::max(kMinTileDimension, centerTileWidth / 2u);
-      } else {
-        centerTileHeight = std::max(kMinTileDimension, centerTileHeight / 2u);
-      }
-    }
-  }
+  /* The planner no longer adapts tile size to the card's VRAM. The budget-aware
+   * shrink halved tiles until the working set fit a VRAM-derived budget, which
+   * left the GPU under-used and slower than letting the driver spill the
+   * working set to host memory. Tiles keep their halo-amortised size and, where
+   * they exceed device-local memory, the scratch allocation falls back to
+   * host-visible memory and spills, as it did before the shrink existed. The
+   * adaptation is removed pending a revisit in a later release. */
 
   const uint32_t tileColumns =
     (static_cast<uint32_t>(fullWidth) + centerTileWidth - 1u) / centerTileWidth;
@@ -8856,7 +8797,7 @@ bool VulkanRenderer::Impl::renderTiledBootstrap(
   aggregate.tileWidth = centerTileWidth;
   aggregate.tileHeight = centerTileHeight;
   aggregate.tileOverlap = overlap;
-  aggregate.tiledWorkingBudgetBytes = tiledWorkingBudgetBytes;
+  aggregate.tiledWorkingBudgetBytes = 0u; /* VRAM adaptation removed */
   aggregate.tiledWorkingSetBytes = estimateTiledWorkingSetBytes(
     params, static_cast<uint32_t>(fullWidth), static_cast<uint32_t>(fullHeight),
     overlap, centerTileWidth, centerTileHeight, destination.bytesPerComponent == 2);

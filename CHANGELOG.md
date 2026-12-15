@@ -136,21 +136,15 @@ not an OFX-parity port.
 - The parameter block moved to version 30, with the Effects fields (validation
   codes 52-119) and the film-body fields (codes 120-136); presets and the GUI
   follow the block.
-- **The tiled planner is VRAM-budget aware**: at 48 MP with the full effect
-  stack the tile overlap grows the working window towards the full frame and
-  the working set reaches ~17 GB, which spills on a 12 GB card. The planner
-  now estimates the working set (the full-frame source upload plus one working
-  tile) and halves the tile dimensions until the estimate fits a budget
-  derived from the card: 65 % of the largest device-local heap, floored at
-  8 GB, overridable with `SPEKTRAFILM_VULKAN_TILE_BUDGET_MB`; explicit
-  `SPEKTRAFILM_VULKAN_TILE_WIDTH/HEIGHT` overrides skip the shrink. The 35 %
-  reserve covers the preview footprint, the desktop compositor, driver
-  overhead and the estimator's approximations. Quality-neutral by
-  construction: the overlap and the full-frame anchoring are untouched, only
-  the cut pattern changes, and where the working set already fits the planner
-  is a no-op. On systems without spillover an out-of-memory allocation fails
-  the render cleanly instead of hanging. New diagnostics:
-  `tiledWorkingBudgetBytes` and `tiledWorkingSetBytes`.
+- **The tiled planner is not VRAM-budget aware**: the budget-aware tile shrink
+  (halving tiles until the working set fit 65 % of the largest device-local
+  heap, floored at 8 GB) was removed before the first release. Measured on
+  Windows it left the GPU at roughly half its throughput and capped card memory
+  near 8.8 GB, slower than letting the driver spill the working set to host
+  memory. Tiles keep their halo-amortised size and spill as they did before;
+  `SPEKTRAFILM_VULKAN_TILE_WIDTH/HEIGHT` still pin the cut pattern. The
+  adaptation is a candidate for a later release. `SPEKTRAFILM_VULKAN_TILE_BUDGET_MB`
+  no longer applies; the `tiledWorkingBudgetBytes` diagnostic is now always 0.
 
 ### Fixed
 

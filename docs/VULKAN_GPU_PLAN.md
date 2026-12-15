@@ -56,16 +56,16 @@ at full image resolution and keeps them all alive at once, which at 48 MP
 exceeds the 12 GB card and spills to system RAM, making the render PCIe-bound.
 The bridge now selects the tiled path (GpuRenderTilingMode::Tiled, commit
 349d53c), which processes the image in 512x256 tiles and reuses the scratch
-buffers, cutting VRAM to 6.9 GB. The planner later became VRAM-budget aware
-(2026-12-15): the working-set estimate (the full-frame source upload plus one
-working tile) is compared against 65 % of the largest device-local heap,
-floored at 8 GB, and the tile dimensions halve until the estimate fits, so
-the full effect stack at 48 MP no longer spills on a 12 GB card. The shrink
-is quality-neutral (the overlap and the full-frame anchoring are untouched;
-only the cut pattern changes) and a no-op where the estimate already fits;
-`SPEKTRAFILM_VULKAN_TILE_BUDGET_MB` overrides the budget and
-`SPEKTRAFILM_VULKAN_TILE_WIDTH/HEIGHT` skip the shrink. New diagnostics
-`tiledWorkingBudgetBytes` and `tiledWorkingSetBytes`. What remains for this
+buffers, cutting VRAM to 6.9 GB. The planner briefly became VRAM-budget aware
+(2026-12-15), halving tile dimensions until the working set fit 65 % of the
+largest device-local heap, but that shrink was removed before the first
+release: measured on Windows it left the GPU at roughly half its throughput
+and capped card memory near 8.8 GB, slower than letting the driver spill the
+working set to system RAM. Tiles keep their halo-amortised size and spill as
+they did before; `SPEKTRAFILM_VULKAN_TILE_WIDTH/HEIGHT` still pin the cut
+pattern. The adaptation is a candidate for a later release. The
+`tiledWorkingSetBytes` diagnostic remains; `tiledWorkingBudgetBytes` is now
+always 0. What remains for this
 milestone is phase 2's
 golden-image validation against the OFX plug-in, which needs a Windows GPU
 capture (`docs/DEVELOPMENT_PLAN.md` item 5). Phase 5 (fallback removal)
