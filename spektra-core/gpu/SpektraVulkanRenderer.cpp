@@ -1493,77 +1493,40 @@ bool distortionMapNormalised(
   const double cy = params.distortionCy;
   const double qx = px - cx;
   const double qy = py - cy;
-  const int type = params.distortionType;
 
-  if (type == 0) {
-    const double k1 = params.distortionK1;
-    const double k2 = params.distortionK2;
-    const double k3 = params.distortionK3;
-    const double squeeze = std::max(static_cast<double>(params.distortionSqueeze), 0.001);
-    const double twist = static_cast<double>(params.distortionTwist) * 3.14159265358979323846 / 180.0;
-    const double scaleX = params.distortionScaleX;
-    const double scaleY = params.distortionScaleY;
-    const double ax = params.distortionAx;
-    const double ay = params.distortionAy;
+  /* Nuke radial, matching the shader: R(twist) * S * radial(R(-twist) * q). */
+  const double k1 = params.distortionK1;
+  const double k2 = params.distortionK2;
+  const double k3 = params.distortionK3;
+  const double squeeze = std::max(static_cast<double>(params.distortionSqueeze), 0.001);
+  const double twist = static_cast<double>(params.distortionTwist) * 3.14159265358979323846 / 180.0;
+  const double scaleX = params.distortionScaleX;
+  const double scaleY = params.distortionScaleY;
+  const double ax = params.distortionAx;
+  const double ay = params.distortionAy;
 
-    const double cosT = std::cos(twist);
-    const double sinT = std::sin(twist);
+  const double cosT = std::cos(twist);
+  const double sinT = std::sin(twist);
 
-    /* R(-twist) * q, matching the shader. */
-    const double wx = cosT * qx + sinT * qy;
-    const double wy = -sinT * qx + cosT * qy;
+  /* R(-twist) * q, matching the shader. */
+  const double wx = cosT * qx + sinT * qy;
+  const double wy = -sinT * qx + cosT * qy;
 
-    const double r2 = wx * wx + wy * wy;
-    const double radial = (k2 * r2 + k1) * r2 + k3 * r2 * r2 * r2;
-    /* The shader's nonZero() denominator guard. */
-    auto nonZero = [](double x) {
-      return std::abs(x) >= 1e-8 ? x : (x < 0.0 ? -1e-8 : 1e-8);
-    };
-    const double kry = nonZero(1.0 + (radial + ay * wx * wx));
-    const double ry = wy / kry;
-    const double krx = nonZero(1.0 + (radial + ax * wy * wy) / squeeze);
-    const double rx = wx / krx;
+  const double r2 = wx * wx + wy * wy;
+  const double radial = (k2 * r2 + k1) * r2 + k3 * r2 * r2 * r2;
+  /* The shader's nonZero() denominator guard. */
+  auto nonZero = [](double x) {
+    return std::abs(x) >= 1e-8 ? x : (x < 0.0 ? -1e-8 : 1e-8);
+  };
+  const double kry = nonZero(1.0 + (radial + ay * wx * wx));
+  const double ry = wy / kry;
+  const double krx = nonZero(1.0 + (radial + ax * wy * wy) / squeeze);
+  const double rx = wx / krx;
 
-    const double scaledX = scaleX * rx;
-    const double scaledY = scaleY * ry;
-    *sx = cosT * scaledX - sinT * scaledY + cx;
-    *sy = sinT * scaledX + cosT * scaledY + cy;
-    return std::isfinite(*sx) && std::isfinite(*sy);
-  }
-
-  /* Fisheye projections (types 1..5), matching the shader. */
-  const double focalLength = params.distortionFocalLength;
-  const double focal = focalLength > 0.0 ? focalLength / 18.0 : 1.0;
-  const double rho = std::sqrt(qx * qx + qy * qy);
-  if (rho < 1e-6) {
-    *sx = px;
-    *sy = py;
-    return true;
-  }
-  const double kPi = 3.14159265358979323846;
-  double theta;
-  if (type == 1) {
-    theta = 2.0 * std::asin(std::clamp(rho / (2.0 * focal), -1.0, 1.0));
-  } else if (type == 2) {
-    theta = rho / focal;
-  } else if (type == 3) {
-    theta = 2.0 * std::atan(rho / (2.0 * focal));
-  } else if (type == 4) {
-    theta = std::asin(std::clamp(rho / focal, -1.0, 1.0));
-  } else {
-    /* Rectilinear (the "circular" slot): the identity. */
-    *sx = px;
-    *sy = py;
-    return true;
-  }
-  double rhoSource;
-  if (theta >= 0.5 * kPi) {
-    rhoSource = 5.0;
-  } else {
-    rhoSource = std::min(5.0, focal * std::tan(theta));
-  }
-  *sx = cx + qx * (rhoSource / rho);
-  *sy = cy + qy * (rhoSource / rho);
+  const double scaledX = scaleX * rx;
+  const double scaledY = scaleY * ry;
+  *sx = cosT * scaledX - sinT * scaledY + cx;
+  *sy = sinT * scaledX + cosT * scaledY + cy;
   return std::isfinite(*sx) && std::isfinite(*sy);
 }
 
@@ -1804,7 +1767,7 @@ static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kCoreFrameFloatCount = 102u;
 constexpr uint32_t kCoreFrameIntCount = 26u;
-constexpr uint32_t kCoreEffectsParamCount = 79u;
+constexpr uint32_t kCoreEffectsParamCount = 77u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
 constexpr uint32_t kCorePrintDiffusionSetCount = 2u;
@@ -6126,13 +6089,13 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   if (effectsEnabled || distortionEnabled || bokehEnabled || chromaticAberrationEnabled || comaEnabled ||
       filmBodyInCameraEnabled) {
     /* The effects parameter buffer mirrors the indices declared in
-     * SpektraEffects.comp (0..20), SpektraDistortion.comp (21..33, the
-     * k3 radial term at 75 and the gate world rect at 76..78),
-     * SpektraBokeh.comp (34..44), SpektraChromaticAberration.comp (45..55),
-     * SpektraComa.comp (56..65) and SpektraFilmBody.comp (68..74). Booleans
+     * SpektraEffects.comp (0..20), SpektraDistortion.comp (21..31, the
+     * k3 radial term at 73 and the gate world rect at 74..76),
+     * SpektraBokeh.comp (32..42), SpektraChromaticAberration.comp (43..53),
+     * SpektraComa.comp (54..63) and SpektraFilmBody.comp (66..72). Booleans
      * are stored as 0.0 / 1.0 and the ratio, orientation and type indices as
-     * floats so the buffer stays homogeneous. Index 75 is the E2 k3 radial
-     * term; indices 76..78 are the film gate world rect (active flag, half
+     * floats so the buffer stays homogeneous. Index 73 is the E2 k3 radial
+     * term; indices 74..76 are the film gate world rect (active flag, half
      * width and half height in pixels), so the lens passes can treat the gate
      * interior as the image area. */
     std::array<float, kCoreEffectsParamCount> effectsParams{};
@@ -6158,60 +6121,58 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     effectsParams[19] = params.vignetteCatEye;
     effectsParams[20] = params.vignetteEdgeDarkening;
     effectsParams[21] = params.distortionEnabled ? 1.0f : 0.0f;
-    effectsParams[22] = static_cast<float>(params.distortionType);
-    effectsParams[23] = params.distortionK1;
-    effectsParams[24] = params.distortionK2;
-    effectsParams[25] = params.distortionCx;
-    effectsParams[26] = params.distortionCy;
-    effectsParams[27] = params.distortionSqueeze;
-    effectsParams[28] = params.distortionTwist;
-    effectsParams[29] = params.distortionScaleX;
-    effectsParams[30] = params.distortionScaleY;
-    effectsParams[31] = params.distortionAx;
-    effectsParams[32] = params.distortionAy;
-    effectsParams[33] = params.distortionFocalLength;
-    effectsParams[34] = params.bokehEnabled ? 1.0f : 0.0f;
-    effectsParams[35] = params.bokehRadius;
-    effectsParams[36] = params.bokehFieldPower;
-    effectsParams[37] = static_cast<float>(params.bokehBlades);
-    effectsParams[38] = params.bokehCurvature;
-    effectsParams[39] = params.bokehRotation;
-    effectsParams[40] = params.bokehCatEye;
-    effectsParams[41] = params.bokehRimBias;
-    effectsParams[42] = params.bokehHighlightResponse;
-    effectsParams[43] = params.bokehObstruction;
-    effectsParams[44] = params.bokehSoftness;
-    effectsParams[45] = params.chromaticAberrationEnabled ? 1.0f : 0.0f;
-    effectsParams[46] = params.chromaticAberrationLateralAmountR;
-    effectsParams[47] = params.chromaticAberrationLateralAmountB;
-    effectsParams[48] = params.chromaticAberrationEdgeBias;
-    effectsParams[49] = params.chromaticAberrationTangential;
-    effectsParams[50] = params.chromaticAberrationAxialAmount;
-    effectsParams[51] = params.chromaticAberrationAxialRadius;
-    effectsParams[52] = params.chromaticAberrationAxialFieldPower;
-    effectsParams[53] = params.chromaticAberrationPurpleFringe;
-    effectsParams[54] = params.chromaticAberrationColourBlur;
-    effectsParams[55] = params.chromaticAberrationMix;
-    effectsParams[56] = params.comaEnabled ? 1.0f : 0.0f;
-    effectsParams[57] = params.comaAmount;
-    effectsParams[58] = params.comaFieldPower;
-    effectsParams[59] = params.comaOnset;
-    effectsParams[60] = params.comaOrientation;
-    effectsParams[61] = params.comaTangentialSpread;
-    effectsParams[62] = params.comaRgbScale;
-    effectsParams[63] = params.comaSharedPupil ? 1.0f : 0.0f;
-    effectsParams[64] = params.comaRadius;
-    effectsParams[65] = params.comaMix;
-    effectsParams[66] = params.swirlEnabled ? 1.0f : 0.0f;
-    effectsParams[67] = params.swirlStrength;
-    effectsParams[68] = params.filmLeaksEnabled ? 1.0f : 0.0f;
-    effectsParams[69] = params.filmLeakAmount;
-    effectsParams[70] = static_cast<float>(params.filmLeakType);
-    effectsParams[71] = static_cast<float>(params.filmLeakSeed);
-    effectsParams[72] = params.filmLeakColorR;
-    effectsParams[73] = params.filmLeakColorG;
-    effectsParams[74] = params.filmLeakColorB;
-    effectsParams[75] = params.distortionK3;
+    effectsParams[22] = params.distortionK1;
+    effectsParams[23] = params.distortionK2;
+    effectsParams[24] = params.distortionCx;
+    effectsParams[25] = params.distortionCy;
+    effectsParams[26] = params.distortionSqueeze;
+    effectsParams[27] = params.distortionTwist;
+    effectsParams[28] = params.distortionScaleX;
+    effectsParams[29] = params.distortionScaleY;
+    effectsParams[30] = params.distortionAx;
+    effectsParams[31] = params.distortionAy;
+    effectsParams[32] = params.bokehEnabled ? 1.0f : 0.0f;
+    effectsParams[33] = params.bokehRadius;
+    effectsParams[34] = params.bokehFieldPower;
+    effectsParams[35] = static_cast<float>(params.bokehBlades);
+    effectsParams[36] = params.bokehCurvature;
+    effectsParams[37] = params.bokehRotation;
+    effectsParams[38] = params.bokehCatEye;
+    effectsParams[39] = params.bokehRimBias;
+    effectsParams[40] = params.bokehHighlightResponse;
+    effectsParams[41] = params.bokehObstruction;
+    effectsParams[42] = params.bokehSoftness;
+    effectsParams[43] = params.chromaticAberrationEnabled ? 1.0f : 0.0f;
+    effectsParams[44] = params.chromaticAberrationLateralAmountR;
+    effectsParams[45] = params.chromaticAberrationLateralAmountB;
+    effectsParams[46] = params.chromaticAberrationEdgeBias;
+    effectsParams[47] = params.chromaticAberrationTangential;
+    effectsParams[48] = params.chromaticAberrationAxialAmount;
+    effectsParams[49] = params.chromaticAberrationAxialRadius;
+    effectsParams[50] = params.chromaticAberrationAxialFieldPower;
+    effectsParams[51] = params.chromaticAberrationPurpleFringe;
+    effectsParams[52] = params.chromaticAberrationColourBlur;
+    effectsParams[53] = params.chromaticAberrationMix;
+    effectsParams[54] = params.comaEnabled ? 1.0f : 0.0f;
+    effectsParams[55] = params.comaAmount;
+    effectsParams[56] = params.comaFieldPower;
+    effectsParams[57] = params.comaOnset;
+    effectsParams[58] = params.comaOrientation;
+    effectsParams[59] = params.comaTangentialSpread;
+    effectsParams[60] = params.comaRgbScale;
+    effectsParams[61] = params.comaSharedPupil ? 1.0f : 0.0f;
+    effectsParams[62] = params.comaRadius;
+    effectsParams[63] = params.comaMix;
+    effectsParams[64] = params.swirlEnabled ? 1.0f : 0.0f;
+    effectsParams[65] = params.swirlStrength;
+    effectsParams[66] = params.filmLeaksEnabled ? 1.0f : 0.0f;
+    effectsParams[67] = params.filmLeakAmount;
+    effectsParams[68] = static_cast<float>(params.filmLeakType);
+    effectsParams[69] = static_cast<float>(params.filmLeakSeed);
+    effectsParams[70] = params.filmLeakColorR;
+    effectsParams[71] = params.filmLeakColorG;
+    effectsParams[72] = params.filmLeakColorB;
+    effectsParams[73] = params.distortionK3;
 
     /* The gate world rect: the gate interior is the image area the lens
      * effects measure from (the "world"), published so E2..E5 can anchor
@@ -6239,9 +6200,9 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
           gateW = frameH * ratio;
         }
         const float padding = std::clamp(params.filmGatePadding, 0.0f, 0.95f);
-        effectsParams[76] = 1.0f;
-        effectsParams[77] = gateW * (1.0f - padding) * 0.5f;
-        effectsParams[78] = gateH * (1.0f - padding) * 0.5f;
+        effectsParams[74] = 1.0f;
+        effectsParams[75] = gateW * (1.0f - padding) * 0.5f;
+        effectsParams[76] = gateH * (1.0f - padding) * 0.5f;
       }
     }
 

@@ -47,12 +47,11 @@ would need iteration and is not used. The Nuke radial model composes as
 `krx = nonZero(1 + (poly + ax·q.y²)/squeeze)`, matching `undistort_nuke`
 in the reference. The `nonZero` domain guard replaces any denominator whose
 magnitude is below `1e-8` by `±1e-8`, so a vanishing radial factor or a zero
-squeeze never yields a NaN. The five fisheye projections are the lensfun
-formulae above; the focal length is normalised by the 35 mm full-frame
-half-width (18 mm), the same convention the E1 vignette uses, and the source
-radius is clipped to a sane area as in the 3DEqualizer `esa2plain` step.
-"Circular fisheye" in the OFX preset names is a lens type (circular image
-circle), not a fifth projection formula; it maps to the rectilinear slot.
+squeeze never yields a NaN. The Nuke radial model is the only one in the
+pass: the five lensfun fisheye projections that shared this pass in 0.2.x
+were removed in 0.3.0, the effect simulating measured lenses rather than
+projection warps. (The lensfun formulae above remain in the reference table
+as the source of the profile fits, not as run-time code.)
 
 **Lens-profile library (implemented 2026-12-14, plan item 15).** A "Lens
 profile" combo at the top of the Lens distortion group loads nine measured
@@ -62,7 +61,7 @@ stills lenses from the lensfun database (CC BY-SA 3.0; attribution in
 origin that the shader's identity-at-origin radial family cannot represent,
 so each profile stores undistort coefficients fitted by exact linear least
 squares to the `1 + k1 r² + k2 r⁴ + k3 r⁶` undistort family, with the origin
-scale folded into Scale X / Scale Y; the k3 term (effectsParams index 88)
+scale folded into Scale X / Scale Y; the k3 term (effectsParams index 73)
 completes the fit and is exactly neutral at 0. The vignetting is the
 widest-aperture pa curve fitted to E1's three-knob weight model (lenses
 without pa data leave the vignette untouched), and the lateral CA anchors
@@ -178,7 +177,7 @@ so the peak displacement is exactly `D = amount * radius * H` for every spread
 and the gather can never push past the tile overlap the radius ceiling reserves.
 The parameter set (10 fields: on, amount, fieldPower, onset, orientation,
 tangentialSpread, rgbScale, sharedPupil, radius, mix) extends the `effectsParams`
-float buffer (indices 56..65); the gather radius (ceiling 64 px, E4-consistent)
+float buffer (indices 54..63); the gather radius (ceiling 64 px, E4-consistent)
 joins `estimateVulkanTileOverlap` as a spatial radius. Alpha is unmodified
 (sampled at the pixel's own position). The gate-affect flag anchors the coma
 profile to the gate interior (the gate is the world); see Film Gate below.
@@ -596,9 +595,10 @@ additive shift in the log10 domain, which keeps the shift local to the speck.
 
 ### Parameters
 
-F1 occupies `effectsParams` 68..74 (on, amount, type, seed, colour RGB). The
-F2 and F3 slots were removed with the features: `kCoreEffectsParamCount` is
-now 79 and `SF_PARAMS_BLOCK_VERSION` is 32, so stale blocks reset to
+F1 occupies `effectsParams` 66..72 (on, amount, type, seed, colour RGB). The
+F2 and F3 slots were removed with the features; `kCoreEffectsParamCount` is
+now 77 and `SF_PARAMS_BLOCK_VERSION` is 33 (the 0.3.0 lens-distortion
+removal), so stale blocks reset to
 defaults. The original allocation, historical: F2 75..84 (on, stage, seed,
 density, size, scratch count, scratch width in micrometres, hair on, hair
 count, hair edge), F3 85..87 (on, base density, spare), count 88, version 30,

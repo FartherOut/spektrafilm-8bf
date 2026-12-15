@@ -396,20 +396,20 @@ every effect has its own controls rather than a second strength multiplier.
   the entrance cone, so stopping down tapers those two excesses towards the
   geometric falloff; either at 0 bypasses the taper. *Edge darkening* is the
   extra corner bite.
-- *Lens distortion*: barrel, pincushion and friends. *Lens profile* is the
+- *Lens distortion*: barrel, pincushion and friends, from the Nuke radial
+  real-lens model. *Lens profile* is the
   shortcut: it loads a real-lens profile (nine stills lenses fitted from the
   lensfun database, plus the Joseph Petzval portrait objective, approximated
   from ray-trace studies) into the distortion, vignette, aberration and swirl
   fields at once, as a starting point you can keep tweaking; each selection
   rewrites every effect family, so switching profiles never inherits a value
-  from the previous one; *Custom* keeps whatever the sliders hold. *Type* picks the model
-  (Nuke radial, the fisheye projections, rectilinear); *K1*, *K2* and *K3*
-  bend it radially (*K3* is the r-sixth term the measured lenses need);
+  from the previous one; *Custom* keeps whatever the sliders hold. While a
+  real lens profile is selected the distortion knobs below are greyed out,
+  the profile owning those fields; pick *Custom* to edit them yourself.
+  *K1*, *K2* and *K3*
+  bend the warp radially (*K3* is the r-sixth term the measured lenses need);
   *Squeeze*, *Twist*, *Scale X/Y* and the two *Asymmetric* rows re-centre and
-  stretch it; *Focal length* feeds the projection of the four fisheye types
-  only (the Nuke radial and rectilinear types ignore it, and the slider is
-  greyed out for them). Editing any row a profile
-  filled drops the combo back to *Custom*.
+  stretch it.
 - *Bokeh*: defocus with a chosen aperture shape. There is no depth map, so the
   blur follows a field-curvature profile: *Radius* is the peak blur at the
   corners and *Field power* how fast it grows towards them. *Blades*,

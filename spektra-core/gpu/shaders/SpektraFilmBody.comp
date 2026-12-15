@@ -37,14 +37,14 @@ const float kLog2To10 = 3.321928094887362;    /* log2(10) */
 const float kLog10To2 = 0.3010299956639812;   /* log10(2) */
 const float kLog10E = 0.4342944819032518;     /* log10(e) */
 
-/* Film-body parameter indices (the effects parameter buffer, 68..74). */
-const uint kFilmLeaksEnabled = 68u;
-const uint kFilmLeakAmount = 69u;
-const uint kFilmLeakType = 70u;
-const uint kFilmLeakSeed = 71u;
-const uint kFilmLeakColorR = 72u;
-const uint kFilmLeakColorG = 73u;
-const uint kFilmLeakColorB = 74u;
+/* Film-body parameter indices (the effects parameter buffer, 66..72). */
+const uint kFilmLeaksEnabled = 66u;
+const uint kFilmLeakAmount = 67u;
+const uint kFilmLeakType = 68u;
+const uint kFilmLeakSeed = 69u;
+const uint kFilmLeakColorR = 70u;
+const uint kFilmLeakColorG = 71u;
+const uint kFilmLeakColorB = 72u;
 
 layout(std430, binding = 0) buffer FilmRawPixels {
   vec4 filmRaw[];

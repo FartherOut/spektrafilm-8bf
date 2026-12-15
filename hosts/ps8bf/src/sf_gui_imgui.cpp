@@ -477,9 +477,8 @@ static const char *const SF_HALATION_PROFILE_LABELS[] = {
 
 /* Effects family combo sets (the Effects hierarchy, docs/DEVELOPMENT_PLAN.md
  * item 18). The gate ratio set is the aspect-ratio table decided 2026-12-10
- * (docs/EFFECTS_FAMILY_REFERENCES.md); the distortion types follow the shader's
- * own order (Nuke radial, then the five lensfun fisheye projections); the leak
- * archetypes are the five F1 failure modes. */
+ * (docs/EFFECTS_FAMILY_REFERENCES.md); the leak archetypes are the five F1
+ * failure modes. */
 static const char *const SF_GATE_RATIO_LABELS[] = {
   "Original", "35mm (3:2)", "Square (1:1)", "4x5 (5:4)", "Academy (1.37:1)",
   "1.85:1", "Anamorphic (2.39:1)", "70mm (2.20:1)", "IMAX (1.43:1)", "Cinerama (2.59:1)"
@@ -488,12 +487,6 @@ static const char *const SF_GATE_RATIO_LABELS[] = {
 
 static const char *const SF_GATE_ORIENTATION_LABELS[] = { "Landscape", "Portrait" };
 #define SF_GATE_ORIENTATION_COUNT 2
-
-static const char *const SF_DISTORTION_TYPE_LABELS[] = {
-  "Nuke radial", "Equisolid", "Equidistant", "Stereographic", "Orthographic",
-  "Rectilinear"
-};
-#define SF_DISTORTION_TYPE_COUNT 6
 
 /* The built-in lens-profile library: measured real-lens profiles (plan item
  * 15, docs/LENS_SIMULATION_RESEARCH.md). Index 0 is Custom: the combo only
@@ -1183,7 +1176,6 @@ static void sf_apply_lens_profile(sf_params_block *b, int idx)
   /* E2: the fitted radial coefficients, the origin scale, and everything the
    * profile does not measure reset to neutral. */
   b->distortion_on = 1;
-  b->distortion_type = 0;
   b->distortion_k1 = p->k1;
   b->distortion_k2 = p->k2;
   b->distortion_k3 = p->k3;
@@ -2408,12 +2400,10 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
       {
         ImGui::PushID("Lens distortion");
         {
-          int ch0 = changed;
           sf_row_check("Enable lens distortion", &b->distortion_on,
-                       "Geometric warp of the frame: the Nuke radial model or "
-                       "one of the five lensfun fisheye projections. Runs "
-                       "before the gate and the vignette. Default off.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
+                       "Geometric warp of the frame: the Nuke radial lens "
+                       "model. Runs before the gate and the vignette. "
+                       "Default off.", &changed);
         }
         {
           int pchg = 0;
@@ -2427,94 +2417,36 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                        "library yet.", &pchg);
           if(pchg) { c->lens_profile = prof; sf_apply_lens_profile(b, prof); changed = 1; }
         }
-        ImGui::BeginDisabled(b->distortion_on == 0);
-        sf_row_combo("Type", &b->distortion_type, SF_DISTORTION_TYPE_LABELS,
-                     SF_DISTORTION_TYPE_COUNT,
-                     "Distortion model. Default Nuke radial.", &changed);
-        {
-          int ch0 = changed;
-          sf_row_f("K1", &b->distortion_k1, -10.0f, 10.0f, 0.0f, "%.4f",
-                   "First radial distortion coefficient. Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        {
-          int ch0 = changed;
-          sf_row_f("K2", &b->distortion_k2, -10.0f, 10.0f, 0.0f, "%.4f",
-                   "Second radial distortion coefficient. Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        {
-          int ch0 = changed;
-          sf_row_f("K3", &b->distortion_k3, -10.0f, 10.0f, 0.0f, "%.4f",
-                   "Third radial distortion coefficient, the r-sixth term "
-                   "that completes the fit to measured lenses. Default 0.",
-                   &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        {
-          int ch0 = changed;
-          sf_row_f("Centre X", &b->distortion_cx, -1.0f, 1.0f, 0.0f, "%.3f",
-                   "Distortion centre, normalised; 0 is the frame centre. "
-                   "Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        {
-          int ch0 = changed;
-          sf_row_f("Centre Y", &b->distortion_cy, -1.0f, 1.0f, 0.0f, "%.3f",
-                   "Distortion centre, normalised; 0 is the frame centre. "
-                   "Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        {
-          int ch0 = changed;
-          sf_row_f("Squeeze", &b->distortion_squeeze, 0.001f, 100.0f, 1.0f, "%.3f",
-                   "Anamorphic squeeze; 1 is none. Default 1,000.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        {
-          int ch0 = changed;
-          sf_row_f("Twist", &b->distortion_twist, -360.0f, 360.0f, 0.0f, "%.1f",
-                   "Twist in degrees. Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        {
-          int ch0 = changed;
-          sf_row_f("Scale X", &b->distortion_scale_x, 0.01f, 100.0f, 1.0f, "%.3f",
-                   "Horizontal scale; 1 is none. Default 1,000.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        {
-          int ch0 = changed;
-          sf_row_f("Scale Y", &b->distortion_scale_y, 0.01f, 100.0f, 1.0f, "%.3f",
-                   "Vertical scale; 1 is none. Default 1,000.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        {
-          int ch0 = changed;
-          sf_row_f("Asymmetric X", &b->distortion_ax, -10.0f, 10.0f, 0.0f, "%.4f",
-                   "Asymmetric (decentering) distortion X. Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        {
-          int ch0 = changed;
-          sf_row_f("Asymmetric Y", &b->distortion_ay, -10.0f, 10.0f, 0.0f, "%.4f",
-                   "Asymmetric (decentering) distortion Y. Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        {
-          /* The focal length only enters the four fisheye projections: the
-           * Nuke radial model is lens-specific and rectilinear is the
-           * identity map, so the knob is inert there and greyed out. */
-          const int type = b->distortion_type;
-          ImGui::BeginDisabled(type < 1 || type > 4);
-          sf_row_f("Focal length", &b->distortion_focal_length, 0.0f, 1000.0f,
-                   0.0f, "%.0f",
-                   "Fisheye projection focal length in mm; only the Equisolid, "
-                   "Equidistant, Stereographic and Orthographic types use it, "
-                   "it is inert for Nuke radial and Rectilinear. Default 0.",
-                   &changed);
-          ImGui::EndDisabled();
-        }
+        /* A real lens profile owns the distortion fields: every knob below
+         * is greyed out while a profile is selected, and only Custom
+         * re-enables them. */
+        ImGui::BeginDisabled(b->distortion_on == 0 || c->lens_profile != 0);
+        sf_row_f("K1", &b->distortion_k1, -10.0f, 10.0f, 0.0f, "%.4f",
+                 "First radial distortion coefficient. Default 0.", &changed);
+        sf_row_f("K2", &b->distortion_k2, -10.0f, 10.0f, 0.0f, "%.4f",
+                 "Second radial distortion coefficient. Default 0.", &changed);
+        sf_row_f("K3", &b->distortion_k3, -10.0f, 10.0f, 0.0f, "%.4f",
+                 "Third radial distortion coefficient, the r-sixth term "
+                 "that completes the fit to measured lenses. Default 0.",
+                 &changed);
+        sf_row_f("Centre X", &b->distortion_cx, -1.0f, 1.0f, 0.0f, "%.3f",
+                 "Distortion centre, normalised; 0 is the frame centre. "
+                 "Default 0.", &changed);
+        sf_row_f("Centre Y", &b->distortion_cy, -1.0f, 1.0f, 0.0f, "%.3f",
+                 "Distortion centre, normalised; 0 is the frame centre. "
+                 "Default 0.", &changed);
+        sf_row_f("Squeeze", &b->distortion_squeeze, 0.001f, 100.0f, 1.0f, "%.3f",
+                 "Anamorphic squeeze; 1 is none. Default 1,000.", &changed);
+        sf_row_f("Twist", &b->distortion_twist, -360.0f, 360.0f, 0.0f, "%.1f",
+                 "Twist in degrees. Default 0.", &changed);
+        sf_row_f("Scale X", &b->distortion_scale_x, 0.01f, 100.0f, 1.0f, "%.3f",
+                 "Horizontal scale; 1 is none. Default 1,000.", &changed);
+        sf_row_f("Scale Y", &b->distortion_scale_y, 0.01f, 100.0f, 1.0f, "%.3f",
+                 "Vertical scale; 1 is none. Default 1,000.", &changed);
+        sf_row_f("Asymmetric X", &b->distortion_ax, -10.0f, 10.0f, 0.0f, "%.4f",
+                 "Asymmetric (decentering) distortion X. Default 0.", &changed);
+        sf_row_f("Asymmetric Y", &b->distortion_ay, -10.0f, 10.0f, 0.0f, "%.4f",
+                 "Asymmetric (decentering) distortion Y. Default 0.", &changed);
         ImGui::EndDisabled();
         ImGui::PopID();
       }

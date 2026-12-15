@@ -26,9 +26,9 @@
  *                     gradient input: a neutral warp must be the identity (the
  *                     whole warp + copy-back path and the half-pixel alignment
  *                     between the pixel-centre map and the point-sample reader),
- *                     a strong radial k1 and an equisolid fisheye must each
- *                     visibly warp the gradient and stay finite, and an extreme
- *                     custom lens must render identically tiled and full-frame.
+ *                     a strong radial k1 must visibly warp the gradient and
+ *                     stay finite, and an extreme custom lens must render
+ *                     identically tiled and full-frame.
  *   bokeh            the Effects family pass (E3: Bokeh) over a dark field with
  *                     a bright central square: a zero-radius gather must be the
  *                     identity, and a uniform circular or six-blade polygonal
@@ -1005,7 +1005,7 @@ bool runEffectsRender(const char *resourceDir) {
 /* E2: Lens Distortion. The warp is not point-wise, so it reads the destination
  * through the distortion map into a tile-local scratch buffer that a copy-back
  * dispatch returns to the destination. This test uses a gradient input (so the
- * warp is detectable) and checks five things:
+ * warp is detectable) and checks four things:
  *
  *   identity  distortion enabled with neutral parameters must be the identity
  *             map: the output must match the baseline render. This exercises
@@ -1016,11 +1016,6 @@ bool runEffectsRender(const char *resourceDir) {
  *   radial    a strong Nuke radial k1 must visibly warp the gradient and keep
  *             every component finite.
  *   k3        the r-sixth term alone must warp, distinctly from k1.
- *   fisheye   the equisolid projection must likewise warp the gradient and
- *             keep every component finite, and the focal length must change
- *             the projection: the same projection at two focal lengths must
- *             render differently (the knob is not dead inside the fisheye
- *             types).
  *   tiling    the tiled planner must cover the warp displacement whatever the
  *             parameters: an extreme custom lens and a mild one must each
  *             render identically tiled and full-frame. */
@@ -1092,7 +1087,7 @@ bool runDistortionRender(const char *resourceDir) {
     return n > 0 ? sum / static_cast<double>(n) : 0.0;
   };
 
-  std::vector<float> baseline, identity, radial, k3only, fisheye, fisheyeWide;
+  std::vector<float> baseline, identity, radial, k3only;
   std::vector<float> extremeTiled, extremeSingle, mildTiled, mildSingle;
   if (!renderWith(spektrafilm::RenderParams{}, baseline, "baseline")) {
     return false;
@@ -1111,7 +1106,6 @@ bool runDistortionRender(const char *resourceDir) {
     /* Strong Nuke radial k1: a pronounced warp of the gradient. */
     spektrafilm::RenderParams p;
     p.distortionEnabled = true;
-    p.distortionType = 0;
     p.distortionK1 = 1.0f;
     if (!renderWith(p, radial, "radial warp")) {
       return false;
@@ -1119,33 +1113,11 @@ bool runDistortionRender(const char *resourceDir) {
   }
   {
     /* k3-only radial warp: the r^6 term alone must warp, and its result must
-     * differ from the k1-only warp (index 88 is read, not aliased). */
+     * differ from the k1-only warp (the k3 slot is read, not aliased). */
     spektrafilm::RenderParams p;
     p.distortionEnabled = true;
-    p.distortionType = 0;
     p.distortionK3 = 1.0f;
     if (!renderWith(p, k3only, "k3 radial warp")) {
-      return false;
-    }
-  }
-  {
-    /* Equisolid fisheye projection (the widest of the five). */
-    spektrafilm::RenderParams p;
-    p.distortionEnabled = true;
-    p.distortionType = 1;
-    p.distortionFocalLength = 24.0f;
-    if (!renderWith(p, fisheye, "equisolid fisheye")) {
-      return false;
-    }
-  }
-  {
-    /* The same projection at a narrower focal length: the projection scale
-     * follows the focal length, so the two renders must differ. */
-    spektrafilm::RenderParams p;
-    p.distortionEnabled = true;
-    p.distortionType = 1;
-    p.distortionFocalLength = 8.0f;
-    if (!renderWith(p, fisheyeWide, "equisolid fisheye f8")) {
       return false;
     }
   }
@@ -1165,7 +1137,6 @@ bool runDistortionRender(const char *resourceDir) {
 
     spektrafilm::RenderParams extreme;
     extreme.distortionEnabled = true;
-    extreme.distortionType = 0;
     extreme.distortionK1 = 1.1f;
     extreme.distortionK2 = -1.7f;
     extreme.distortionK3 = 1.4f;
@@ -1227,23 +1198,6 @@ bool runDistortionRender(const char *resourceDir) {
     return false;
   }
   std::printf("  k3 radial warp OK (mean abs diff %g, vs k1 %g)\n", k3Diff, k3vsRadial);
-
-  /* --- Equisolid fisheye: the gradient must be warped. --- */
-  const double fisheyeDiff = meanAbsDiff(fisheye, baseline);
-  if (!(fisheyeDiff > 0.005)) {
-    std::fprintf(stderr, "equisolid fisheye did not warp the image (mean abs diff %g)\n", fisheyeDiff);
-    return false;
-  }
-  std::printf("  equisolid fisheye OK (mean abs diff %g)\n", fisheyeDiff);
-
-  /* --- Fisheye focal length: two focal lengths must render differently. --- */
-  const double focalDiff = meanAbsDiff(fisheye, fisheyeWide);
-  if (!(focalDiff > 0.005)) {
-    std::fprintf(stderr, "the fisheye focal length did not change the projection (mean abs diff %g)\n",
-                 focalDiff);
-    return false;
-  }
-  std::printf("  fisheye focal length OK (f24 vs f8 mean abs diff %g)\n", focalDiff);
 
   /* --- Tiling parity: the tiled render must agree with the full-frame
    * render. A seam is a per-tile edge-clamp artefact, so any divergence at

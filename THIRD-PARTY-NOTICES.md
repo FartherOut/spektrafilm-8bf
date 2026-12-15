@@ -405,7 +405,7 @@ library; see §13.
 
 E1 (Film Gate + Vignette), E2 (Lens Distortion), E3 (Bokeh), E4 (Chromatic
 Aberration), E5 (Coma) and E6 (Petzval swirl) are implemented; the exact
-formulae E2 uses, the resolution of the "circular fisheye" preset name, the E3
+formulae E2 researched, the resolution of the "circular fisheye" preset name, the E3
 aperture model (openfx-misc DiscBlades signed-distance aperture, LensStyle
 donut obstruction and energy-conserving kernel normalisation, with the radial
 field-curvature CoC profile standing in for the depth-driven opendefocus

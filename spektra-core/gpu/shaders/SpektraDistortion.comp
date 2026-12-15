@@ -19,10 +19,9 @@
  *
  *   undistort(p) = c + R(twist) * S * radial(R(-twist) * (p - c)),
  *
- * plus the five lensfun fisheye projections (equisolid, equidistant,
- * stereographic, orthographic, rectilinear). "Circular fisheye" in the OFX
- * preset names is a lens type (circular image circle), not a fifth projection
- * formula; it maps to the rectilinear slot here. See
+ * a real-lens distortion model only: the lensfun fisheye projection types
+ * that once shared this pass were removed in 0.3.0, the effect simulating
+ * measured lenses rather than projection warps. See
  * docs/EFFECTS_FAMILY_REFERENCES.md and the provenance ledger.
  *
  * Coordinates are normalised as in the openfx-misc reference: the frame centre
@@ -38,30 +37,26 @@
 
 layout(local_size_x = 32, local_size_y = 8, local_size_z = 1) in;
 
-const float PI = 3.14159265358979323846;
-
 /* Distortion parameter indices, extending the E1 effects buffer (0..20).
- * Booleans are stored as 0.0 / 1.0 and the type index as a float so the
- * buffer stays homogeneous. The gate world rect lives at 76..78 (active
- * flag, half width and half height in pixels, centred on the frame). */
+ * Booleans are stored as 0.0 / 1.0 so the buffer stays homogeneous. The
+ * gate world rect lives at 74..76 (active flag, half width and half height
+ * in pixels, centred on the frame). */
 const uint kDistortionEnabled = 21u;
-const uint kDistortionType = 22u;      /* 0 Nuke radial, 1..5 fisheye */
-const uint kDistortionK1 = 23u;        /* radial distortion 1 */
-const uint kDistortionK2 = 24u;        /* radial distortion 2 */
-const uint kDistortionCx = 25u;        /* distortion centre, normalised */
-const uint kDistortionCy = 26u;
-const uint kDistortionSqueeze = 27u;   /* anamorphic squeeze (>= 0.001) */
-const uint kDistortionTwist = 28u;     /* degrees */
-const uint kDistortionScaleX = 29u;    /* anamorphic scale */
-const uint kDistortionScaleY = 30u;
-const uint kDistortionAx = 31u;        /* asymmetric distortion x */
-const uint kDistortionAy = 32u;        /* asymmetric distortion y */
-const uint kDistortionFocalLength = 33u; /* mm, fisheye projection */
-const uint kDistortionK3 = 75u;        /* radial distortion 3, r^6 term */
+const uint kDistortionK1 = 22u;        /* radial distortion 1 */
+const uint kDistortionK2 = 23u;        /* radial distortion 2 */
+const uint kDistortionCx = 24u;        /* distortion centre, normalised */
+const uint kDistortionCy = 25u;
+const uint kDistortionSqueeze = 26u;   /* anamorphic squeeze (>= 0.001) */
+const uint kDistortionTwist = 27u;     /* degrees */
+const uint kDistortionScaleX = 28u;    /* anamorphic scale */
+const uint kDistortionScaleY = 29u;
+const uint kDistortionAx = 30u;        /* asymmetric distortion x */
+const uint kDistortionAy = 31u;        /* asymmetric distortion y */
+const uint kDistortionK3 = 73u;        /* radial distortion 3, r^6 term */
 const uint kFilmGateAffectDistortion = 7u;
-const uint kGateWorldActive = 76u;
-const uint kGateWorldHalfW = 77u;
-const uint kGateWorldHalfH = 78u;
+const uint kGateWorldActive = 74u;
+const uint kGateWorldHalfW = 75u;
+const uint kGateWorldHalfH = 76u;
 
 layout(std430, binding = 0) buffer DestinationPixels {
   vec4 destinationPixels[];
@@ -142,89 +137,44 @@ vec4 sampleDestinationClamped(vec2 pos) {
  * (frame centre at the origin, largest half-dimension = 1); the result is the
  * normalised position to sample the input at. c is the distortion centre. */
 vec2 undistort(vec2 p, vec2 c) {
-  const int type = int(f(kDistortionType) + 0.5);
+  /* Nuke radial: R(twist) * S * radial(R(-twist) * (p - c)), relative to c.
+   * The radial factor divides each axis by a polynomial in r^2; the
+   * asymmetric terms ax/ay break the radial symmetry per axis. */
   const vec2 q = p - c;
+  const float k1 = f(kDistortionK1);
+  const float k2 = f(kDistortionK2);
+  const float k3 = f(kDistortionK3);
+  const float squeeze = max(f(kDistortionSqueeze), 0.001);
+  const float twist = radians(f(kDistortionTwist));
+  const float scaleX = f(kDistortionScaleX);
+  const float scaleY = f(kDistortionScaleY);
+  const float ax = f(kDistortionAx);
+  const float ay = f(kDistortionAy);
 
-  if (type == 0) {
-    /* Nuke radial: R(twist) * S * radial(R(-twist) * (p - c)), relative to c.
-     * The radial factor divides each axis by a polynomial in r^2; the
-     * asymmetric terms ax/ay break the radial symmetry per axis. */
-    const float k1 = f(kDistortionK1);
-    const float k2 = f(kDistortionK2);
-    const float k3 = f(kDistortionK3);
-    const float squeeze = max(f(kDistortionSqueeze), 0.001);
-    const float twist = radians(f(kDistortionTwist));
-    const float scaleX = f(kDistortionScaleX);
-    const float scaleY = f(kDistortionScaleY);
-    const float ax = f(kDistortionAx);
-    const float ay = f(kDistortionAy);
+  const float cosT = cos(twist);
+  const float sinT = sin(twist);
 
-    const float cosT = cos(twist);
-    const float sinT = sin(twist);
+  /* R(-twist) * q (the reference rotate with inverse = true). */
+  const vec2 w = vec2(cosT * q.x + sinT * q.y, -sinT * q.x + cosT * q.y);
 
-    /* R(-twist) * q (the reference rotate with inverse = true). */
-    const vec2 w = vec2(cosT * q.x + sinT * q.y, -sinT * q.x + cosT * q.y);
+  /* radial(w): divide each axis by its radial factor. The polynomial is
+   * 1 + k1 r^2 + k2 r^4 + k3 r^6; k3 is the term that completes the fit to
+   * the measured lensfun ptlens profiles and is exactly neutral at 0 (the
+   * addition of k3 * r^6 with k3 == 0 cannot change the result). kry uses
+   * ay * x^2 and krx uses ax * y^2, matching undistort_nuke in the
+   * reference. */
+  const float r2 = w.x * w.x + w.y * w.y;
+  const float radial = (k2 * r2 + k1) * r2 + k3 * r2 * r2 * r2;
+  const float kry = nonZero(1.0 + (radial + ay * w.x * w.x));
+  const float ry = w.y / kry;
+  const float krx = nonZero(1.0 + (radial + ax * w.y * w.y) / squeeze);
+  const float rx = w.x / krx;
 
-    /* radial(w): divide each axis by its radial factor. The polynomial is
-     * 1 + k1 r^2 + k2 r^4 + k3 r^6; k3 is the term that completes the fit to
-     * the measured lensfun ptlens profiles and is exactly neutral at 0 (the
-     * addition of k3 * r^6 with k3 == 0 cannot change the result). kry uses
-     * ay * x^2 and krx uses ax * y^2, matching undistort_nuke in the
-     * reference. */
-    const float r2 = w.x * w.x + w.y * w.y;
-    const float radial = (k2 * r2 + k1) * r2 + k3 * r2 * r2 * r2;
-    const float kry = nonZero(1.0 + (radial + ay * w.x * w.x));
-    const float ry = w.y / kry;
-    const float krx = nonZero(1.0 + (radial + ax * w.y * w.y) / squeeze);
-    const float rx = w.x / krx;
-
-    /* Anamorphic scale, then R(twist). */
-    const vec2 scaled = vec2(scaleX * rx, scaleY * ry);
-    const vec2 v = vec2(cosT * scaled.x - sinT * scaled.y,
-                        sinT * scaled.x + cosT * scaled.y);
-    return v + c;
-  }
-
-  /* Fisheye projections. The output is the fisheye image; each output pixel
-   * samples the ideal (rectilinear) input at the position obtained by removing
-   * the projection, generalising the 3DEqualizer esa2plain step: theta is the
-   * angle of the output radius under the projection, and the source radius is
-   * the rectilinear f * tan(theta). The focal length is normalised by the
-   * 35 mm full-frame half-width (18 mm), the same convention the E1 vignette
-   * uses to map the frame to millimetres. */
-  const float focalLength = f(kDistortionFocalLength);
-  const float focal = focalLength > 0.0 ? focalLength / 18.0 : 1.0;
-  const float rho = length(q);
-  if (rho < 1e-6) {
-    return p; /* the distortion centre is a fixed point */
-  }
-
-  float theta;
-  if (type == 1) {
-    /* equisolid: r = 2f sin(theta/2) */
-    theta = 2.0 * asin(clamp(rho / (2.0 * focal), -1.0, 1.0));
-  } else if (type == 2) {
-    /* equidistant: r = f theta */
-    theta = rho / focal;
-  } else if (type == 3) {
-    /* stereographic: r = 2f tan(theta/2) */
-    theta = 2.0 * atan(rho / (2.0 * focal));
-  } else if (type == 4) {
-    /* orthographic: r = f sin(theta) */
-    theta = asin(clamp(rho / focal, -1.0, 1.0));
-  } else {
-    /* rectilinear (the "circular" slot): r = f tan(theta) is the identity. */
-    return p;
-  }
-
-  /* Rectilinear source radius, clipped to a sane area as in esa2plain. */
-  float rhoSource;
-  if (theta >= 0.5 * PI) {
-    rhoSource = 5.0;
-  } else {
-    rhoSource = min(5.0, focal * tan(theta));
-  }
-  return c + q * (rhoSource / rho);
+  /* Anamorphic scale, then R(twist). */
+  const vec2 scaled = vec2(scaleX * rx, scaleY * ry);
+  const vec2 v = vec2(cosT * scaled.x - sinT * scaled.y,
+                      sinT * scaled.x + cosT * scaled.y);
+  return v + c;
 }
 
 void main() {

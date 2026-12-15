@@ -58,27 +58,27 @@ const float GOLDEN_ANGLE = 2.39996322972865332; /* pi * (3 - sqrt(5)) */
 const float PI = 3.14159265358979323846;
 const uint K_COMA_SAMPLES = 32u;
 
-/* Coma parameter indices, extending the E1 (0..20), E2 (21..33), E3 (34..44)
- * and E4 (45..55) buffers. Booleans are stored as 0.0 / 1.0 so the buffer
+/* Coma parameter indices, extending the E1 (0..20), E2 (21..31), E3 (32..42)
+ * and E4 (43..53) buffers. Booleans are stored as 0.0 / 1.0 so the buffer
  * stays homogeneous. */
-const uint kComaEnabled = 56u;
-const uint kComaAmount = 57u;            /* peak coma amount 0..1 */
-const uint kComaFieldPower = 58u;        /* radial profile exponent 0..4 */
-const uint kComaOnset = 59u;             /* radial onset 0..1 */
-const uint kComaOrientation = 60u;       /* tail rotation, degrees -180..180 */
-const uint kComaTangentialSpread = 61u;  /* TA_y scale 0..2 */
-const uint kComaRgbScale = 62u;          /* chromatic difference of coma -1..1 */
-const uint kComaSharedPupil = 63u;       /* 1 = shared Vogel offsets */
-const uint kComaRadius = 64u;            /* peak displacement, pixels 0..64 */
-const uint kComaMix = 65u;               /* overall mix 0..1 */
+const uint kComaEnabled = 54u;
+const uint kComaAmount = 55u;            /* peak coma amount 0..1 */
+const uint kComaFieldPower = 56u;        /* radial profile exponent 0..4 */
+const uint kComaOnset = 57u;             /* radial onset 0..1 */
+const uint kComaOrientation = 58u;       /* tail rotation, degrees -180..180 */
+const uint kComaTangentialSpread = 59u;  /* TA_y scale 0..2 */
+const uint kComaRgbScale = 60u;          /* chromatic difference of coma -1..1 */
+const uint kComaSharedPupil = 61u;       /* 1 = shared Vogel offsets */
+const uint kComaRadius = 62u;            /* peak displacement, pixels 0..64 */
+const uint kComaMix = 63u;               /* overall mix 0..1 */
 
 /* Film gate world rect: active flag, half width and half height in pixels
  * (centred on the frame), published by the renderer so this pass can treat
  * the gate interior as the image area. */
 const uint kFilmGateAffectComa = 10u;
-const uint kGateWorldActive = 76u;
-const uint kGateWorldHalfW = 77u;
-const uint kGateWorldHalfH = 78u;
+const uint kGateWorldActive = 74u;
+const uint kGateWorldHalfW = 75u;
+const uint kGateWorldHalfH = 76u;
 
 layout(std430, binding = 0) buffer DestinationPixels {
   vec4 destinationPixels[];

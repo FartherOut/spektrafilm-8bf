@@ -381,7 +381,6 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
    * runs before the E1 pass; the model fields are passed straight through,
    * sf_params_validate() has already bounded them. */
   out->distortionEnabled = b->distortion_on != 0;
-  out->distortionType = b->distortion_type;
   out->distortionK1 = b->distortion_k1;
   out->distortionK2 = b->distortion_k2;
   out->distortionK3 = b->distortion_k3;
@@ -393,7 +392,6 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->distortionScaleY = b->distortion_scale_y;
   out->distortionAx = b->distortion_ax;
   out->distortionAy = b->distortion_ay;
-  out->distortionFocalLength = b->distortion_focal_length;
 
   /* --- effects family (E3: bokeh) ------------------------------------------
    * Defaults off, so an unedited block renders exactly as before. The defocus

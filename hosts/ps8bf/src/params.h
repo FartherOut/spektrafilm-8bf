@@ -27,7 +27,7 @@ extern "C" {
 
 /* Four-char tag: 'SFP1'. */
 #define SF_PARAMS_BLOCK_MAGIC 0x31504653u
-#define SF_PARAMS_BLOCK_VERSION 32
+#define SF_PARAMS_BLOCK_VERSION 33
 
 /* Highest halation ceiling the surface accepts, um. The GUI's "Sigma max um"
  * slider stops here and sf_params_validate() rejects anything above it, so the
@@ -251,11 +251,10 @@ typedef struct sf_params_block
    * renders exactly as before. The warp runs before the E1 pass (the lens
    * precedes the gate and the vignette). The model is the openfx-misc Nuke
    * radial (k1/k2/k3 + decentering cx/cy + anamorphic squeeze + twist +
-   * scaleX/scaleY + asymmetric ax/ay) plus the five lensfun fisheye
-   * projections; "circular fisheye" in the OFX preset names is a lens type,
-   * not a fifth projection formula, and maps to the rectilinear slot. */
+   * scaleX/scaleY + asymmetric ax/ay), a real-lens distortion model only:
+   * the lensfun fisheye projection types that once shared this block were
+   * removed in 0.3.0. */
   int32_t distortion_on;
-  int32_t distortion_type;          /* 0 Nuke radial, 1..5 fisheye projections */
   float distortion_k1;              /* radial distortion 1 */
   float distortion_k2;              /* radial distortion 2 */
   float distortion_k3;              /* radial distortion 3, the r^6 term */
@@ -267,7 +266,6 @@ typedef struct sf_params_block
   float distortion_scale_y;
   float distortion_ax;              /* asymmetric distortion x */
   float distortion_ay;              /* asymmetric distortion y */
-  float distortion_focal_length;    /* mm, fisheye projection */
 
   /* Effects family (E3: Bokeh). Defaults off, so an unedited block renders
    * exactly as before. The defocus runs after the E2 distortion warp and

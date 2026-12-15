@@ -48,27 +48,27 @@ const float GOLDEN_ANGLE = 2.39996322972865332; /* pi * (3 - sqrt(5)) */
 const uint K_CA_SAMPLES = 32u;
 
 /* Chromatic aberration parameter indices, extending the E1 (0..20), E2
- * (21..33) and E3 (34..44) buffers. Booleans are stored as 0.0 / 1.0 so the
+ * (21..31) and E3 (32..42) buffers. Booleans are stored as 0.0 / 1.0 so the
  * buffer stays homogeneous. */
-const uint kCAEnabled = 45u;
-const uint kCALateralAmountR = 46u;   /* R channel radial split amount */
-const uint kCALateralAmountB = 47u;   /* B channel radial split amount */
-const uint kCAEdgeBias = 48u;         /* radial profile exponent 0.5..4 */
-const uint kCATangential = 49u;       /* tangential shear (ACM-style) */
-const uint kCAAxialAmount = 50u;      /* per-channel defocus difference 0..1 */
-const uint kCAAxialRadius = 51u;      /* peak axial defocus radius, pixels */
-const uint kCAAxialFieldPower = 52u;  /* axial radial profile exponent */
-const uint kCAPurpleFringe = 53u;     /* purple fringe tint 0..1 */
-const uint kCAColourBlur = 54u;       /* colour blur amount 0..1 */
-const uint kCAMix = 55u;              /* overall mix 0..1 */
+const uint kCAEnabled = 43u;
+const uint kCALateralAmountR = 44u;   /* R channel radial split amount */
+const uint kCALateralAmountB = 45u;   /* B channel radial split amount */
+const uint kCAEdgeBias = 46u;         /* radial profile exponent 0.5..4 */
+const uint kCATangential = 47u;       /* tangential shear (ACM-style) */
+const uint kCAAxialAmount = 48u;      /* per-channel defocus difference 0..1 */
+const uint kCAAxialRadius = 49u;      /* peak axial defocus radius, pixels */
+const uint kCAAxialFieldPower = 50u;  /* axial radial profile exponent */
+const uint kCAPurpleFringe = 51u;     /* purple fringe tint 0..1 */
+const uint kCAColourBlur = 52u;       /* colour blur amount 0..1 */
+const uint kCAMix = 53u;              /* overall mix 0..1 */
 
 /* Film gate world rect: active flag, half width and half height in pixels
  * (centred on the frame), published by the renderer so this pass can treat
  * the gate interior as the image area. Chromatic aberration has no affect
  * flag: it always follows the gate when the gate is active. */
-const uint kGateWorldActive = 76u;
-const uint kGateWorldHalfW = 77u;
-const uint kGateWorldHalfH = 78u;
+const uint kGateWorldActive = 74u;
+const uint kGateWorldHalfW = 75u;
+const uint kGateWorldHalfH = 76u;
 
 layout(std430, binding = 0) buffer DestinationPixels {
   vec4 destinationPixels[];

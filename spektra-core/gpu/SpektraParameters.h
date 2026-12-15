@@ -326,7 +326,6 @@ struct RenderParams {
    * so an unedited parameter set renders exactly as before. See
    * docs/DEVELOPMENT_PLAN.md item 9. */
   bool distortionEnabled = false;
-  int32_t distortionType = 0;          /* 0 Nuke radial, 1..5 fisheye projections */
   float distortionK1 = 0.0f;           /* radial distortion 1 */
   float distortionK2 = 0.0f;           /* radial distortion 2 */
   float distortionK3 = 0.0f;           /* radial distortion 3, the r^6 term */
@@ -338,7 +337,6 @@ struct RenderParams {
   float distortionScaleY = 1.0f;
   float distortionAx = 0.0f;           /* asymmetric distortion x */
   float distortionAy = 0.0f;           /* asymmetric distortion y */
-  float distortionFocalLength = 0.0f;  /* mm, fisheye projection */
 
   /* --- Effects family (E3: Bokeh) ------------------------------------------
    * The bokeh defocus runs after the E2 (Lens Distortion) warp and before the

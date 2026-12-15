@@ -114,6 +114,14 @@ not an OFX-parity port.
 - GUI: only display-referred input transfer curves are offered; the legacy
   grain scales are retired from the Grain group; the input colour space is
   preserved on output.
+- **Lens Distortion is a real-lens model only**: the five lensfun fisheye
+  projection types and the Rectilinear identity slot are removed and the
+  Nuke radial model is the only model in the pass, the effect simulating
+  measured lenses rather than projection warps. The effects parameter block
+  loses the type and focal-length slots and moves to version 33; presets
+  that carry the removed fields read back cleanly. The distortion knobs
+  grey out while a real lens profile is selected in the Lens profile combo,
+  and only Custom re-enables them.
 - The parameter block moved to version 30, with the Effects fields (validation
   codes 52-119) and the film-body fields (codes 120-136); presets and the GUI
   follow the block.
@@ -144,12 +152,6 @@ not an OFX-parity port.
   which is aperture-independent and unchanged. Either control at 0 bypasses
   the taper. The effects render test covers both the taper and the
   aperture-independent baseline.
-- The lens distortion's *Focal length* slider looked dead because it is only
-  read by the four fisheye projections: the Nuke radial model is
-  lens-specific and rectilinear is the identity map, so the f-number has no
-  role there. The slider is now greyed out for those two types, and the
-  distortion render test asserts the focal length changes the fisheye
-  projection (f/24 vs f/8 render differently).
 - The Effects tree no longer staggers: each nested collapsing header left a
   net indent behind, so the siblings drifted one step further right each and
   Camera body effects moved whenever Lens effects was open. The header now

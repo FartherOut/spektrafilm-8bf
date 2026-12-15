@@ -55,34 +55,34 @@ const float PI = 3.14159265358979323846;
 const float GOLDEN_ANGLE = 2.39996322972865332; /* pi * (3 - sqrt(5)) */
 const uint K_BOKEH_SAMPLES = 128u;
 
-/* Bokeh parameter indices, extending the E1 (0..20) and E2 (21..33) buffers.
+/* Bokeh parameter indices, extending the E1 (0..20) and E2 (21..31) buffers.
  * Booleans are stored as 0.0 / 1.0 so the buffer stays homogeneous. */
-const uint kBokehEnabled = 34u;
-const uint kBokehRadius = 35u;             /* peak defocus radius, pixels */
-const uint kBokehFieldPower = 36u;         /* radial profile exponent */
-const uint kBokehBlades = 37u;             /* 0 = circular, >= 3 = polygon */
-const uint kBokehCurvature = 38u;          /* blade curvature 0..1 */
-const uint kBokehRotation = 39u;           /* degrees */
-const uint kBokehCatEye = 40u;             /* cat's-eye amount 0..1 */
-const uint kBokehRimBias = 41u;            /* rim bias 0..1 */
-const uint kBokehHighlightResponse = 42u;  /* highlight response 0..1 */
-const uint kBokehObstruction = 43u;        /* donut obstruction 0..1 */
-const uint kBokehSoftness = 44u;           /* aperture edge softness 0..1 */
+const uint kBokehEnabled = 32u;
+const uint kBokehRadius = 33u;             /* peak defocus radius, pixels */
+const uint kBokehFieldPower = 34u;         /* radial profile exponent */
+const uint kBokehBlades = 35u;             /* 0 = circular, >= 3 = polygon */
+const uint kBokehCurvature = 36u;          /* blade curvature 0..1 */
+const uint kBokehRotation = 37u;           /* degrees */
+const uint kBokehCatEye = 38u;             /* cat's-eye amount 0..1 */
+const uint kBokehRimBias = 39u;            /* rim bias 0..1 */
+const uint kBokehHighlightResponse = 40u;  /* highlight response 0..1 */
+const uint kBokehObstruction = 41u;        /* donut obstruction 0..1 */
+const uint kBokehSoftness = 42u;           /* aperture edge softness 0..1 */
 
 /* E6 (Petzval swirl) parameter indices, extending the E5 (Coma) buffer
- * (indices 56..65). The swirl is a control on this pass, not a new pass: it
+ * (indices 54..63). The swirl is a control on this pass, not a new pass: it
  * rotates the bokeh kernel orientation by theta(r) = k * r^2. Booleans are
  * stored as 0.0 / 1.0 so the buffer stays homogeneous. */
-const uint kSwirlEnabled = 66u;
-const uint kSwirlStrength = 67u;           /* rotation at the field edge, degrees */
+const uint kSwirlEnabled = 64u;
+const uint kSwirlStrength = 65u;           /* rotation at the field edge, degrees */
 
 /* Film gate world rect: active flag, half width and half height in pixels
  * (centred on the frame), published by the renderer so this pass can treat
  * the gate interior as the image area. */
 const uint kFilmGateAffectBokeh = 9u;
-const uint kGateWorldActive = 76u;
-const uint kGateWorldHalfW = 77u;
-const uint kGateWorldHalfH = 78u;
+const uint kGateWorldActive = 74u;
+const uint kGateWorldHalfW = 75u;
+const uint kGateWorldHalfH = 76u;
 
 layout(std430, binding = 0) buffer DestinationPixels {
   vec4 destinationPixels[];

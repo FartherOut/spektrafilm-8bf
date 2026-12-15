@@ -291,7 +291,6 @@ void sf_params_init(sf_params_block *b)
    * as before. The neutral defaults match the renderer's RenderParams: no
    * radial distortion, centred, no squeeze/twist/scale/asymmetry. */
   b->distortion_on = 0;
-  b->distortion_type = 0;
   b->distortion_k1 = 0.0f;
   b->distortion_k2 = 0.0f;
   b->distortion_k3 = 0.0f;
@@ -303,7 +302,6 @@ void sf_params_init(sf_params_block *b)
   b->distortion_scale_y = 1.0f;
   b->distortion_ax = 0.0f;
   b->distortion_ay = 0.0f;
-  b->distortion_focal_length = 0.0f;
   /* Effects family (E3): off by default, so an unedited block renders exactly
    * as before. The neutral defaults match the renderer's RenderParams: a modest
    * peak radius, a quadratic field-curvature profile (sharp centre, dissolving
@@ -602,11 +600,10 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->vignette_cat_eye)) return 71;
   if(!(b->vignette_edge_darkening >= 0.0f && b->vignette_edge_darkening <= 1.0f) ||
      !isfinite(b->vignette_edge_darkening)) return 72;
-  /* Effects family (E2): flags 0/1, type in range, every value finite and
-   * within its slider range. The squeeze lower bound matches the shader's
-   * domain guard (max(squeeze, 0.001)); the centre is normalised [-1, 1]. */
+  /* Effects family (E2): flags 0/1, every value finite and within its slider
+   * range. The squeeze lower bound matches the shader's domain guard
+   * (max(squeeze, 0.001)); the centre is normalised [-1, 1]. */
   if(b->distortion_on < 0 || b->distortion_on > 1) return 73;
-  if(b->distortion_type < 0 || b->distortion_type > 5) return 74;
   if(!(b->distortion_k1 >= -10.0f && b->distortion_k1 <= 10.0f) ||
      !isfinite(b->distortion_k1)) return 75;
   if(!(b->distortion_k2 >= -10.0f && b->distortion_k2 <= 10.0f) ||
@@ -627,8 +624,6 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->distortion_ax)) return 83;
   if(!(b->distortion_ay >= -10.0f && b->distortion_ay <= 10.0f) ||
      !isfinite(b->distortion_ay)) return 84;
-  if(!(b->distortion_focal_length >= 0.0f && b->distortion_focal_length <= 1000.0f) ||
-     !isfinite(b->distortion_focal_length)) return 85;
   /* Effects family (E3): flags 0/1, every value finite and within its slider
    * range. The radius ceiling matches the renderer's kVulkanBokehRadiusPx tile
    * overlap, so the gather radius and the reserved overlap cannot drift apart;

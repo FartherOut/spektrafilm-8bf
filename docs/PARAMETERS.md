@@ -146,7 +146,7 @@ three never pass a slider, which is why one clamp is not enough.
    | 47-51 | colour adaptation flags 0/1 (input compression, curve smoothing, output lightness/chroma compression) |
    | 52-62 | E1 film gate: flags 0/1, ratio 0..9, orientation, black-outside, the four affect flags, corner radius/softness 0..1, padding 0..0.95 |
    | 63-72 | E1 vignette: flag 0/1; amount/roundness/midpoint/softness 0..1; fstop and focal length >= 0; mechanical/cat's eye/edge darkening 0..1 |
-   | 73-85 | E2 lens distortion: flag; type 0..5; k1/k2 -10..10; centre -1..1; squeeze 0.001..100; twist -360..360; scales 0.01..100; asymmetric -10..10; focal length >= 0 |
+   | 73-85 | E2 lens distortion: flag; k1/k2/k3 -10..10; centre -1..1; squeeze 0.001..100; twist -360..360; scales 0.01..100; asymmetric -10..10. Codes 74 and 85 (the removed type and focal-length checks) are unused: codes are stable identifiers, not unique per check |
    | 86-99 | E3 bokeh: flag; radius 0..128; field power 0..8; blades 3..16; curvature/rotation/cat's eye/rim bias/highlight response/obstruction/softness 0..1 |
    | 100-107 | E4 chromatic aberration: flag; lateral/axial amounts, radii, field powers, edge bias, tangential, purple fringe, colour blur, mix finite |
    | 108-117 | E5 coma: flags 0/1 (on, shared pupil); amount/field power/onset/orientation/tangential spread/rgb scale/radius/mix finite |
