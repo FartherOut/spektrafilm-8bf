@@ -2754,14 +2754,17 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                      "leak comes from. Default Seal: veiled glow.", &changed);
         sf_row_i("Seed", &b->film_leak_seed, 0, 1000000, 1,
                  "Seed of the leak field; for directional leaks it also picks "
-                 "the frame edge. Default 1.", &changed);
+                 "the frame edge, and it drives the leak palette, so each seed "
+                 "carries its own warm colour scheme. Default 1.", &changed);
         sf_row_f("Colour R", &b->film_leak_color_r, 0.0f, 1.0f, 1.0f, "%.3f",
-                 "Leak colour, linear; the default is the warm tone of a bad "
-                 "seal. Default 1,000.", &changed);
+                 "Tints the generated leak palette; normalised to its peak so "
+                 "a dark or saturated pick shifts the hue without flattening "
+                 "the palette. The default is the warm tone of a bad seal. "
+                 "Default 1,000.", &changed);
         sf_row_f("Colour G", &b->film_leak_color_g, 0.0f, 1.0f, 0.85f, "%.3f",
-                 "Leak colour, linear. Default 0,850.", &changed);
+                 "Leak tint, green channel. Default 0,850.", &changed);
         sf_row_f("Colour B", &b->film_leak_color_b, 0.0f, 1.0f, 0.6f, "%.3f",
-                 "Leak colour, linear. Default 0,600.", &changed);
+                 "Leak tint, blue channel. Default 0,600.", &changed);
         ImGui::EndDisabled();
         ImGui::PopID();
       }

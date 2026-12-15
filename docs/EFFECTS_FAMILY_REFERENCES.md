@@ -534,16 +534,26 @@ fringe, fine striations parallel to the edge (light piping along the film
 guide) and a width that varies with the camera.
 
 The field therefore has a hot lip where the light enters, a power-law tail
-into the frame, a domain-warped torn boundary and anisotropic striations
-parallel to the edge. Seven archetypes, grouped by where the light enters: the
-back seal (veiled glow, cassette burn, long fringe), the gate and transport
-(hinge streak, corner burn, start-of-roll flash) and the whole roll (full-frame
-fog). The seed picks which frame edge or corner a directional leak comes from.
-A base-first per-layer weighting makes the burn read warm under any tint, and
-the stock's own per-layer D-max spacing paints the spectral fringe, so the
-per-stock look emerges from the profile curves rather than from per-stock leak
-code. Amount at full drives the dye layers into the shoulder (white core), and
-the quadratic slider response keeps the low end usable.
+into the frame and a torn boundary whose shape follows the archetype: the
+cassette burn tears with ridged fbm so the edge bites in with pointed
+flame-like tongues and a fine serration, the soft archetypes tear with smooth
+fbm. The striation structure is per archetype as well, so no two read as
+variants of one wavy-line pattern: the hinge streak lays broad soft bands
+whose width, tilt and strength vary along the edge and fade in and out, the
+corner burn rays spokes of varying width from the corner, the cassette burn
+carries a fibrous mottle instead of lines. Seven archetypes, grouped by where
+the light enters: the back seal (veiled glow, cassette burn, long fringe), the
+gate and transport (hinge streak, corner burn, start-of-roll flash) and the
+whole roll (full-frame fog). The seed picks which frame edge or corner a
+directional leak comes from, and also drives the leak palette: warm amber and
+reds for the body, a white-hot amber core where every layer saturates, a
+crimson or magenta fringe at the torn boundary, a rare pale cyan fringe, kept
+multi-coloured across the leak by a regional shift and tinted by the user
+colour. A base-first per-layer weighting makes the burn read warm under any
+tint, and the stock's own per-layer D-max spacing paints the spectral fringe,
+so the per-stock look emerges from the profile curves rather than from
+per-stock leak code. Amount at full drives the dye layers into the shoulder
+(white core), and the quadratic slider response keeps the low end usable.
 
 ### F2 dust, scratches and hairs (removed): one effect, a stage control
 

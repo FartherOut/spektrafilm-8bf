@@ -22,7 +22,12 @@
  * log-add-exp, log10(10^a + 10^b), so a weak leak lifts the toe gently and a
  * strong one drives the dye layers into the shoulder of the H&D curve and
  * saturates, exactly as an added exposure would; the per-layer D-max spacing
- * is what paints the spectral fringe at the burn boundary.
+ * is what paints the spectral fringe at the burn boundary. The leak colour is
+ * not one flat hue: it is a seed-driven palette biased to the tones real
+ * leaks carry (warm amber and reds, a white-hot amber core where every layer
+ * saturates, a crimson or magenta fringe at the torn boundary, a rare pale
+ * cyan fringe), kept multi-coloured across the leak by a regional shift and
+ * tinted by the user colour.
  *
  * Indexing follows the vendored ScannerPost convention: the active rect is the
  * sub-rectangle of the tile buffer that needs processing, and full-frame pixel
@@ -129,31 +134,103 @@ float valueNoise(vec2 p, uint seed) {
   return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);
 }
 
+/* Fractal Brownian motion over the value noise: four octaves at lacunarity
+ * 2.2, for boundary tears and body mottle. */
+float fbm(vec2 p, uint seed) {
+  float sum = 0.0;
+  float amp = 0.5;
+  float norm = 0.0;
+  for (int octave = 0; octave < 4; ++octave) {
+    sum += amp * valueNoise(p, seed + uint(octave) * 0x9e3779b9u);
+    norm += amp;
+    p = p * 2.2 + vec2(3.7, 9.1);
+    amp *= 0.5;
+  }
+  return sum / norm;
+}
+
+/* Ridged fbm: folds the noise into sharp crests, the pointed flame-like
+ * tongues of a torn burn boundary and the irregular lines of a striation
+ * field. */
+float ridgedFbm(vec2 p, uint seed) {
+  float sum = 0.0;
+  float amp = 0.5;
+  float norm = 0.0;
+  for (int octave = 0; octave < 4; ++octave) {
+    const float n = valueNoise(p, seed + uint(octave) * 0x9e3779b9u);
+    const float ridge = 1.0 - abs(2.0 * n - 1.0);
+    sum += amp * ridge * ridge;
+    norm += amp;
+    p = p * 2.3 + vec2(5.3, 1.9);
+    amp *= 0.55;
+  }
+  return sum / norm;
+}
+
 vec2 fullFrameDims() {
   return vec2(max(params.fullWidth, max(params.width, 1u)), max(params.fullHeight, max(params.height, 1u)));
+}
+
+/* The seed-driven leak palette, biased to the colours real leaks carry: warm
+ * amber and reds for the body, a crimson or magenta fringe where the boundary
+ * tears, and a white-hot amber core where every layer saturates. The regional
+ * noise shifts the mix across the leak so one leak is not a flat single
+ * colour, and the whole palette is tinted by the user colour without being
+ * flattened to it. */
+vec3 leakPalette(uint seed, float field, vec2 uv) {
+  const uint primaryPick = spektraHash(seed ^ 0x51a2c3e7u) & 3u;
+  const vec3 primary = primaryPick == 0u ? vec3(1.00, 0.34, 0.12)
+                       : primaryPick == 1u ? vec3(1.00, 0.55, 0.18)
+                       : primaryPick == 2u ? vec3(0.86, 0.15, 0.07)
+                                           : vec3(1.00, 0.44, 0.06);
+  const uint accentPick = spektraHash(seed ^ 0x2f8b6d11u) & 3u;
+  const vec3 accent = accentPick == 0u ? vec3(0.78, 0.10, 0.28)
+                      : accentPick == 1u ? vec3(0.58, 0.12, 0.40)
+                      : accentPick == 2u ? vec3(0.94, 0.66, 0.24)
+                                         : vec3(0.52, 0.08, 0.10);
+  const vec3 core = vec3(1.00, 0.92, 0.78);
+
+  vec3 col = mix(accent, primary, smoothstep(0.05, 0.60, field));
+  col = mix(col, core, smoothstep(0.60, 1.20, field));
+  const float regional = fbm(uv * 2.6, seed ^ 0x61d9f0b3u);
+  col = mix(col, mix(col, accent, 0.75), regional * 0.40);
+  /* A rare cool fringe: some real leaks fringe their torn boundary with a
+   * pale cyan where the gap lets the whole spectrum through. Kept subtle so
+   * the palette stays biased warm. */
+  const float cool = float((spektraHash(seed ^ 0x3c7e9a25u) & 7u) == 0u);
+  col = mix(col, vec3(0.55, 0.78, 0.86), cool * (1.0 - smoothstep(0.0, 0.45, field)) * 0.30);
+  return col;
 }
 
 /* F1: the leak field in normalised full-frame coordinates, per archetype.
  *
  * The field is built from the physics of a leak: light entering through a gap
  * forms a hot lip right where it enters, a body that decays into the frame,
- * fine striations running parallel to the edge (light piping along the film
- * guide and the transport hardware), and a boundary torn by the irregularity
- * of the gap. The archetypes are grouped by where the light enters: the back
- * seal (camera-back foam), the gate and transport (hinges, corners, the
- * leader), and the whole roll (flash and fog). The seed picks which edge or
- * corner a directional leak comes from. */
+ * structure that follows the hardware that made the gap, and a boundary torn
+ * by the irregularity of the seal. The archetypes are grouped by where the
+ * light enters: the back seal (camera-back foam), the gate and transport
+ * (hinges, corners, the leader), and the whole roll (flash and fog). The seed
+ * picks which edge or corner a directional leak comes from.
+ *
+ * Each archetype tears and striates its own way, so no two read as variants
+ * of one wavy-line pattern: the cassette burn tears with ridged fbm so the
+ * edge bites in with pointed flame-like tongues and a fine serration, and
+ * its body carries a fibrous mottle; the hinge streak lays broad soft bands
+ * whose width, tilt and strength vary along the edge and fade in and out, so
+ * no two bands repeat; the corner burn rays spokes of varying width from the
+ * corner; the soft archetypes (veiled glow, long fringe) keep a smooth
+ * boundary with a faint mottle. */
 float leakField(vec2 uv, uint type, uint seed) {
   /* The whole-roll washes are not edge-bound, so they short-circuit. */
   if (type == 5u) {
     /* Start-of-roll flash: a strong wash over the leading part of the roll,
      * brightest at the leading edge and decaying along transport. */
     const float gradient = 0.55 + 0.45 * (1.0 - uv.x);
-    return gradient * (0.85 + 0.3 * valueNoise(uv * 5.0, seed ^ 0x7a3d1f5bu));
+    return gradient * (0.85 + 0.3 * fbm(uv * 5.0, seed ^ 0x7a3d1f5bu));
   }
   if (type == 6u) {
     /* Full-frame fog wash: a uniform lift, with a gentle large-scale texture. */
-    return 0.85 + 0.3 * valueNoise(uv * 3.0, seed ^ 0x13b6a1e3u);
+    return 0.85 + 0.3 * fbm(uv * 3.0, seed ^ 0x13b6a1e3u);
   }
 
   float d = 0.0;     /* depth from the edge, 0 at the edge, increasing inward */
@@ -189,11 +266,12 @@ float leakField(vec2 uv, uint type, uint seed) {
   float tailLen, tailPow, tornAmp, tornFreq, lipSharp, lipAmp;
   float streakAmp, streakFreq, edgeBase, edgeAmp;
   if (type == 1u) {
-    /* Cassette burn: a hard, narrow band hugging the edge, with hot spots
-     * where the cassette foam pressed against the film. */
-    tailLen = 0.055; tailPow = 2.2; tornAmp = 0.018; tornFreq = 11.0;
-    lipSharp = 22.0; lipAmp = 0.40; streakAmp = 0.30; streakFreq = 40.0;
-    edgeBase = 0.70; edgeAmp = 0.60;
+    /* Cassette burn: a hard, narrow band hugging the edge, torn into
+     * flame-like tongues, with hot spots where the cassette foam pressed
+     * against the film and a fibrous body. */
+    tailLen = 0.030; tailPow = 3.0; tornAmp = 0.022; tornFreq = 9.0;
+    lipSharp = 45.0; lipAmp = 0.55; streakAmp = 0.14; streakFreq = 26.0;
+    edgeBase = 0.75; edgeAmp = 0.55;
   } else if (type == 2u) {
     /* Long fringe: a broad, soft gradient burn with a long tail into the
      * frame, the camera-door leak of a rangefinder with a worn back. */
@@ -201,45 +279,77 @@ float leakField(vec2 uv, uint type, uint seed) {
     lipSharp = 4.0; lipAmp = 0.30; streakAmp = 0.10; streakFreq = 8.0;
     edgeBase = 0.85; edgeAmp = 0.30;
   } else if (type == 3u) {
-    /* Hinge streak: light through a hinge-side gap, striated along the edge
+    /* Hinge streak: light through a hinge-side gap, banded across the edge
      * by the hinge hardware. */
-    tailLen = 0.22; tailPow = 1.5; tornAmp = 0.03; tornFreq = 6.0;
-    lipSharp = 9.0; lipAmp = 0.22; streakAmp = 0.55; streakFreq = 60.0;
+    tailLen = 0.26; tailPow = 1.4; tornAmp = 0.03; tornFreq = 6.0;
+    lipSharp = 9.0; lipAmp = 0.22; streakAmp = 0.55; streakFreq = 5.0;
     edgeBase = 0.90; edgeAmp = 0.20;
   } else if (type == 4u) {
-    /* Corner burn: a wedge of light from one corner gap. */
+    /* Corner burn: a wedge of light from one corner gap, rayed by spokes. */
     tailLen = 0.30; tailPow = 1.3; tornAmp = 0.05; tornFreq = 6.0;
-    lipSharp = 7.0; lipAmp = 0.25; streakAmp = 0.12; streakFreq = 20.0;
+    lipSharp = 7.0; lipAmp = 0.25; streakAmp = 0.30; streakFreq = 14.0;
     edgeBase = 0.80; edgeAmp = 0.40;
   } else {
     /* Seal, veiled glow: a soft glow from the edge, veiled by the seal gap's
      * irregularity. */
     tailLen = 0.30; tailPow = 1.4; tornAmp = 0.05; tornFreq = 5.0;
-    lipSharp = 6.0; lipAmp = 0.18; streakAmp = 0.12; streakFreq = 12.0;
+    lipSharp = 6.0; lipAmp = 0.18; streakAmp = 0.10; streakFreq = 12.0;
     edgeBase = 0.80; edgeAmp = 0.40;
   }
 
-  /* Tear the boundary: the gap is irregular, so the leak edge is jagged.
-   * Two octaves of noise displace the decay curve along the edge. */
-  float warp = (valueNoise(vec2(along * tornFreq, 0.37), seed ^ 0x3a1f00d7u) - 0.5) * 2.0 * tornAmp;
-  warp += (valueNoise(vec2(along * tornFreq * 3.1 + 7.0, 1.13), seed ^ 0x5c2f1a93u) - 0.5) * tornAmp;
-  const float depth = max(d + warp, 0.0);
+  /* Tear the boundary. The cassette burn tears with ridged fbm, so the edge
+   * bites in with pointed flame-like tongues and a fine serration; the soft
+   * archetypes tear with smooth fbm. */
+  float tear;
+  if (type == 1u) {
+    tear = (ridgedFbm(vec2(along * tornFreq, 0.37), seed ^ 0x3a1f00d7u) - 0.55) * 2.6 * tornAmp;
+    tear += (ridgedFbm(vec2(along * tornFreq * 6.0 + 7.0, 1.13), seed ^ 0x5c2f1a93u) - 0.5) * tornAmp * 0.8;
+  } else {
+    tear = (fbm(vec2(along * tornFreq, 0.37), seed ^ 0x3a1f00d7u) - 0.5) * 2.0 * tornAmp;
+    tear += (valueNoise(vec2(along * tornFreq * 3.1 + 7.0, 1.13), seed ^ 0x5c2f1a93u) - 0.5) * tornAmp;
+  }
+  const float depth = max(d + tear, 0.0);
 
   /* The body: a hot core at the edge decaying into the frame. */
   const float body = exp(-pow(depth / tailLen, tailPow));
   /* The hot lip: a thin brighter band right where the light enters. */
   const float lip = lipAmp * exp(-depth * lipSharp);
-  /* The striations: fine bands parallel to the edge, light piping along the
-   * film guide and the transport hardware. They modulate across the gap depth
-   * (so the lines run parallel to the edge) and follow the torn boundary,
-   * with a slow along-edge phase so the lines waver. */
-  const float streakPhase = valueNoise(vec2(along * 2.0, 0.51), seed ^ 0x71b3c4e5u) * 6.2831853;
-  const float streak = max(1.0 + streakAmp * sin(depth * streakFreq * 6.2831853 + streakPhase), 0.0);
+  /* The striation structure, per archetype, so the archetypes do not read as
+   * variants of one wavy-line pattern. The hinge streak lays broad soft
+   * bands whose width, tilt and strength vary along the edge and fade in and
+   * out, light piping through a hinge-side gap; the corner burn rays spokes
+   * of varying width from the corner; the cassette burn carries a fine
+   * fibrous mottle instead of lines; the soft archetypes a faint mottle. */
+  float structure;
+  if (type == 3u) {
+    const float tilt = (fbm(vec2(3.1, 8.2), seed ^ 0x0d5b3f77u) - 0.5) * 0.5;
+    const float bandPhase = fbm(vec2(along * 1.6, 4.7), seed ^ 0x71b3c4e5u);
+    const float bandWidth = 0.6 + 0.9 * fbm(vec2(along * 1.1, 6.3), seed ^ 0x2c4e77a1u);
+    const float fade = smoothstep(0.15, 0.60, fbm(vec2(along * 1.9, 9.3), seed ^ 0x6a1d92c3u));
+    const float band =
+      0.5 + 0.5 * sin((depth + tilt * along) * streakFreq * 6.2831853 * bandWidth + bandPhase * 6.2831853);
+    structure = 1.0 + streakAmp * fade * (band * 2.0 - 1.0);
+  } else if (type == 4u) {
+    const float spokeWidth = 0.6 + 0.8 * fbm(vec2(along * 5.0, 2.9), seed ^ 0x71b3c4e5u);
+    const float spokes = ridgedFbm(vec2(along * 9.0, depth * 2.0), seed ^ 0x48b6e2f9u);
+    structure = 1.0 + streakAmp * (spokes * 2.0 - 1.0) * spokeWidth;
+  } else if (type == 1u) {
+    structure = 1.0 + streakAmp * (fbm(vec2(along * 24.0, depth * 5.0), seed ^ 0x71b3c4e5u) - 0.5) * 2.0;
+  } else {
+    structure = 1.0 + streakAmp * (fbm(vec2(along * 6.0, depth * 3.0), seed ^ 0x71b3c4e5u) - 0.5) * 2.0;
+  }
+
   /* The along-edge modulation: the seal's irregularity and the cassette's
    * foam hot spots. */
   const float edgeMod = edgeBase + edgeAmp * valueNoise(vec2(along * 4.0, 2.7), seed ^ 0x2d8f6b11u);
 
-  return clamp((body + lip) * streak * edgeMod, 0.0, 2.0);
+  /* The fibrous body texture of the cassette burn. */
+  float fibre = 1.0;
+  if (type == 1u) {
+    fibre = 0.78 + 0.44 * fbm(vec2(along * 14.0, depth * 9.0), seed ^ 0x1f4a6c83u);
+  }
+
+  return clamp((body + lip) * structure * edgeMod * fibre, 0.0, 2.0);
 }
 
 void main() {
@@ -269,9 +379,15 @@ void main() {
     const uint type = uint(clamp(f(kFilmLeakType), 0.0, 6.0));
     const uint seed = uint(f(kFilmLeakSeed));
     const float amount = f(kFilmLeakAmount);
-    const vec3 color = vec3(f(kFilmLeakColorR), f(kFilmLeakColorG), f(kFilmLeakColorB));
+    const vec3 userColor = vec3(f(kFilmLeakColorR), f(kFilmLeakColorG), f(kFilmLeakColorB));
     const vec2 uv = (absoluteGid + 0.5) / dims;
     const float field = leakField(uv, type, seed);
+    /* The user colour tints the generated palette without flattening it:
+     * normalised to its peak so a dark or saturated pick shifts the hue,
+     * blended halfway so the seed palette keeps its structure. */
+    const float userPeak = max(max(userColor.r, userColor.g), max(userColor.b, 1.0e-4));
+    const vec3 tint = mix(vec3(1.0), userColor / userPeak, 0.55);
+    const vec3 color = leakPalette(seed, field, uv) * tint;
     /* The leak exposure in linear units. A leak is raw light on the film for
      * a long time, so it is many stops over: amount 1 drives the dye layers
      * into the shoulder of the H&D curve (a white core with a spectral
