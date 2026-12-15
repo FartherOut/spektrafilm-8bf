@@ -2586,6 +2586,25 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "lens. Default 0.", &changed);
         sf_row_f("Softness", &b->bokeh_softness, 0.0f, 1.0f, 0.1f, "%.3f",
                  "Softness of the aperture edge. Default 0,100.", &changed);
+        {
+          int ch0 = changed;
+          sf_row_check("Enable Petzval swirl", &b->swirl_on,
+                       "Rotational swirl of the vintage Petzval portrait "
+                       "lens. It rotates the bokeh kernel, so a circular "
+                       "aperture shows nothing: raise Blades above 0 or "
+                       "Cat's eye above 0 to see it. Default off.",
+                       &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        ImGui::BeginDisabled(b->swirl_on == 0);
+        {
+          int ch0 = changed;
+          sf_row_f("Strength", &b->swirl_strength, -180.0f, 180.0f, 0.0f, "%.1f",
+                   "Rotation at the field edge in degrees; negative reverses "
+                   "the swirl. Default 0.", &changed);
+          if(changed != ch0) c->lens_profile = 0;
+        }
+        ImGui::EndDisabled();
         ImGui::EndDisabled();
         ImGui::PopID();
       }
@@ -2684,32 +2703,6 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "pixel, so raise both together. Default 0.", &changed);
         sf_row_f("Mix", &b->coma_mix, 0.0f, 1.0f, 1.0f, "%.3f",
                  "Overall mix of the pass. Default 1,000.", &changed);
-        ImGui::EndDisabled();
-        ImGui::PopID();
-      }
-
-      if(sf_group_header("Petzval swirl", NULL, 0, 2))
-      {
-        ImGui::PushID("Petzval swirl");
-        {
-          int ch0 = changed;
-          sf_row_check("Enable Petzval swirl", &b->swirl_on,
-                       "Rotational swirl of the vintage Petzval portrait "
-                       "lens. It rides the bokeh pass, so it only shows while "
-                       "bokeh is on, and the swirl rotates the bokeh kernel, "
-                       "so a circular aperture shows nothing: raise Blades "
-                       "above 0 or Cat's eye above 0 to see it. Default off.",
-                       &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
-        ImGui::BeginDisabled(b->swirl_on == 0);
-        {
-          int ch0 = changed;
-          sf_row_f("Strength", &b->swirl_strength, -180.0f, 180.0f, 0.0f, "%.1f",
-                   "Rotation at the field edge in degrees; negative reverses "
-                   "the swirl. Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
-        }
         ImGui::EndDisabled();
         ImGui::PopID();
       }

@@ -34,8 +34,9 @@ not an OFX-parity port.
   (E2), Bokeh with the DiscBlades aperture and the LensStyle forward model
   (E3), Chromatic Aberration (E4), Coma from third-order Seidel optics (E5)
   and Petzval swirl (E6, extending the E3 pass). Each effect is a collapsible
-  section under the new *Effects* group, with an enable checkbox; every effect
-  has its own knob, no second global multiplier.
+  section under the new *Effects* group, with an enable checkbox; the Petzval
+  swirl, being a control on the E3 pass, lives inside the Bokeh section
+  instead. Every effect has its own knob, no second global multiplier.
 - **The film-body effects family, F1**: light leaks (five archetypes, seed
   picks the leak edge). The pass runs in the exposure domain before the tone
   response, so the H&D curve responds to the leak as scene light.
