@@ -11,7 +11,7 @@ shader compiler and no scientific Python stack.
 | File | Renderer request | Source |
 |------|------------------|--------|
 | `shaders/<Name>.comp.spv` (ten) | `shaders/<Name>.comp.spv` | compiled from `spektra-core/gpu/shaders/<Name>.comp` (vendored from the OFX tree) |
-| `shaders/SpektraEffects.comp.spv`, `shaders/SpektraDistortion.comp.spv`, `shaders/SpektraBokeh.comp.spv`, `shaders/SpektraChromaticAberration.comp.spv`, `shaders/SpektraComa.comp.spv`, `shaders/SpektraFilmBody.comp.spv`, `shaders/SpektraFilmSprocket.comp.spv` | `shaders/<Name>.comp.spv` | compiled from `spektra-core/gpu/shaders/<Name>.comp` (our own: the Effects family E1-E6 and the film-body family F1-F3) |
+| `shaders/SpektraEffects.comp.spv`, `shaders/SpektraDistortion.comp.spv`, `shaders/SpektraBokeh.comp.spv`, `shaders/SpektraChromaticAberration.comp.spv`, `shaders/SpektraComa.comp.spv`, `shaders/SpektraFilmBody.comp.spv` | `shaders/<Name>.comp.spv` | compiled from `spektra-core/gpu/shaders/<Name>.comp` (our own: the Effects family E1-E6 and the film-body family F1) |
 | `SpektraOutputGamutCompression.f32` | `SpektraOutputGamutCompression.f32` | `spektra-core/gpu/tools/generate_profile_curves.py` |
 
 The spectra LUTs (`SpektraArctic2026Spectra.f32`,
@@ -40,7 +40,7 @@ it). Regenerate whenever the vendored shader sources or the vendored generator
 change, then commit the result.
 
 Shaders (glslc, the same invocation the headless render test uses; all
-seventeen GLSL sources - the ten vendored OFX shaders and our own seven
+sixteen GLSL sources - the ten vendored OFX shaders and our own six
 effects and film-body shaders - live under `spektra-core/gpu/shaders/`):
 
 ```sh

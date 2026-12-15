@@ -57,13 +57,11 @@ const uint kDistortionScaleY = 30u;
 const uint kDistortionAx = 31u;        /* asymmetric distortion x */
 const uint kDistortionAy = 32u;        /* asymmetric distortion y */
 const uint kDistortionFocalLength = 33u; /* mm, fisheye projection */
-const uint kDistortionK3 = 88u;        /* radial distortion 3, r^6 term; the
-                                        * buffer grew from 88 to 89 slots for
-                                        * it, past the F3 spare at 87 */
+const uint kDistortionK3 = 75u;        /* radial distortion 3, r^6 term */
 const uint kFilmGateAffectDistortion = 7u;
-const uint kGateWorldActive = 89u;
-const uint kGateWorldHalfW = 90u;
-const uint kGateWorldHalfH = 91u;
+const uint kGateWorldActive = 76u;
+const uint kGateWorldHalfW = 77u;
+const uint kGateWorldHalfH = 78u;
 
 layout(std430, binding = 0) buffer DestinationPixels {
   vec4 destinationPixels[];

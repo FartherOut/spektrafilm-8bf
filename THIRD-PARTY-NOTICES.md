@@ -422,20 +422,13 @@ published Petzval optics is public domain) are recorded in the Lens Distortion,
 Bokeh, Chromatic Aberration, Coma and Petzval sections of the references
 document.
 
-The film-body family (item 17) is implemented too: F1 light leaks, F2
-dust/scratches/hairs and F3 sprocket holes and film edge, in
-`SpektraFilmBody.comp` and `SpektraFilmSprocket.comp`. Its references are
-consulted only: the film-damage models of Ivanova, Williamson and Henderson
-(arXiv 2302.10004, Computer Graphics Forum 42(2)), the AbsoluteDegradation
-scratch model (arXiv 2607.02131) and the scratch-iridescence work (arXiv
-1705.06086, deferred); no code or text from any of them is reproduced. F1 has
-no dedicated paper: the sensitometry basis (Hurter and Driffield) is published
-science and the leak archetypes are our own design. The KS-1870 135-format
-geometry is standards data consulted at research time (SMPTE 56-2005, the Kodak
-135 specifications, the ISO 1007 preview geometry) and is not redistributed;
-only the dimensional facts are used. None of these sources' redistribution
-conditions is triggered. The model rationale is recorded in the film-body
-section of the references document.
+The film-body family (item 17) is implemented too: F1 light leaks, in
+`SpektraFilmBody.comp`. F1 has no dedicated paper: the sensitometry basis
+(Hurter and Driffield) is published science and the leak archetypes are our
+own design. The former F2 (dust/scratches/hairs) and F3 (sprocket holes and
+film edge) models were removed before the 0.3.0 tag on 2026-12-15 (see
+`docs/DEVELOPMENT_PLAN.md` §Out); the sources they consulted are recorded in
+`SOURCES.md` and none of them is referenced by the shipped code.
 
 ## 12. colour-science — BSD-3-Clause (build-time only)
 

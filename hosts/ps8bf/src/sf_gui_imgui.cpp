@@ -479,9 +479,7 @@ static const char *const SF_HALATION_PROFILE_LABELS[] = {
  * item 18). The gate ratio set is the aspect-ratio table decided 2026-12-10
  * (docs/EFFECTS_FAMILY_REFERENCES.md); the distortion types follow the shader's
  * own order (Nuke radial, then the five lensfun fisheye projections); the leak
- * archetypes are the five F1 failure modes; the dust stage is the F2 polarity
- * split (in-camera darkening, post-development brightening, both); the hair
- * edge is the rim sub-option of the F2 hairs. */
+ * archetypes are the five F1 failure modes. */
 static const char *const SF_GATE_RATIO_LABELS[] = {
   "Original", "35mm (3:2)", "Square (1:1)", "4x5 (5:4)", "Academy (1.37:1)",
   "1.85:1", "Anamorphic (2.39:1)", "70mm (2.20:1)", "IMAX (1.43:1)", "Cinerama (2.59:1)"
@@ -511,16 +509,6 @@ static const char *const SF_LEAK_TYPE_LABELS[] = {
   "Full-frame fog"
 };
 #define SF_LEAK_TYPE_COUNT 5
-
-static const char *const SF_DUST_STAGE_LABELS[] = {
-  "In-camera", "Post-development", "Both"
-};
-#define SF_DUST_STAGE_COUNT 3
-
-static const char *const SF_HAIR_EDGE_LABELS[] = {
-  "No rim", "Rim one side", "Rim other side"
-};
-#define SF_HAIR_EDGE_COUNT 3
 
 /* Settings-row geometry, in em, so a row holds its text at any font size or
  * DPI (the UI font scales with DPI, and these columns used to be fixed pixels
@@ -2785,74 +2773,6 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "Leak colour, linear. Default 0,850.", &changed);
         sf_row_f("Colour B", &b->film_leak_color_b, 0.0f, 1.0f, 0.6f, "%.3f",
                  "Leak colour, linear. Default 0,600.", &changed);
-        ImGui::EndDisabled();
-        ImGui::PopID();
-      }
-      ImGui::PopID();
-    }
-
-    /* --------------------------------------- Film handling and presentation */
-    if(sf_group_header("Film handling and presentation", NULL, 0, 1))
-    {
-      ImGui::PushID("Film handling and presentation");
-      if(sf_group_header("Dust, scratches and hairs", NULL, 0, 2))
-      {
-        ImGui::PushID("Dust, scratches and hairs");
-        sf_row_check("Enable dust, scratches and hairs", &b->film_dust_on,
-                     "Dust, scratches and hairs on the film. The stage sets "
-                     "when they act: in-camera particles darken the scene "
-                     "before development; post-development scratches abrade "
-                     "the emulsion and brighten at the scan. Default off.", &changed);
-        ImGui::BeginDisabled(b->film_dust_on == 0);
-        sf_row_combo("Stage", &b->film_dust_stage, SF_DUST_STAGE_LABELS,
-                     SF_DUST_STAGE_COUNT,
-                     "In-camera darkens before development, post-development "
-                     "brightens at the scan, Both runs each. Default "
-                     "In-camera.", &changed);
-        sf_row_i("Seed", &b->film_dust_seed, 0, 1000000, 1,
-                 "Seed of the particle field. Default 1.", &changed);
-        sf_row_f("Density", &b->film_dust_density, 0.0f, 64.0f, 0.0f, "%.1f",
-                 "Dust particle count. Default 0.", &changed);
-        sf_row_f("Size", &b->film_dust_size, 0.0f, 1.0f, 0.0f, "%.3f",
-                 "Dust size scale. Default 0.", &changed);
-        sf_row_i("Scratch count", &b->film_scratch_count, 0, 16, 0,
-                 "Post-development scratch count. Default 0.", &changed);
-        sf_row_f("Scratch width um", &b->film_scratch_width_um,
-                 0.5f, 200.0f, 5.0f, "%.1f",
-                 "Scratch width in micrometres. Default 5,0.", &changed);
-        sf_row_check("Hairs", &b->film_hair_on,
-                     "Render hairs as well as dust and scratches. Default "
-                     "off.", &changed);
-        ImGui::BeginDisabled(b->film_hair_on == 0);
-        sf_row_i("Hair count", &b->film_hair_count, 0, 8, 0,
-                 "Hair count. Default 0.", &changed);
-        sf_row_combo("Hair edge", &b->film_hair_edge, SF_HAIR_EDGE_LABELS,
-                     SF_HAIR_EDGE_COUNT,
-                     "Rim light on one side of each hair, the way a hair "
-                     "stuck in the film gate catches the light. Default No "
-                     "rim.", &changed);
-        ImGui::EndDisabled();
-        ImGui::EndDisabled();
-        ImGui::PopID();
-      }
-
-      if(sf_group_header("Sprocket holes and film edge", NULL, 0, 2))
-      {
-        ImGui::PushID("Sprocket holes and film edge");
-        sf_row_check("Enable sprocket holes and film edge",
-                     &b->film_sprocket_on,
-                     "Transmission-scan model of the film body outside the "
-                     "image: lamp-white perforations, clear-base rebate, edge "
-                     "burn around the punched holes and the dark holder beyond "
-                     "the film edge. Assumes the canvas spans the film width, "
-                     "as a scan with margins does; the image area is untouched. "
-                     "Default off.",
-                     &changed);
-        ImGui::BeginDisabled(b->film_sprocket_on == 0);
-        sf_row_f("Base density", &b->film_sprocket_base_density,
-                 0.0f, 1.0f, 0.0f, "%.3f",
-                 "Base absorption of the rebate: 0 is clear bright base, 1 a "
-                 "dense dark rebate. Default 0.", &changed);
         ImGui::EndDisabled();
         ImGui::PopID();
       }

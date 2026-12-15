@@ -80,9 +80,9 @@ const uint kSwirlStrength = 67u;           /* rotation at the field edge, degree
  * (centred on the frame), published by the renderer so this pass can treat
  * the gate interior as the image area. */
 const uint kFilmGateAffectBokeh = 9u;
-const uint kGateWorldActive = 89u;
-const uint kGateWorldHalfW = 90u;
-const uint kGateWorldHalfH = 91u;
+const uint kGateWorldActive = 76u;
+const uint kGateWorldHalfW = 77u;
+const uint kGateWorldHalfH = 78u;
 
 layout(std430, binding = 0) buffer DestinationPixels {
   vec4 destinationPixels[];

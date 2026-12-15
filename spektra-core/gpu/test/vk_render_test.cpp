@@ -49,19 +49,14 @@
  *                     strong swirl must visibly rotate the bokeh, and the
  *                     rotation (theta = k * r^2) must change the corners much
  *                     more than the centre, all staying finite.
- *   film             the film-body effects family (F1 light leaks, F2
- *                     dust/scratches/hairs, F3 sprocket holes and film edge)
- *                     over a checkerboard and a uniform dark grey: a
- *                     full-strength cassette burn must appear and concentrate
- *                     at a frame edge, leaving the centre untouched (the dark
- *                     uniform scene keeps the leak's spatial profile from
- *                     being swamped by the toe response of the checkerboard's
- *                     black cells, and keeps the exposure-domain work away
- *                     from the print simulation's flat near-white response),
- *                     in-camera dust must darken sparse pixels,
- *                     post-development scratches must brighten sparse pixels,
- *                     and the sprocket overlay must change only the edge
- *                     margins, all staying finite.
+ *   film             the film-body effects family (F1 light leaks) over a
+ *                     uniform dark grey: a full-strength cassette burn must
+ *                     appear and concentrate at a frame edge, leaving the
+ *                     centre untouched (the dark uniform scene keeps the
+ *                     leak's spatial profile from being swamped by the toe
+ *                     response of a busy scene, and keeps the exposure-domain
+ *                     work away from the print simulation's flat near-white
+ *                     response), all staying finite.
  *
  * A "devices" mode is also available: it enumerates the compute-capable physical
  * devices and prints their indices in the renderer's enumeration order. The
@@ -1949,11 +1944,8 @@ bool runSwirlRender(const char *resourceDir) {
   return true;
 }
 
-/* Film-body effects family (F1 light leaks, F2 dust/scratches/hairs, F3
- * sprocket holes and film edge). Renders a 3 px-cell checkerboard four times
- * (baseline, leak, in-camera dust, post-dev scratches, sprocket overlay) and
- * checks the qualitative behaviour of each effect. The checkerboard keeps
- * every region busy, so an effect that fires anywhere shows up against it. */
+/* Film-body effects family (F1 light leaks). Renders the uniform scene twice
+ * (baseline and leak) and checks the qualitative behaviour of the leak. */
 bool runFilmRender(const char *resourceDir) {
   spektrafilm::VulkanRenderer renderer;
   if (!renderer.isAvailable()) {
@@ -1961,11 +1953,9 @@ bool runFilmRender(const char *resourceDir) {
     return false;
   }
 
-  /* The default 64x48 frame keeps the pass fast, but the film-body geometry
-   * (hair and scratch widths in micrometres) only reaches a visible width on
-   * a frame large enough that a micrometre is more than a pixel: the size
-   * override exists so the effect can be inspected and dumped at a realistic
-   * resolution without touching the assertions below. */
+  /* The default 64x48 frame keeps the pass fast; the size override exists so
+   * the effect can be inspected and dumped at a realistic resolution without
+   * touching the assertions below. */
   int width = 64, height = 48;
   if (const char *size = std::getenv("SPEKTRAFILM_FILM_SIZE"); size != nullptr && *size != '\0') {
     int w = 0, h = 0;
@@ -1975,27 +1965,13 @@ bool runFilmRender(const char *resourceDir) {
     }
   }
 
-  /* Two scenes. The checkerboard (3 px cells, bright 1.0 / dark 0.0) keeps
-   * every region busy for the sparse effects. The leak concentration check
-   * needs a uniform scene instead: a checkerboard's black cells sit at the
-   * bottom of the exposure range, where even a faint leak lifts them
-   * enormously, so the leak's spatial profile would be swamped by the toe
-   * response. The uniform grey is deliberately dark: the in-camera effects
-   * act before the tone response, and the print simulation's response is
-   * nearly flat near its white point, so a midtone scene keeps the exposure
-   * domain's work visible in the output. */
-  std::vector<float> checker;
-  checker.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0.0f);
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      float *px = &checker[(static_cast<size_t>(y) * width + x) * 4];
-      const float v = (((x / 3) + (y / 3)) % 2 == 0) ? 1.0f : 0.0f;
-      px[0] = v;
-      px[1] = v;
-      px[2] = v;
-      px[3] = 1.0f;
-    }
-  }
+  /* One scene. The leak concentration check needs a uniform scene: a busy
+   * scene's black cells sit at the bottom of the exposure range, where even a
+   * faint leak lifts them enormously, so the leak's spatial profile would be
+   * swamped by the toe response. The uniform grey is deliberately dark: the
+   * leak acts before the tone response, and the print simulation's response
+   * is nearly flat near its white point, so a midtone scene keeps the
+   * exposure domain's work visible in the output. */
   std::vector<float> grey;
   grey.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0.0f);
   for (size_t i = 0; i < grey.size(); i += 4) {
@@ -2064,29 +2040,11 @@ bool runFilmRender(const char *resourceDir) {
     return n > 0 ? sum / static_cast<double>(n) : 0.0;
   };
 
-  /* Extreme signed difference (darkest / brightest change) over the whole
-   * frame: the dust and the scratches are sparse, so the mean is a weak
-   * detector and the extremes are the sensitive ones. */
-  auto minMaxDiff = [&](const std::vector<float> &a, const std::vector<float> &b,
-                        double &minDiff, double &maxDiff) -> void {
-    minDiff = 0.0;
-    maxDiff = 0.0;
-    for (size_t i = 0; i < a.size(); i += 4) {
-      for (int c = 0; c < 3; ++c) {
-        const double d = static_cast<double>(a[i + c]) - static_cast<double>(b[i + c]);
-        minDiff = std::min(minDiff, d);
-        maxDiff = std::max(maxDiff, d);
-      }
-    }
-  };
-
-  std::vector<float> baselineGrey, baseline, leaked, dusty, scratched, hairy, sprocketed,
-      filmBody;
+  std::vector<float> baselineGrey, leaked;
   {
-    /* Baselines: the film-body family off, once per scene. */
+    /* Baseline: the film-body family off. */
     spektrafilm::RenderParams p;
-    if (!renderWith(grey, p, baselineGrey, "baseline grey") ||
-        !renderWith(checker, p, baseline, "baseline")) {
+    if (!renderWith(grey, p, baselineGrey, "baseline grey")) {
       return false;
     }
   }
@@ -2107,131 +2065,34 @@ bool runFilmRender(const char *resourceDir) {
       return false;
     }
   }
-  {
-    /* F2 in-camera: dense dust occludes the scene light before development,
-     * so specks must come out darker than the baseline. The dark uniform
-     * scene keeps the occlusions' exposure-domain work away from both the
-     * toe (the checkerboard's black cells) and the flat near-white response
-     * (its bright cells), where the darkening would be invisible. */
-    spektrafilm::RenderParams p;
-    p.filmDustEnabled = true;
-    p.filmDustStage = 0;
-    p.filmDustSeed = 1;
-    p.filmDustDensity = 64.0f;
-    p.filmDustSize = 1.0f;
-    if (!renderWith(grey, p, dusty, "dust")) {
-      return false;
-    }
-  }
-  {
-    /* F2 post-development: the abrasion brightens the destination, so sparse
-     * pixels must come out brighter than the baseline. */
-    spektrafilm::RenderParams p;
-    p.filmDustEnabled = true;
-    p.filmDustStage = 1;
-    p.filmDustSeed = 1;
-    p.filmScratchCount = 8;
-    p.filmScratchWidthUm = 5.0f;
-    if (!renderWith(checker, p, scratched, "scratched")) {
-      return false;
-    }
-  }
-  {
-    /* F2 in-camera hairs alone (no dust): the hair cores occlude ~92% of the
-     * scene light, so the darkest pixel must come out far darker than the
-     * baseline. This is what catches a hair that never reaches the frame. */
-    spektrafilm::RenderParams p;
-    p.filmDustEnabled = true;
-    p.filmDustStage = 0;
-    p.filmDustSeed = 3;
-    p.filmDustDensity = 0.0f;
-    p.filmHairEnabled = true;
-    p.filmHairCount = 8;
-    if (!renderWith(grey, p, hairy, "hairs")) {
-      return false;
-    }
-  }
-  {
-    /* F3: the transmission-scan film body outside the image area. The
-     * uniform grey scene keeps the rebate, holes and holder readable against
-     * a flat field. */
-    spektrafilm::RenderParams p;
-    p.filmSprocketEnabled = true;
-    p.filmSprocketBaseDensity = 0.5f;
-    if (!renderWith(grey, p, sprocketed, "sprocketed")) {
-      return false;
-    }
-  }
-  {
-    /* The whole film-body family at once, for the PPM dump: dust and hairs in
-     * camera plus post-dev scratches, on the uniform scene so every artefact
-     * reads against a flat field. Not asserted on; it is the inspectable
-     * image of the effect. */
-    spektrafilm::RenderParams p;
-    p.filmDustEnabled = true;
-    p.filmDustStage = 2;
-    p.filmDustSeed = 7;
-    p.filmDustDensity = 24.0f;
-    p.filmDustSize = 0.35f;
-    p.filmHairEnabled = true;
-    p.filmHairCount = 4;
-    p.filmHairEdge = 1;
-    p.filmScratchCount = 6;
-    p.filmScratchWidthUm = 40.0f;
-    if (!renderWith(grey, p, filmBody, "film body")) {
-      return false;
-    }
-  }
 
   if (const char *dump = std::getenv("SPEKTRAFILM_DUMP_PPM"); dump != nullptr && *dump != '\0') {
     char path[512];
-    std::snprintf(path, sizeof(path), "%s.filmbody", dump);
+    std::snprintf(path, sizeof(path), "%s.leak", dump);
     std::FILE *f = std::fopen(path, "wb");
     if (f == nullptr) {
       std::fprintf(stderr, "cannot open PPM dump %s\n", path);
       return false;
     }
     std::fprintf(f, "P6\n%d %d\n255\n", width, height);
-    for (size_t i = 0; i < filmBody.size(); i += 4) {
+    for (size_t i = 0; i < leaked.size(); i += 4) {
       unsigned char px[3];
       for (int c = 0; c < 3; ++c) {
-        const float clamped = std::min(std::max(filmBody[i + static_cast<size_t>(c)], 0.0f), 1.0f);
+        const float clamped = std::min(std::max(leaked[i + static_cast<size_t>(c)], 0.0f), 1.0f);
         px[c] = static_cast<unsigned char>(lroundf(clamped * 255.0f));
       }
       std::fwrite(px, 1, 3, f);
     }
     std::fclose(f);
-    std::printf("  film-body dump written to %s\n", path);
-  }
-  if (const char *dump = std::getenv("SPEKTRAFILM_DUMP_PPM"); dump != nullptr && *dump != '\0') {
-    char path[512];
-    std::snprintf(path, sizeof(path), "%s.sprocket", dump);
-    std::FILE *f = std::fopen(path, "wb");
-    if (f == nullptr) {
-      std::fprintf(stderr, "cannot open PPM dump %s\n", path);
-      return false;
-    }
-    std::fprintf(f, "P6\n%d %d\n255\n", width, height);
-    for (size_t i = 0; i < sprocketed.size(); i += 4) {
-      unsigned char px[3];
-      for (int c = 0; c < 3; ++c) {
-        const float clamped = std::min(std::max(sprocketed[i + static_cast<size_t>(c)], 0.0f), 1.0f);
-        px[c] = static_cast<unsigned char>(lroundf(clamped * 255.0f));
-      }
-      std::fwrite(px, 1, 3, f);
-    }
-    std::fclose(f);
-    std::printf("  sprocket dump written to %s\n", path);
+    std::printf("  leak dump written to %s\n", path);
   }
 
   /* Compute every diagnostic first, then assert, so a failure still prints
    * the full distribution. The leak's centre band is the middle half of the
    * frame, far from every edge, so a narrow edge burn leaves it untouched. */
   /* Edge bands scale with the frame: an eighth of the short axis at 64x48 is
-   * 8 px, and the film body outside the image (rebate plus holder, 6.69 mm
-   * each side of a 37.38 mm canvas) is about 17.9% of the frame height. */
+   * 8 px. */
   const int edgeBand = std::max(2, height / 6);
-  const int margin = std::max(1, static_cast<int>(height * 0.179f + 0.5f));
   const double leakTop = bandMeanAbsDiff(leaked, baselineGrey, 0, 0, width, edgeBand);
   const double leakBottom = bandMeanAbsDiff(leaked, baselineGrey, 0, height - edgeBand, width, height);
   const double leakLeft = bandMeanAbsDiff(leaked, baselineGrey, 0, 0, edgeBand, height);
@@ -2240,41 +2101,8 @@ bool runFilmRender(const char *resourceDir) {
                                             width - width / 4, height - height / 4);
   const double leakEdge = std::max(std::max(leakTop, leakBottom), std::max(leakLeft, leakRight));
 
-  double dustMin = 0.0, dustMax = 0.0;
-  minMaxDiff(dusty, baselineGrey, dustMin, dustMax);
-  const double dustMean = bandMeanAbsDiff(dusty, baselineGrey, 0, 0, width, height);
-
-  double scratchMin = 0.0, scratchMax = 0.0;
-  minMaxDiff(scratched, baseline, scratchMin, scratchMax);
-
-  double hairMin = 0.0, hairMax = 0.0;
-  minMaxDiff(hairy, baselineGrey, hairMin, hairMax);
-
-  const double sprocketTop = bandMeanAbsDiff(sprocketed, baselineGrey, 0, 0, width, margin);
-  const double sprocketBottom = bandMeanAbsDiff(sprocketed, baselineGrey, 0, height - margin, width, height);
-  const double sprocketCentre = bandMeanAbsDiff(sprocketed, baselineGrey, margin, height / 4,
-                                                width - margin, height - height / 4);
-
-  /* Absolute luminance in the top margin band: the holes must read as lamp
-   * white and the holder beyond the film edge as near black. */
-  double holeBright = 0.0, holderDark = 1.0;
-  for (int y = 0; y < margin; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const size_t i = (static_cast<size_t>(y) * width + x) * 4;
-      const double lum = (static_cast<double>(sprocketed[i]) +
-                          static_cast<double>(sprocketed[i + 1]) +
-                          static_cast<double>(sprocketed[i + 2])) / 3.0;
-      holeBright = std::max(holeBright, lum);
-      holderDark = std::min(holderDark, lum);
-    }
-  }
-
-  std::printf("  diagnostics: leak edge %g (t %g b %g l %g r %g) centre %g | "
-              "dust mean %g min %g max %g | scratch min %g max %g | "
-              "sprocket top %g bottom %g centre %g | hole %g holder %g\n",
-              leakEdge, leakTop, leakBottom, leakLeft, leakRight, leakCentre,
-              dustMean, dustMin, dustMax, scratchMin, scratchMax,
-              sprocketTop, sprocketBottom, sprocketCentre, holeBright, holderDark);
+  std::printf("  diagnostics: leak edge %g (t %g b %g l %g r %g) centre %g\n",
+              leakEdge, leakTop, leakBottom, leakLeft, leakRight, leakCentre);
 
   /* --- F1: the leak must appear and concentrate at a frame edge. --- */
   if (!(leakEdge > 0.02 && leakCentre < leakEdge / 5.0)) {
@@ -2284,49 +2112,6 @@ bool runFilmRender(const char *resourceDir) {
     return false;
   }
   std::printf("  light leak OK (edge %g, centre %g)\n", leakEdge, leakCentre);
-
-  /* --- F2 in-camera: the dust must darken sparse pixels. --- */
-  if (!(dustMin < -0.02 && dustMean > 0.002)) {
-    std::fprintf(stderr,
-                 "in-camera dust did not darken the image (mean %g, min %g)\n",
-                 dustMean, dustMin);
-    return false;
-  }
-  std::printf("  in-camera dust OK (mean %g, min %g)\n", dustMean, dustMin);
-
-  /* --- F2 post-development: the scratches must brighten sparse pixels. --- */
-  if (!(scratchMax > 0.05)) {
-    std::fprintf(stderr, "post-development scratches did not brighten the image (max %g)\n",
-                 scratchMax);
-    return false;
-  }
-  std::printf("  post-development scratches OK (max %g)\n", scratchMax);
-
-  /* --- F2 in-camera hairs: the hair cores must darken the frame. --- */
-  if (!(hairMin < -0.2)) {
-    std::fprintf(stderr, "in-camera hairs did not darken the image (min %g)\n", hairMin);
-    return false;
-  }
-  std::printf("  in-camera hairs OK (min %g)\n", hairMin);
-
-  /* --- F3: the film body must change the margins, leave the centre alone,
-   * show lamp-white holes and a near-black holder. --- */
-  if (!(sprocketTop > 0.05 && sprocketBottom > 0.05 && sprocketCentre < 1e-5)) {
-    std::fprintf(stderr,
-                 "film body did not stay in the edge margins "
-                 "(top %g, bottom %g, centre %g)\n",
-                 sprocketTop, sprocketBottom, sprocketCentre);
-    return false;
-  }
-  if (!(holeBright > 0.85 && holderDark < 0.08)) {
-    std::fprintf(stderr,
-                 "film body lacks lamp-white holes or a dark holder "
-                 "(hole %g, holder %g)\n",
-                 holeBright, holderDark);
-    return false;
-  }
-  std::printf("  film-body scan OK (top %g, bottom %g, centre %g, hole %g, holder %g)\n",
-              sprocketTop, sprocketBottom, sprocketCentre, holeBright, holderDark);
 
   std::printf("film render OK\n");
   (void)resourceDir;

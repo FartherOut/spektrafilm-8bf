@@ -1626,7 +1626,7 @@ static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kCoreFrameFloatCount = 102u;
 constexpr uint32_t kCoreFrameIntCount = 26u;
-constexpr uint32_t kCoreEffectsParamCount = 92u;
+constexpr uint32_t kCoreEffectsParamCount = 79u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
 constexpr uint32_t kCorePrintDiffusionSetCount = 2u;
@@ -1635,7 +1635,7 @@ constexpr uint32_t kCoreScannerPostSetCount = 9u;
 constexpr uint32_t kCoreGrainSetCount = 5u;
 constexpr uint32_t kCoreDescriptorSetCount =
   3u + kCoreHalationSetCount + kCoreDiffusionSetCount + kCorePrintDiffusionSetCount + kCoreDirSetCount +
-  kCoreScannerPostSetCount + kCoreGrainSetCount + 7u; /* the trailing 7u are the effects, distortion, bokeh, chromatic aberration, coma, film body and sprocket pass sets */
+  kCoreScannerPostSetCount + kCoreGrainSetCount + 6u; /* the trailing 6u are the effects, distortion, bokeh, chromatic aberration, coma and film body pass sets */
 constexpr uint32_t kMaxVulkanDiffusionComponents = 32u;
 constexpr uint32_t kDirFloatCount = 18u;
 enum : uint32_t {
@@ -1793,7 +1793,6 @@ struct VulkanSharedBackend {
   VkShaderModule chromaticAberrationShaderModule = VK_NULL_HANDLE;
   VkShaderModule comaShaderModule = VK_NULL_HANDLE;
   VkShaderModule filmBodyShaderModule = VK_NULL_HANDLE;
-  VkShaderModule sprocketShaderModule = VK_NULL_HANDLE;
   VkDescriptorSetLayout coreDescriptorSetLayout = VK_NULL_HANDLE;
   VkPipelineLayout corePipelineLayout = VK_NULL_HANDLE;
   VkPipeline filmExposurePipeline = VK_NULL_HANDLE;
@@ -1810,7 +1809,6 @@ struct VulkanSharedBackend {
   VkPipeline chromaticAberrationPipeline = VK_NULL_HANDLE;
   VkPipeline comaPipeline = VK_NULL_HANDLE;
   VkPipeline filmBodyPipeline = VK_NULL_HANDLE;
-  VkPipeline sprocketPipeline = VK_NULL_HANDLE;
   uint64_t transientBudgetBytes = 0;
 
   explicit VulkanSharedBackend(uint32_t backendGeneration) : generation(backendGeneration) {
@@ -2117,8 +2115,7 @@ private:
         !loadShaderModule("shaders/SpektraBokeh.comp.spv", bokehShaderModule) ||
         !loadShaderModule("shaders/SpektraChromaticAberration.comp.spv", chromaticAberrationShaderModule) ||
         !loadShaderModule("shaders/SpektraComa.comp.spv", comaShaderModule) ||
-        !loadShaderModule("shaders/SpektraFilmBody.comp.spv", filmBodyShaderModule) ||
-        !loadShaderModule("shaders/SpektraFilmSprocket.comp.spv", sprocketShaderModule)) {
+        !loadShaderModule("shaders/SpektraFilmBody.comp.spv", filmBodyShaderModule)) {
       return false;
     }
 
@@ -2170,8 +2167,7 @@ private:
            createComputePipeline(bokehShaderModule, corePipelineLayout, bokehPipeline) &&
            createComputePipeline(chromaticAberrationShaderModule, corePipelineLayout, chromaticAberrationPipeline) &&
            createComputePipeline(comaShaderModule, corePipelineLayout, comaPipeline) &&
-           createComputePipeline(filmBodyShaderModule, corePipelineLayout, filmBodyPipeline) &&
-           createComputePipeline(sprocketShaderModule, corePipelineLayout, sprocketPipeline);
+           createComputePipeline(filmBodyShaderModule, corePipelineLayout, filmBodyPipeline);
   }
 
   uint64_t computeTransientBudgetBytes() const {
@@ -2209,10 +2205,6 @@ private:
       if (filmBodyPipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, filmBodyPipeline, nullptr);
         filmBodyPipeline = VK_NULL_HANDLE;
-      }
-      if (sprocketPipeline != VK_NULL_HANDLE) {
-        vkDestroyPipeline(device, sprocketPipeline, nullptr);
-        sprocketPipeline = VK_NULL_HANDLE;
       }
       if (chromaticAberrationPipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, chromaticAberrationPipeline, nullptr);
@@ -2325,10 +2317,6 @@ private:
       if (filmBodyShaderModule != VK_NULL_HANDLE) {
         vkDestroyShaderModule(device, filmBodyShaderModule, nullptr);
         filmBodyShaderModule = VK_NULL_HANDLE;
-      }
-      if (sprocketShaderModule != VK_NULL_HANDLE) {
-        vkDestroyShaderModule(device, sprocketShaderModule, nullptr);
-        sprocketShaderModule = VK_NULL_HANDLE;
       }
       if (copyPipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, copyPipeline, nullptr);
@@ -3121,7 +3109,6 @@ struct VulkanRenderer::Impl {
     VkDescriptorSet chromaticAberrationDescriptorSet = VK_NULL_HANDLE;
     VkDescriptorSet comaDescriptorSet = VK_NULL_HANDLE;
     VkDescriptorSet filmBodyDescriptorSet = VK_NULL_HANDLE;
-    VkDescriptorSet sprocketDescriptorSet = VK_NULL_HANDLE;
     VkDescriptorPool formatDescriptorPool = VK_NULL_HANDLE;
     VkDescriptorSet destinationFormatDescriptorSet = VK_NULL_HANDLE;
     VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
@@ -3248,7 +3235,6 @@ struct VulkanRenderer::Impl {
   VkShaderModule chromaticAberrationShaderModule = VK_NULL_HANDLE;
   VkShaderModule comaShaderModule = VK_NULL_HANDLE;
   VkShaderModule filmBodyShaderModule = VK_NULL_HANDLE;
-  VkShaderModule sprocketShaderModule = VK_NULL_HANDLE;
   VkDescriptorSetLayout coreDescriptorSetLayout = VK_NULL_HANDLE;
   VkPipelineLayout corePipelineLayout = VK_NULL_HANDLE;
   VkPipeline filmExposurePipeline = VK_NULL_HANDLE;
@@ -3265,7 +3251,6 @@ struct VulkanRenderer::Impl {
   VkPipeline chromaticAberrationPipeline = VK_NULL_HANDLE;
   VkPipeline comaPipeline = VK_NULL_HANDLE;
   VkPipeline filmBodyPipeline = VK_NULL_HANDLE;
-  VkPipeline sprocketPipeline = VK_NULL_HANDLE;
   CoreFrameResources coreFrame;
   StaticFilmResources staticFilm;
   std::vector<float> hanatosSpectraData;
@@ -3654,7 +3639,6 @@ void VulkanRenderer::Impl::clearBackendAliases() {
   chromaticAberrationShaderModule = VK_NULL_HANDLE;
   comaShaderModule = VK_NULL_HANDLE;
   filmBodyShaderModule = VK_NULL_HANDLE;
-  sprocketShaderModule = VK_NULL_HANDLE;
   coreDescriptorSetLayout = VK_NULL_HANDLE;
   corePipelineLayout = VK_NULL_HANDLE;
   filmExposurePipeline = VK_NULL_HANDLE;
@@ -3671,7 +3655,6 @@ void VulkanRenderer::Impl::clearBackendAliases() {
   chromaticAberrationPipeline = VK_NULL_HANDLE;
   comaPipeline = VK_NULL_HANDLE;
   filmBodyPipeline = VK_NULL_HANDLE;
-  sprocketPipeline = VK_NULL_HANDLE;
   queueIndex = 0u;
 }
 
@@ -3708,7 +3691,6 @@ bool VulkanRenderer::Impl::attachBackend() {
   chromaticAberrationShaderModule = backend->chromaticAberrationShaderModule;
   comaShaderModule = backend->comaShaderModule;
   filmBodyShaderModule = backend->filmBodyShaderModule;
-  sprocketShaderModule = backend->sprocketShaderModule;
   coreDescriptorSetLayout = backend->coreDescriptorSetLayout;
   corePipelineLayout = backend->corePipelineLayout;
   filmExposurePipeline = backend->filmExposurePipeline;
@@ -3725,7 +3707,6 @@ bool VulkanRenderer::Impl::attachBackend() {
   chromaticAberrationPipeline = backend->chromaticAberrationPipeline;
   comaPipeline = backend->comaPipeline;
   filmBodyPipeline = backend->filmBodyPipeline;
-  sprocketPipeline = backend->sprocketPipeline;
   return createCommandPool();
 }
 
@@ -4854,7 +4835,6 @@ bool VulkanRenderer::Impl::ensureCoreFrameResources() {
     coreFrame.chromaticAberrationDescriptorSet = descriptorSets[descriptorSetOffset + 3u];
     coreFrame.comaDescriptorSet = descriptorSets[descriptorSetOffset + 4u];
     coreFrame.filmBodyDescriptorSet = descriptorSets[descriptorSetOffset + 5u];
-    coreFrame.sprocketDescriptorSet = descriptorSets[descriptorSetOffset + 6u];
   }
 
   if (coreFrame.formatDescriptorPool == VK_NULL_HANDLE) {
@@ -4958,7 +4938,6 @@ void VulkanRenderer::Impl::destroyCoreFrameResources() {
     coreFrame.chromaticAberrationDescriptorSet = VK_NULL_HANDLE;
     coreFrame.comaDescriptorSet = VK_NULL_HANDLE;
     coreFrame.filmBodyDescriptorSet = VK_NULL_HANDLE;
-    coreFrame.sprocketDescriptorSet = VK_NULL_HANDLE;
   }
   if (coreFrame.formatDescriptorPool != VK_NULL_HANDLE) {
     vkDestroyDescriptorPool(device, coreFrame.formatDescriptorPool, nullptr);
@@ -5539,17 +5518,10 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     std::max(bokehEnabled ? kVulkanBokehRadiusPx : 0u,
              std::max(chromaticAberrationEnabled ? kVulkanChromaticAberrationRadiusPx : 0u,
                       comaEnabled ? kVulkanComaRadiusPx : 0u)));
-  /* The film-body family: F1 light leaks and F2's in-camera dust and hairs act
-   * on the film raw buffer between the exposure pass and halation / develop;
-   * F2's post-development stage lifts the destination after the E1 pass; F3
-   * overlays the 135 transport features in the edge margins at the same point.
-   * All three are point-wise, so none of them contributes tile overlap. */
-  const bool filmBodyInCameraEnabled =
-    params.filmLeaksEnabled ||
-    (params.filmDustEnabled && (params.filmDustStage == 0 || params.filmDustStage == 2));
-  const bool filmDustPostDevEnabled =
-    params.filmDustEnabled && (params.filmDustStage == 1 || params.filmDustStage == 2);
-  const bool filmSprocketEnabled = params.filmSprocketEnabled;
+  /* F1 light leaks act on the film raw buffer between the exposure pass and
+   * halation / develop, in the exposure domain before the tone response. The
+   * pass is point-wise, so it contributes no tile overlap. */
+  const bool filmBodyInCameraEnabled = params.filmLeaksEnabled;
   const bool preExposureRawPath = cameraDiffusionPath || halationPassEnabled;
   const bool filmDensityIntermediateEnabled = printScanPassEnabled || dirPath || grainPath;
 
@@ -5704,7 +5676,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     return false;
   }
   if ((effectsEnabled || distortionEnabled || bokehEnabled || chromaticAberrationEnabled || comaEnabled ||
-       filmBodyInCameraEnabled || filmDustPostDevEnabled || filmSprocketEnabled) &&
+       filmBodyInCameraEnabled) &&
       !ensureSharedScratchBuffer(coreFrame.effectsParams, kCoreEffectsParamCount * sizeof(float), "core effects params")) {
     return false;
   }
@@ -5968,18 +5940,17 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   }
 
   if (effectsEnabled || distortionEnabled || bokehEnabled || chromaticAberrationEnabled || comaEnabled ||
-      filmBodyInCameraEnabled || filmDustPostDevEnabled || filmSprocketEnabled) {
+      filmBodyInCameraEnabled) {
     /* The effects parameter buffer mirrors the indices declared in
      * SpektraEffects.comp (0..20), SpektraDistortion.comp (21..33, the
-     * k3 radial term at 88 and the gate world rect at 89..91),
+     * k3 radial term at 75 and the gate world rect at 76..78),
      * SpektraBokeh.comp (34..44), SpektraChromaticAberration.comp (45..55),
-     * SpektraComa.comp (56..65) and SpektraFilmBody.comp /
-     * SpektraFilmSprocket.comp (68..87). Booleans are stored as 0.0 / 1.0
-     * and the ratio, orientation and type indices as floats so the buffer
-     * stays homogeneous. Index 87 is reserved (the F3 spare); index 88 is
-     * the E2 k3 radial term; indices 89..91 are the film gate world rect
-     * (active flag, half width and half height in pixels), so the lens
-     * passes can treat the gate interior as the image area. */
+     * SpektraComa.comp (56..65) and SpektraFilmBody.comp (68..74). Booleans
+     * are stored as 0.0 / 1.0 and the ratio, orientation and type indices as
+     * floats so the buffer stays homogeneous. Index 75 is the E2 k3 radial
+     * term; indices 76..78 are the film gate world rect (active flag, half
+     * width and half height in pixels), so the lens passes can treat the gate
+     * interior as the image area. */
     std::array<float, kCoreEffectsParamCount> effectsParams{};
     effectsParams[0] = params.filmGateEnabled ? 1.0f : 0.0f;
     effectsParams[1] = static_cast<float>(params.filmGateRatio);
@@ -6056,20 +6027,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     effectsParams[72] = params.filmLeakColorR;
     effectsParams[73] = params.filmLeakColorG;
     effectsParams[74] = params.filmLeakColorB;
-    effectsParams[75] = params.filmDustEnabled ? 1.0f : 0.0f;
-    effectsParams[76] = static_cast<float>(params.filmDustStage);
-    effectsParams[77] = static_cast<float>(params.filmDustSeed);
-    effectsParams[78] = params.filmDustDensity;
-    effectsParams[79] = params.filmDustSize;
-    effectsParams[80] = static_cast<float>(params.filmScratchCount);
-    effectsParams[81] = params.filmScratchWidthUm;
-    effectsParams[82] = params.filmHairEnabled ? 1.0f : 0.0f;
-    effectsParams[83] = static_cast<float>(params.filmHairCount);
-    effectsParams[84] = static_cast<float>(params.filmHairEdge);
-    effectsParams[85] = params.filmSprocketEnabled ? 1.0f : 0.0f;
-    effectsParams[86] = params.filmSprocketBaseDensity;
-    effectsParams[87] = 0.0f; /* reserved: the F3 spare */
-    effectsParams[88] = params.distortionK3;
+    effectsParams[75] = params.distortionK3;
 
     /* The gate world rect: the gate interior is the image area the lens
      * effects measure from (the "world"), published so E2..E5 can anchor
@@ -6109,9 +6067,9 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
           gateW = frameH * ratio;
         }
         const float padding = std::clamp(params.filmGatePadding, 0.0f, 0.95f);
-        effectsParams[89] = 1.0f;
-        effectsParams[90] = gateW * (1.0f - padding) * 0.5f;
-        effectsParams[91] = gateH * (1.0f - padding) * 0.5f;
+        effectsParams[76] = 1.0f;
+        effectsParams[77] = gateW * (1.0f - padding) * 0.5f;
+        effectsParams[78] = gateH * (1.0f - padding) * 0.5f;
       }
     }
 
@@ -6844,22 +6802,13 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     writeStorageBuffer(coreFrame.comaDescriptorSet, 1, effectsParamsBufferInfo);
     writeStorageBuffer(coreFrame.comaDescriptorSet, 2, comaScratchBufferInfo);
   }
-  if (filmBodyInCameraEnabled || filmDustPostDevEnabled) {
-    /* The film body pass reads and writes the film raw buffer in place for the
-     * in-camera stage and the destination for the post-development stage, and
-     * reads its parameters from the dedicated effects buffer. Binding 0 carries
-     * the film raw buffer, binding 2 the destination; push-constant _pad0
-     * selects which one the dispatch touches. The effects parameter buffer
-     * carries the film body indices 68..84. */
+  if (filmBodyInCameraEnabled) {
+    /* The film body pass reads and writes the film raw buffer in place and
+     * reads its parameters from the dedicated effects buffer. Binding 0
+     * carries the film raw buffer; the effects parameter buffer carries the
+     * film body indices 68..74. */
     writeStorageBuffer(coreFrame.filmBodyDescriptorSet, 0, filmRawBufferInfo);
     writeStorageBuffer(coreFrame.filmBodyDescriptorSet, 1, effectsParamsBufferInfo);
-    writeStorageBuffer(coreFrame.filmBodyDescriptorSet, 2, destinationBufferInfo);
-  }
-  if (filmSprocketEnabled) {
-    /* The sprocket pass reads and writes the destination's edge margins in
-     * place. The effects parameter buffer carries the sprocket indices 85..87. */
-    writeStorageBuffer(coreFrame.sprocketDescriptorSet, 0, destinationBufferInfo);
-    writeStorageBuffer(coreFrame.sprocketDescriptorSet, 1, effectsParamsBufferInfo);
   }
   vkUpdateDescriptorSets(device, writeCount, writes.data(), 0, nullptr);
   auto updateFormatDescriptorSet = [&](
@@ -7212,11 +7161,10 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     insertComputeBarrier();
 
     if (filmBodyInCameraEnabled) {
-      /* The film body pass (F1 light leaks, F2 in-camera dust and hairs) acts
-       * on the film raw buffer in place, between the exposure pass and
-       * halation / develop: the leak adds light in the exposure domain and the
-       * dust and hairs occlude it, so the H&D curve responds to the combined
-       * exposure. It is point-wise, so no tile-local scratch and no copy-back
+      /* The film body pass (F1 light leaks) acts on the film raw buffer in
+       * place, between the exposure pass and halation / develop: the leak adds
+       * light in the exposure domain, so the H&D curve responds to it as scene
+       * light. It is point-wise, so no tile-local scratch and no copy-back
        * dispatch; the trailing barrier makes its film raw writes visible to
        * halation, camera diffusion and the develop pass. Push _pad1 tells the
        * shader whether the raw buffer is linear (the pre-exposure raw path) or
@@ -7530,38 +7478,6 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.effectsDescriptorSet, 0, nullptr);
     vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
     vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
-  }
-
-  if (filmDustPostDevEnabled || filmSprocketEnabled) {
-    /* The post-development film body work runs after the E1 pass and before
-     * the format convert: F2's post-development stage lifts the destination
-     * with additive abrasion brightening, and F3 overlays the KS-1870 135
-     * transport features in the edge margins. Both are point-wise. The leading
-     * barrier makes the preceding passes' destination writes visible; the
-     * format convert's input barrier (or the readback barrier) then makes
-     * these writes visible to the next reader. */
-    insertComputeBarrier();
-    if (filmDustPostDevEnabled) {
-      pushConstants._pad0 = 1u; /* post-development */
-      pushConstants._pad1 = 0u;
-      pushConstants._pad2 = 0u;
-      vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, filmBodyPipeline);
-      vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.filmBodyDescriptorSet, 0, nullptr);
-      vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
-      vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
-    }
-    if (filmSprocketEnabled) {
-      if (filmDustPostDevEnabled) {
-        insertComputeBarrier();
-      }
-      pushConstants._pad0 = 0u;
-      pushConstants._pad1 = 0u;
-      pushConstants._pad2 = 0u;
-      vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, sprocketPipeline);
-      vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.sprocketDescriptorSet, 0, nullptr);
-      vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
-      vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
-    }
   }
 
   VkPipelineStageFlags hostBarrierSourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;

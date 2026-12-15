@@ -71,7 +71,7 @@ writes back.
 
 | Stage | What happens | Groups |
 |---|---|---|
-| Camera | light is filtered and exposed onto film | Camera Filters, Film, Effects (film gate, light leaks, in-camera dust) |
+| Camera | light is filtered and exposed onto film | Camera Filters, Film, Effects (film gate, light leaks) |
 | Film | dyes form, the film's own contrast sharpens them, grain sits in the emulsion | DIR Couplers, Grain, Halation |
 | Print | an enlarger exposes the negative onto paper, and the paper is developed | Print, Diffusion, Film Plane |
 | Scan | the print is photographed, softened, sharpened and levelled | Scanner |
@@ -380,12 +380,11 @@ stock you chose.
 
 ### Effects
 
-Everything the lens, the camera body and the film handling do to the picture
-beyond the three steps. The group is a hierarchy: *Lens effects*, *Camera body
-effects* and *Film handling and presentation*, each effect a collapsible section
-with its own switch; the rows under a switch stay greyed out until you turn it
-on. Every effect is off by default, and every effect has its own controls rather
-than a second strength multiplier.
+Everything the lens and the camera body do to the picture beyond the three
+steps. The group is a hierarchy: *Lens effects* and *Camera body effects*,
+each effect a collapsible section with its own switch; the rows under a switch
+stay greyed out until you turn it on. Every effect is off by default, and
+every effect has its own controls rather than a second strength multiplier.
 
 **Lens effects** sit in the optical path, after the scan:
 
@@ -449,23 +448,6 @@ than a second strength multiplier.
   comes in, *Type* the archetype (veiled seal, cassette burn, start-of-roll
   flash, hinge streak, full-frame fog), *Seed* a different shape, and the three
   *Colour* rows its colour.
-
-**Film handling and presentation** sit on the film itself:
-
-- *Dust, scratches and hairs*: *Stage* sets when they act. **In-camera**
-  particles sit in the gate and darken the scene before development;
-  **Post-development** scratches abrade the developed emulsion and brighten at
-  the scan; **Both** does each in its own place. *Seed* rearranges them,
-  *Density* and *Size* the dust, *Scratch count* and *Scratch width um* the
-  scratches. *Hairs* adds the few curled hairs stuck in the gate during
-  loading, with their own count and which edge they hug; they only render under
-  the main switch.
-- *Sprocket holes and film edge*: models the film body outside the image the
-  way a border scan records it: the perforations glow with the scanner lamp,
-  the clear rebate transmits it, edge burn glows around the punched holes and
-  the holder reads dark beyond the film edge. *Base density* sets how dense
-  the rebate base is. The image area is untouched, and the canvas has to span
-  the film width for the margins to exist.
 
 ## A sensible order of work
 

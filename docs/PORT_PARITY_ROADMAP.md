@@ -16,10 +16,12 @@
 > `SpektraVulkanRenderer.cpp`), skipping the film texture stages and using its
 > own neutral print weighting. The Effects family is likewise no longer
 > future work: the still-image subset (lens distortion, vignette, bokeh,
-> coma, chromatic aberration, film gate, light leaks, film damage, sprocket
-> holes, film-plane enlarger) shipped in 0.3.0; motion-based features
-> (gate weave, flicker/breathing, timing shift) remain excluded. It is kept
-> as the record of how the scope was reasoned about at the time.
+> coma, chromatic aberration, film gate, light leaks, film-plane enlarger)
+> shipped in 0.3.0; film damage (F2) and sprocket holes (F3) were removed
+> before the tag on 2026-12-15 (see `docs/DEVELOPMENT_PLAN.md` §Out);
+> motion-based features (gate weave, flicker/breathing, timing shift) remain
+> excluded. It is kept as the record of how the scope was reasoned about at
+> the time.
 > Current state: `hosts/ps8bf/README.md` §*Validation status* and
 > §*Locked-scope extras*. The body is kept unmodified as the record of how
 > the scope was reasoned about at the time.

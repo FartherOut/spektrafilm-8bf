@@ -9,7 +9,7 @@ Affinity (by Canva) and other Adobe Photoshop-compatible applications. It
 simulates the full photochemical chain: exposure, film development, print
 exposure, scanner optics and grain, on a Vulkan GPU renderer, plus a family of
 lens and film-body effects (distortion, vignette, bokeh, chromatic aberration,
-coma, Petzval swirl, light leaks, dust and scratches, sprocket holes).
+coma, Petzval swirl, light leaks).
 
 The core framework comes from the spektrafilm project and its darktable
 implementation; the other projects listed below are references and inspiration
@@ -66,7 +66,7 @@ the rolling stops.
 | Grain | Film grain: amount, clumping, granularity, sub-layer scales, per-channel controls. |
 | Scanner | Scanner lens blur, unsharp mask, MTF50, glare, black and white levels. |
 | Camera Filters | UV and IR filtering with the cut-off wavelength. |
-| Effects | Lens effects (vignette, distortion, bokeh, chromatic aberration, coma, Petzval swirl), camera-body effects (film gate, light leaks) and film handling (dust and scratches, sprocket holes). |
+| Effects | Lens effects (vignette, distortion, bokeh, chromatic aberration, coma, Petzval swirl) and camera-body effects (film gate, light leaks). |
 
 Every numeric setting is a slider with an editable number box: hover anything
 for a tooltip naming its default and range, middle- or right-click a slider to
@@ -133,9 +133,6 @@ The lens effects are modelled on published work where it exists:
   (arXiv 2609.04939, ECCV 2026), used for the aperture forward model
   (donut obstruction, energy-conserving kernel normalisation) and the
   cat-eye aperture clip.
-- The film-damage models follow Ivanova, Williamson and Henderson,
-  "Simulating analogue film damage" (Computer Graphics Forum 42(2), arXiv
-  2302.10004), and the AbsoluteDegradation scratch model (arXiv 2607.02131).
 
 The rest of the lens effects are standard lens-design optics with no single
 source paper: Seidel and Zernike aberration theory for the coma, Petzval field

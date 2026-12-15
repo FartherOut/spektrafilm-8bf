@@ -15,7 +15,8 @@ full-frame tile (the renderer tiles internally to fit VRAM).
 > **0.3.0 is in preparation (2026-12-13):** the GPU render path and the Vulkan
 > GUI are the shipped paths (cutover 2026-12-09, validated in Affinity Photo on
 > Windows 11 with a 48 MP frame), the Effects family (E1-E6) and the film-body
-> family (F1-F3) are implemented and wired into the dialog, and the CPU render
+> family (F1: light leaks) are implemented and wired into the dialog, and the
+> CPU render
 > path, the byte-parity harness and the data submodules are retired. The
 > 0.3.0 in-host Windows check is the remaining step before the tag. v0.2.0 was
 > released 2026-12-01; v0.1.0 was signed off in Affinity Photo on Windows 11
@@ -275,11 +276,10 @@ demand (when input arrives or state changes), so an idle dialog costs nothing.
 - **Settings are grouped** into collapsible sections in pipeline order:
   Presets, Colour Management, Engine, Film, DIR Couplers, Print, Film Plane,
   Halation, Diffusion, Grain, Scanner, Camera Filters, Effects. The Effects
-  group is a hierarchy: an "Effects" collapsing header, three category
-  subgroups (*Lens effects*, *Camera body effects*, *Film handling and
-  presentation*), and one collapsible section per effect with an enable
-  checkbox first; the rows under a disabled effect are greyed out with
-  `ImGui::BeginDisabled`.
+  group is a hierarchy: an "Effects" collapsing header, two category
+  subgroups (*Lens effects*, *Camera body effects*), and one collapsible
+  section per effect with an enable checkbox first; the rows under a disabled
+  effect are greyed out with `ImGui::BeginDisabled`.
 - **Theme.** A flat, modern dark/light style; dark is the default. Switch it
   with the *Theme* button in the header or
   `SPEKTRAFILM_GUI_THEME=dark|light`.
@@ -453,23 +453,21 @@ smaller older one).
 The renderer's pass order, in pipeline order:
 
 ```
-film exposure -> [film body in-camera: F1 light leaks, F2 in-camera dust/hairs]
+film exposure -> [film body in-camera: F1 light leaks]
 -> halation -> camera diffusion -> curve develop (H&D)
 -> [DIR coupler blur] -> grain -> print exposure -> print diffusion -> print
 develop -> scan -> [scanner glare/blur/unsharp/finalise]
 -> [E2 distortion warp] -> [E3 bokeh gather, incl. E6 swirl] -> [E4 chromatic
 aberration] -> [E5 coma] -> E1 film gate + vignette
--> [F2 post-development dust] -> [F3 sprocket holes and film edge]
 -> format convert to the output space
 ```
 
 The bracketed stages run only when enabled. The lens passes (E2-E5) are not
 point-wise: each reads the destination through its map into a tile-local
 scratch buffer and a copy-back dispatch returns it, joining the renderer's
-spatial-radius estimate for tiling. The in-camera film-body pass is point-wise
-and acts on the film raw buffer in the exposure domain, between the exposure
-pass and halation/develop; the post-development film-body work and the F3
-overlay run after E1 and before the format convert. Process negative
+spatial-radius estimate for tiling. The in-camera film-body pass (F1 light
+leaks) is point-wise and acts on the film raw buffer in the exposure domain,
+between the exposure pass and halation/develop. Process negative
 (`finalProcessNegative`) skips the exposure block and renders through the
 generated neutral paper weighting.
 
@@ -523,7 +521,7 @@ the most recent update:
       green on Vulkan-less machines; a genuine failure still fails the gate.
 - [x] The headless render test passes on both GPUs of the development machine
       (NVIDIA and AMD), in every mode: copy, full, space, effects, distortion,
-      bokeh, chromatic, coma, swirl and film. It compiles all seventeen GLSL
+      bokeh, chromatic, coma, swirl and film. It compiles all sixteen GLSL
       shaders with `glslc` and regenerates the profile curves from the vendored
       data first, so a shader or data change cannot hide behind a stale
       artefact.

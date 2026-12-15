@@ -440,40 +440,6 @@ struct RenderParams {
   float filmLeakColorG = 0.85f;
   float filmLeakColorB = 0.6f;
 
-  /* --- Film-body effects family (F2: Dust, Scratches and Hairs) -----------
-   * One effect with a stage control: 0 = in-camera, the dust and hairs
-   * occlude the scene light multiplicatively before development; 1 =
-   * post-development, the abrasion brightens the destination additively
-   * (bright = abrasion, dark = contamination, per AbsoluteDegradation,
-   * arXiv 2607.02131); 2 = both. Hairs are quadratic Beziers with a
-   * physical width (30..60 um through the KS-1870 scale); the optional rim
-   * is the diffraction fringe a hair edge throws on the lit side. The
-   * scratch width is in micrometres, mapped to pixels through the same
-   * KS-1870 scale. Defaults off, so an unedited parameter set renders
-   * exactly as before. */
-  bool filmDustEnabled = false;
-  int32_t filmDustStage = 0;            /* 0 in-camera, 1 post-dev, 2 both */
-  int32_t filmDustSeed = 1;             /* particle field seed */
-  float filmDustDensity = 0.0f;         /* dust particle count 0..64 */
-  float filmDustSize = 0.0f;            /* dust size scale 0..1 */
-  int32_t filmScratchCount = 0;         /* post-dev scratches 0..16 */
-  float filmScratchWidthUm = 5.0f;      /* scratch width, micrometres */
-  bool filmHairEnabled = false;
-  int32_t filmHairCount = 0;            /* hairs 0..8 */
-  int32_t filmHairEdge = 0;             /* 0 no rim, 1/2 rim on one side or the other */
-
-  /* --- Film-body effects family (F3: Sprocket Holes and Film Edge) --------
-   * A presentation overlay in the edge margin at the end of the chain,
-   * rendering the transport features of KS-1870 135 (35 mm) still film:
-   * pitch 4.750 mm, perforation 2.794 x 1.981 mm rounded rectangle with a
-   * 0.51 mm corner fillet, about eight perforations spanning the 36 mm
-   * frame length along each edge. The overlay assumes the canvas spans the
-   * film width, as a scan with margins does; pixels inside the image area
-   * are left untouched. Defaults off, so an unedited parameter set renders
-   * exactly as before. */
-  bool filmSprocketEnabled = false;
-  float filmSprocketBaseDensity = 0.0f; /* edge margin tint 0..1 */
-
   GpuRenderTilingMode gpuRenderTiling = GpuRenderTilingMode::LegacyFullFrame;
 };
 

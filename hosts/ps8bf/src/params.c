@@ -360,11 +360,10 @@ void sf_params_init(sf_params_block *b)
   b->swirl_on = 0;
   b->swirl_strength = 0.0f;
 
-  /* Film-body effects family (F1..F3): off by default, so an unedited block
-   * renders exactly as before. The neutral defaults match the renderer's
-   * RenderParams: no leaks, no dust, no sprockets. The leak colour defaults
-   * to the warm tungsten tone a seal leak through the camera back usually
-   * carries. */
+  /* Film-body effects family (F1: Light Leaks): off by default, so an
+   * unedited block renders exactly as before. The neutral default matches the
+   * renderer's RenderParams: no leaks. The leak colour defaults to the warm
+   * tungsten tone a seal leak through the camera back usually carries. */
   b->film_leaks_on = 0;
   b->film_leak_amount = 0.0f;
   b->film_leak_type = 0;
@@ -372,21 +371,6 @@ void sf_params_init(sf_params_block *b)
   b->film_leak_color_r = 1.0f;
   b->film_leak_color_g = 0.85f;
   b->film_leak_color_b = 0.6f;
-
-  b->film_dust_on = 0;
-  b->film_dust_stage = 0;
-  b->film_dust_seed = 1;
-  b->film_dust_density = 0.0f;
-  b->film_dust_size = 0.0f;
-  b->film_scratch_count = 0;
-  b->film_scratch_width_um = 5.0f;
-  b->film_hair_on = 0;
-  b->film_hair_count = 0;
-  b->film_hair_edge = 0;
-
-  b->film_sprocket_on = 0;
-  b->film_sprocket_base_density = 0.0f;
-  b->film_sprocket_reserved = 0;
 }
 
 int sf_params_validate(const sf_params_block *b)
@@ -739,13 +723,9 @@ int sf_params_validate(const sf_params_block *b)
   if(!(b->swirl_strength >= -180.0f && b->swirl_strength <= 180.0f) ||
      !isfinite(b->swirl_strength)) return 119;
 
-  /* Film-body effects family (F1..F3): the flags are 0 or 1; the leak amount,
-   * the dust size and the sprocket base density are 0..1; the leak type is
-   * 0..4 (the five archetypes); the dust density is a particle count 0..64
-   * and the scratch count 0..16, both matching the shader's loop ceilings;
-   * the scratch width is in micrometres (0.5..200, spanning the fine
-   * abrasions up to a deep emulsion lift); the hair edge is 0..2 (no rim or
-   * a rim on one side or the other); the seeds are arbitrary. */
+  /* Film-body effects family (F1: Light Leaks): the flag is 0 or 1; the leak
+   * amount is 0..1; the leak type is 0..4 (the five archetypes); the colour
+   * channels are 0..1; the seed is arbitrary. */
   if(b->film_leaks_on < 0 || b->film_leaks_on > 1) return 120;
   if(!(b->film_leak_amount >= 0.0f && b->film_leak_amount <= 1.0f) ||
      !isfinite(b->film_leak_amount)) return 121;
@@ -756,21 +736,6 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->film_leak_color_g)) return 124;
   if(!(b->film_leak_color_b >= 0.0f && b->film_leak_color_b <= 1.0f) ||
      !isfinite(b->film_leak_color_b)) return 125;
-  if(b->film_dust_on < 0 || b->film_dust_on > 1) return 126;
-  if(b->film_dust_stage < 0 || b->film_dust_stage > 2) return 127;
-  if(!(b->film_dust_density >= 0.0f && b->film_dust_density <= 64.0f) ||
-     !isfinite(b->film_dust_density)) return 128;
-  if(!(b->film_dust_size >= 0.0f && b->film_dust_size <= 1.0f) ||
-     !isfinite(b->film_dust_size)) return 129;
-  if(b->film_scratch_count < 0 || b->film_scratch_count > 16) return 130;
-  if(!(b->film_scratch_width_um >= 0.5f && b->film_scratch_width_um <= 200.0f) ||
-     !isfinite(b->film_scratch_width_um)) return 131;
-  if(b->film_hair_on < 0 || b->film_hair_on > 1) return 132;
-  if(b->film_hair_count < 0 || b->film_hair_count > 8) return 133;
-  if(b->film_hair_edge < 0 || b->film_hair_edge > 2) return 134;
-  if(b->film_sprocket_on < 0 || b->film_sprocket_on > 1) return 135;
-  if(!(b->film_sprocket_base_density >= 0.0f && b->film_sprocket_base_density <= 1.0f) ||
-     !isfinite(b->film_sprocket_base_density)) return 136;
   /* Radial distortion 3, the r^6 term that completes the fit to the measured
    * lensfun profiles; the same +/-10 envelope as k1 and k2. */
   if(!(b->distortion_k3 >= -10.0f && b->distortion_k3 <= 10.0f) ||

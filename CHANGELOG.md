@@ -10,12 +10,12 @@ plug-in) are documented here. The format follows
 The GPU release. The render path and the dialog both moved to Vulkan: the
 compute renderer is a port of the spektrafilm OFX renderer, extended with the
 Effects family (E1-E6: film gate and vignette, lens distortion, bokeh,
-chromatic aberration, coma, Petzval swirl) and the film-body family (F1-F3:
-light leaks, dust and scratches and hairs, sprocket holes and film edge), all
-wired into the dialog. The CPU render path, the byte-parity harness and the
-data submodules are retired; the film data and the ten OFX compute shaders are
-vendored into the tree and the GPU asset tables are generated at build time.
-The project is repositioned as a stand-alone project, not an OFX-parity port.
+chromatic aberration, coma, Petzval swirl) and the film-body family (F1:
+light leaks), all wired into the dialog. The CPU render path, the byte-parity
+harness and the data submodules are retired; the film data and the ten OFX
+compute shaders are vendored into the tree and the GPU asset tables are
+generated at build time. The project is repositioned as a stand-alone project,
+not an OFX-parity port.
 
 ### Added
 
@@ -36,12 +36,9 @@ The project is repositioned as a stand-alone project, not an OFX-parity port.
   and Petzval swirl (E6, extending the E3 pass). Each effect is a collapsible
   section under the new *Effects* group, with an enable checkbox; every effect
   has its own knob, no second global multiplier.
-- **The film-body effects family, F1-F3**: light leaks (five archetypes, seed
-  picks the leak edge), dust, scratches and hairs (in-camera or post-develop,
-  with a hairs rim sub-option) and 135-format sprocket holes and film edge
-  (KS-1870 geometry). The in-camera passes run in the exposure domain before
-  tone response; post-develop scratches are additive at scan; the presentation
-  overlay runs last.
+- **The film-body effects family, F1**: light leaks (five archetypes, seed
+  picks the leak edge). The pass runs in the exposure domain before the tone
+  response, so the H&D curve responds to the leak as scene light.
 - **A built-in lens-profile library**: nine measured stills lenses (vintage
   and modern) from the lensfun database (CC BY-SA 3.0, attribution in
   `THIRD-PARTY-NOTICES.md` section 13) load into a new Lens profile combo at

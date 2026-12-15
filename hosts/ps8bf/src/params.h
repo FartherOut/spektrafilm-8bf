@@ -27,7 +27,7 @@ extern "C" {
 
 /* Four-char tag: 'SFP1'. */
 #define SF_PARAMS_BLOCK_MAGIC 0x31504653u
-#define SF_PARAMS_BLOCK_VERSION 31
+#define SF_PARAMS_BLOCK_VERSION 32
 
 /* Highest halation ceiling the surface accepts, um. The GUI's "Sigma max um"
  * slider stops here and sf_params_validate() rejects anything above it, so the
@@ -335,12 +335,9 @@ typedef struct sf_params_block
   int32_t swirl_on;
   float swirl_strength;            /* rotation at the field edge, degrees (-180..180) */
 
-  /* Film-body effects family (F1: Light Leaks, F2: Dust/Scratches/Hairs,
-   * F3: Sprocket Holes and Film Edge). Defaults off, so an unedited block
-   * renders exactly as before. F1 and F2's in-camera stage act in the
-   * exposure domain, before the film's tone response; F2's post-development
-   * stage lifts the destination additively; F3 is a presentation overlay in
-   * the edge margin at the end of the chain. */
+  /* Film-body effects family (F1: Light Leaks). Defaults off, so an unedited
+   * block renders exactly as before. The leak acts in the exposure domain,
+   * before the film's tone response. */
   int32_t film_leaks_on;
   float film_leak_amount;          /* leak strength 0..1 */
   int32_t film_leak_type;          /* 0 veiled seal, 1 cassette burn,
@@ -351,23 +348,8 @@ typedef struct sf_params_block
   float film_leak_color_g;
   float film_leak_color_b;
 
-  int32_t film_dust_on;
-  int32_t film_dust_stage;         /* 0 in-camera, 1 post-dev, 2 both */
-  int32_t film_dust_seed;          /* particle field seed */
-  float film_dust_density;         /* dust particle count 0..64 */
-  float film_dust_size;            /* dust size scale 0..1 */
-  int32_t film_scratch_count;      /* post-dev scratches 0..16 */
-  float film_scratch_width_um;     /* scratch width, micrometres */
-  int32_t film_hair_on;
-  int32_t film_hair_count;         /* hairs 0..8 */
-  int32_t film_hair_edge;          /* 0 no rim, 1/2 rim on one side or the other */
-
-  int32_t film_sprocket_on;
-  float film_sprocket_base_density; /* edge margin tint 0..1 */
-  int32_t film_sprocket_reserved;   /* reserved: the F3 spare */
-
   /* pad to a fixed, stable size */
-  uint8_t reserved[8];
+  uint8_t reserved[60];
 } sf_params_block;
 
 /* Fill *b with the shared defaults (film/paper indices resolved from

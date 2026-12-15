@@ -216,3 +216,11 @@ Gaps in what we know, phrased as the work that closes them.
   licensed `st2065-2a-2020.csv` / `st2065-2b-2020.csv` were never committed,
   and the data's use was too limited in both the OFX plug-in and this port to
   be worth the licensing effort.
+- **The film-body effects F2 (dust, scratches and hairs) and F3 (sprocket
+  holes and film edge).** Removed 2026-12-15, before the 0.3.0 tag: F2 is not
+  ready for primetime and needs a framework redesign before it can work the
+  way it should, so rather than ship it half-finished it comes out entirely
+  (generator, parameters, GUI section, renderer passes, shaders and test
+  cases); F3 goes with it. The design work is kept in
+  `docs/EFFECTS_FAMILY_REFERENCES.md` as historical reference. F1 light leaks
+  stay.

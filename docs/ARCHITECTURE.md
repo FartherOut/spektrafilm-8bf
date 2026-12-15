@@ -75,26 +75,23 @@ Inside `SpektraVulkanRenderer.cpp`, in pipeline order (bracketed stages run
 only when enabled):
 
 ```
-film exposure -> [film body in-camera: F1 light leaks, F2 in-camera dust/hairs]
+film exposure -> [film body in-camera: F1 light leaks]
 -> halation -> camera diffusion -> curve develop (H&D)
 -> [DIR coupler blur] -> grain -> print exposure -> print diffusion -> print
 develop -> scan -> [scanner glare/blur/unsharp/finalise]
 -> [E2 distortion warp] -> [E3 bokeh gather, incl. E6 swirl] -> [E4 chromatic
 aberration] -> [E5 coma] -> E1 film gate + vignette
--> [F2 post-development dust] -> [F3 sprocket holes and film edge]
 -> format convert to the output space
 ```
 
-- The in-camera film-body pass acts on the film raw buffer in the exposure
-  domain, between the exposure pass and halation/develop: the leak adds light
-  and the dust and hairs occlude it, so the H&D curve responds to the combined
-  exposure. It is point-wise.
+- The in-camera film-body pass (F1 light leaks) acts on the film raw buffer in
+  the exposure domain, between the exposure pass and halation/develop: the
+  leak adds light, so the H&D curve responds to it as scene light. It is
+  point-wise.
 - The lens passes (E2-E5) are not point-wise: each reads the destination
   through its map into a tile-local scratch buffer, and a copy-back dispatch
   returns it. Their displacement joins the renderer's spatial-radius estimate,
   so the internal tiling pads for them.
-- The post-development film-body work (F2 stage 1/2, F3) runs after E1 and
-  before the format convert; both are point-wise.
 - Process negative (`finalProcessNegative`) skips the exposure block and
   renders through the generated neutral paper weighting
   (`makeProcessNegativePaperWeights`), forcing Hanatos 2026 RGB→raw.

@@ -46,8 +46,8 @@ still fails the gate.
 ### 3. `spektra-core/gpu/test/run_render_test.sh` - the render test
 
 From a clean tree it regenerates the profile-curve tables and both float32
-LUTs from the vendored film data, compiles all seventeen GLSL compute shaders
-(the ten vendored OFX shaders plus our own seven effects and film-body
+LUTs from the vendored film data, compiles all sixteen GLSL compute shaders
+(the ten vendored OFX shaders plus our own six effects and film-body
 shaders) with `glslc`, links the dynamic loader + renderer + test, and runs
 every mode against **every usable GPU** in turn, so the path is validated
 across vendors and driver implementations rather than one card. Modes:
@@ -63,7 +63,7 @@ across vendors and driver implementations rather than one card. Modes:
 | `chromatic` | E4 pass (Chromatic Aberration) |
 | `coma` | E5 pass (Coma) |
 | `swirl` | E6 pass (Petzval swirl, extends the E3 Bokeh pass) |
-| `film` | F1-F3 (light leaks; dust/scratches/hairs; sprocket holes and film edge) |
+| `film` | F1 (light leaks) |
 
 The default is `full`; name one mode to run just that one. Like the smoke
 tests it skips (exit 0) with no Vulkan loader or compute device; a genuine
