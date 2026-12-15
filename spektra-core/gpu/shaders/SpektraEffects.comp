@@ -12,7 +12,7 @@
  * affect flag on, that effect measures its radial geometry from the gate
  * (the vignette falls off across it here and is clipped to it; E2 to E5
  * anchor their profiles to the gate rect the renderer publishes at
- * indices 89..91, chromatic aberration always, the rest per flag).
+ * indices 76..78, chromatic aberration always, the rest per flag).
  *
  * Vignette: a radial darkening combining the darktable superellipse falloff,
  * the lensfun cos^4 natural falloff driven by focal length, mechanical
@@ -138,6 +138,10 @@ void main() {
 
   /* --- Film gate ---------------------------------------------------------- */
   float gateCoverage = 1.0;
+  /* Hard geometric boundary (1 inside, 0 outside), ignoring the softness
+   * feather: the vignette clip follows this, the mask feather follows
+   * gateCoverage. */
+  float gateInside = 1.0;
   const bool gateEnabled = flag(kFilmGateEnabled);
   const int gateRatioIndex = int(f(kFilmGateRatio) + 0.5);
   bool gateWorld = false; /* a valid ratio: the gate rect is the image area */
@@ -175,8 +179,9 @@ void main() {
      * A zero softness gives a hard edge; smoothstep with coincident edges is
      * undefined in GLSL, so that case falls back to a step. */
     const float feather = max(f(kFilmGateSoftness), 0.0) * min(gateW, gateH) * 0.25;
+    gateInside = sdf <= 0.0 ? 1.0 : 0.0;
     if (feather <= 1e-5) {
-      gateCoverage = sdf <= 0.0 ? 1.0 : 0.0;
+      gateCoverage = gateInside;
     } else {
       gateCoverage = clamp(1.0 - smoothstep(-feather, feather, sdf), 0.0, 1.0);
     }
@@ -255,9 +260,12 @@ void main() {
     vignetteWeight = clamp(vignetteWeight, 0.0, 1.0);
 
     /* The gate's affect-Vignette flag also clips the vignette to the gate
-     * region, so it never spills into the margin. */
+     * region, so it never spills into the margin. The clip follows the hard
+     * geometric boundary, not the feathered mask: the softness band feathers
+     * the black-outside mask only, and must not suppress the vignette near
+     * the edge (that would leave an un-vignetted frame inside the gate). */
     if (gateEnabled && flag(kFilmGateAffectVignette)) {
-      vignetteWeight *= gateCoverage;
+      vignetteWeight *= gateInside;
     }
 
     /* Apply the darkening. The destination is display-encoded here, matching

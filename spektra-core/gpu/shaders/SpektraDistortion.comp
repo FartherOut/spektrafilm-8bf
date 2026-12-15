@@ -42,7 +42,7 @@ const float PI = 3.14159265358979323846;
 
 /* Distortion parameter indices, extending the E1 effects buffer (0..20).
  * Booleans are stored as 0.0 / 1.0 and the type index as a float so the
- * buffer stays homogeneous. The gate world rect lives at 89..91 (active
+ * buffer stays homogeneous. The gate world rect lives at 76..78 (active
  * flag, half width and half height in pixels, centred on the frame). */
 const uint kDistortionEnabled = 21u;
 const uint kDistortionType = 22u;      /* 0 Nuke radial, 1..5 fisheye */

@@ -122,6 +122,12 @@ not an OFX-parity port.
   mid-tone step gives, and the band is two-sided rather than a light-side rim
   alone. A dated update in `ROADMAP.md` and the findings doc record the
   correction; the diagnosis it qualifies is unchanged.
+- The gate-as-world vignette with a soft gate edge: the vignette was clipped
+  by the feathered mask, so a band inside the gate came back without the
+  vignette reaching the boundary. It is now clipped at the gate's hard
+  geometric boundary; the softness feathers the black-outside mask only. The
+  render test asserts the darkening reaches the gate edge with the soft edge
+  on.
 
 ### Removed
 

@@ -688,7 +688,11 @@ bool runSpacePreservingRender(const char *resourceDir) {
  *   vignette full-strength circular vignette (amount 1, midpoint 0, softness
  *            1). The corners sit at the end of the falloff and must darken
  *            relative to both the baseline and the frame centre, which sits at
- *            the start of the falloff and must stay put. */
+ *            the start of the falloff and must stay put.
+ *   gate world + gate softness
+ *            the vignette with the gate as its world (hard edge, then a soft
+ *            edge): it must deepen towards the gate boundary and the softness
+ *            feather must not suppress it near the edge. */
 bool runEffectsRender(const char *resourceDir) {
   spektrafilm::VulkanRenderer renderer;
   if (!renderer.isAvailable()) {
@@ -872,6 +876,60 @@ bool runEffectsRender(const char *resourceDir) {
   }
   std::printf("  gate world OK (near gate edge %g < frame-world %g)\n", gateVigNearEdge,
               frameVigNearEdge);
+
+  /* --- Gate softness must not suppress the vignette near the gate edge. ---
+   * Same square gate and vignette as above, but with a soft edge (softness
+   * 0.4 -> a 4.8 px feather band around the boundary). The vignette's
+   * darkening is strongest at the gate boundary, so the columns just inside
+   * it (x = 54..55, deep in the feather band) must come out darker than a
+   * block further inside (x = 46..49, beyond the feather). Clipping by the
+   * feathered mask instead of the hard boundary would suppress the vignette
+   * by half or more in those columns and invert this comparison. */
+  {
+    spektrafilm::RenderParams p;
+    p.filmGateEnabled = true;
+    p.filmGateRatio = 2; /* Square, 1:1 */
+    p.filmGateBlackOutside = true;
+    p.filmGateSoftness = 0.4f;
+    p.vignetteEnabled = true;
+    p.vignetteAmount = 1.0f;
+    p.vignetteRoundness = 1.0f; /* circular */
+    p.vignetteMidpoint = 0.0f;
+    p.vignetteSoftness = 1.0f;
+    if (!renderWith(p, gateVignetted, "gate vignette soft")) {
+      return false;
+    }
+    if (const char *dump = std::getenv("SPEKTRAFILM_DUMP_PPM"); dump != nullptr && *dump != '\0') {
+      char path[512];
+      std::snprintf(path, sizeof(path), "%s.softgate", dump);
+      std::FILE *f = std::fopen(path, "wb");
+      if (f == nullptr) {
+        std::fprintf(stderr, "cannot open PPM dump %s\n", path);
+        return false;
+      }
+      std::fprintf(f, "P6\n%d %d\n255\n", width, height);
+      for (size_t i = 0; i < gateVignetted.size(); i += 4) {
+        unsigned char px[3];
+        for (int c = 0; c < 3; ++c) {
+          const float v = gateVignetted[i + static_cast<size_t>(c)];
+          const float clamped = std::min(std::max(v, 0.0f), 1.0f);
+          px[c] = static_cast<unsigned char>(lroundf(clamped * 255.0f));
+        }
+        std::fwrite(px, 1, 3, f);
+      }
+      std::fclose(f);
+      std::printf("  soft-gate vignette dump written to %s\n", path);
+    }
+  }
+  const double softNearEdge = blockMean(gateVignetted, 54, height / 2 - 4, 2, 8);
+  const double softInner = blockMean(gateVignetted, 46, height / 2 - 4, 4, 8);
+  if (!(softNearEdge < softInner - 0.02)) {
+    std::fprintf(stderr,
+                 "gate softness suppressed the vignette near the gate edge (near %g, inner %g)\n",
+                 softNearEdge, softInner);
+    return false;
+  }
+  std::printf("  gate softness OK (near edge %g < inner %g)\n", softNearEdge, softInner);
 
   std::printf("effects render OK\n");
   (void)resourceDir;
