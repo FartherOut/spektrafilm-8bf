@@ -222,10 +222,11 @@ void sf_params_init(sf_params_block *b)
   b->scan_glare_roughness = 0.7f;
   b->scan_glare_blur = 0.5f;
 
-  /* DIR chroma gammas are 0 = "keep the stock's own fitted coefficients"; the
-   * print filtration and preflash are neutral at 0; the halation weights are -1
-   * = "keep the stock's own"; the scanner black/white point matches the
-   * renderer's own defaults (both corrections on, 0.01/0.98). */
+  /* DIR chroma gammas are 0 = "renderer default" (which now carries the
+   * reference DirCouplersParams values); the print filtration and preflash
+   * are neutral at 0; the halation weights are -1 = "keep the stock's own";
+   * the scanner black/white corrections default off, matching the reference
+   * ScannerParams (levels 0.01/0.98 are only used when enabled). */
   b->dir_gamma_same[0] = b->dir_gamma_same[1] = b->dir_gamma_same[2] = 0.0;
   b->dir_gamma_r_gb[0] = b->dir_gamma_r_gb[1] = 0.0;
   b->dir_gamma_g_rb[0] = b->dir_gamma_g_rb[1] = 0.0;
@@ -240,8 +241,8 @@ void sf_params_init(sf_params_block *b)
   b->halation_first_sigma_um[0] = b->halation_first_sigma_um[1] =
       b->halation_first_sigma_um[2] = -1.0;
   b->halation_sigma_max_um = -1.0;
-  b->scan_black_correction = 1;
-  b->scan_white_correction = 1;
+  b->scan_black_correction = 0;
+  b->scan_white_correction = 0;
   b->scan_black_level = 0.01;
   b->scan_white_level = 0.98;
   b->film_push_pull_stops = 0.0;
