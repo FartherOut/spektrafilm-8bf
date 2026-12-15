@@ -59,6 +59,16 @@
  *                     response of a busy scene, and keeps the exposure-domain
  *                     work away from the print simulation's flat near-white
  *                     response), all staying finite.
+ *   grainprobe       visual probe for the grain models: renders one textured
+ *                     scene with grain off, preview, production and synthesis,
+ *                     prints the grain rms against the grain-off baseline and
+ *                     writes PPMs for visual inspection.
+ *   bokehprobe       visual probe for the lens presets: renders a field of
+ *                     small bright highlights with the melt and swirl numbers
+ *                     of the Petzval profile and writes PPMs for comparison.
+ *   comaprobe        visual probe for the coma pass: renders a night-light
+ *                     field and a soft photo-like field with the coma pass off
+ *                     and at the slider ceiling, and writes PPMs.
  *
  * A "devices" mode is also available: it enumerates the compute-capable physical
  * devices and prints their indices in the renderer's enumeration order. The
@@ -2658,6 +2668,136 @@ bool runBokehProbe(const char *resourceDir) {
   return ok;
 }
 
+/* Coma probe: renders two scenes with the coma pass off and at the slider
+ * ceiling, and writes PPMs. The night scene is a field of small bright lights
+ * (the feature coma is most visible on); the photo scene is a soft mid-contrast
+ * field (the case where coma is a subtle edge smear). */
+bool runComaProbe(const char *resourceDir) {
+  (void)resourceDir;
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  auto renderWith = [&](const std::vector<float> &source, int width, int height,
+                        const spektrafilm::RenderParams &params,
+                        std::vector<float> &out) -> bool {
+    std::vector<float> destination(source.size(), 0.0f);
+    spektrafilm::ImageView src{};
+    src.data = source.data();
+    src.width = width;
+    src.height = height;
+    src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    src.components = 4;
+    src.bytesPerComponent = 4;
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "coma probe failed: %s\n", renderer.lastError().c_str());
+      return false;
+    }
+    out = std::move(destination);
+    return true;
+  };
+
+  auto writePpm = [&](const std::vector<float> &img, int width, int height,
+                      const char *name) -> bool {
+    const std::string path = std::string(getenv("SPEKTRAFILM_PROBE_OUT") ?
+      getenv("SPEKTRAFILM_PROBE_OUT") : "/tmp") + "/" + name + ".ppm";
+    std::FILE *file = std::fopen(path.c_str(), "wb");
+    if (file == nullptr) return false;
+    std::fprintf(file, "P6\n%d %d\n255\n", width, height);
+    for (size_t i = 0; i < img.size(); i += 4) {
+      unsigned char rgb[3];
+      for (int c = 0; c < 3; ++c) {
+        const float v = img[i + c];
+        const float srgb = v <= 0.0031308f ? v * 12.92f
+          : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f;
+        rgb[c] = static_cast<unsigned char>(srgb <= 0.0f ? 0.0f :
+          (srgb >= 1.0f ? 255.0f : srgb * 255.0f));
+      }
+      std::fwrite(rgb, 1, 3, file);
+    }
+    std::fclose(file);
+    std::printf("coma probe wrote %s\n", path.c_str());
+    return true;
+  };
+
+  const int width = 1600, height = 1200;
+
+  /* Night scene: small bright lights on a dark field, denser towards the edge. */
+  std::vector<float> night;
+  night.assign(static_cast<size_t>(width) * height * 4, 0.01f);
+  const int cols = 10, rows = 8;
+  for (int gy = 0; gy < rows; ++gy) {
+    for (int gx = 0; gx < cols; ++gx) {
+      const float cx = (float)(gx + 0.5) / cols * width;
+      const float cy = (float)(gy + 0.5) / rows * height;
+      for (int y = (int)cy - 6; y <= (int)cy + 6; ++y) {
+        for (int x = (int)cx - 6; x <= (int)cx + 6; ++x) {
+          if (x < 0 || y < 0 || x >= width || y >= height) continue;
+          const float dx = x - cx, dy = y - cy;
+          const float g = std::exp(-(dx * dx + dy * dy) / (2.0f * 1.5f * 1.5f));
+          float *px = &night[(static_cast<size_t>(y) * width + x) * 4];
+          px[0] = std::max(px[0], g);
+          px[1] = std::max(px[1], g);
+          px[2] = std::max(px[2], g);
+        }
+      }
+    }
+  }
+
+  /* Photo scene: a soft mid-contrast field with broad tonal structure and one
+   * moderately bright patch, the case where coma is a subtle edge smear. */
+  std::vector<float> photo;
+  photo.assign(static_cast<size_t>(width) * height * 4, 0.0f);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const float u = static_cast<float>(x) / static_cast<float>(width - 1);
+      const float v = static_cast<float>(y) / static_cast<float>(height - 1);
+      const float value = 0.35f + 0.15f * u + 0.08f * std::sin(6.0f * u) * std::cos(5.0f * v);
+      const float dx = u - 0.7f, dy = v - 0.3f;
+      const float patch = std::exp(-(dx * dx + dy * dy) / 0.02f);
+      const float lum = std::min(value + 0.4f * patch, 1.0f);
+      float *px = &photo[(static_cast<size_t>(y) * width + x) * 4];
+      px[0] = lum;
+      px[1] = lum * 0.9f;
+      px[2] = lum * 0.8f;
+      px[3] = 1.0f;
+    }
+  }
+
+  spektrafilm::RenderParams off;
+  off.inputColorSpace = spektrafilm::ColorSpace::LinearRec709;
+  off.outputColorSpace = spektrafilm::ColorSpace::LinearRec709;
+
+  spektrafilm::RenderParams on = off;
+  on.comaEnabled = true;
+  on.comaAmount = 1.0f;
+  on.comaRadius = 64.0f;   /* the slider ceiling */
+  on.comaFieldPower = 1.0f;
+  on.comaOnset = 0.0f;
+
+  std::vector<float> out;
+  bool ok = true;
+  ok &= renderWith(night, width, height, off, out) && writePpm(out, width, height, "coma_night_off");
+  ok &= renderWith(night, width, height, on, out) && writePpm(out, width, height, "coma_night_on");
+  ok &= renderWith(photo, width, height, off, out) && writePpm(out, width, height, "coma_photo_off");
+  ok &= renderWith(photo, width, height, on, out) && writePpm(out, width, height, "coma_photo_on");
+  return ok;
+}
+
 int main(int argc, char **argv) {
   const char *mode = (argc > 1) ? argv[1] : "copy";
   const bool full = std::strcmp(mode, "full") == 0;
@@ -2673,6 +2813,7 @@ int main(int argc, char **argv) {
   const bool processneg = std::strcmp(mode, "processneg") == 0;
   const bool grainprobe = std::strcmp(mode, "grainprobe") == 0;
   const bool bokehprobe = std::strcmp(mode, "bokehprobe") == 0;
+  const bool comaprobe = std::strcmp(mode, "comaprobe") == 0;
 
   /* Point the renderer at a resource directory when the caller has not. The
    * driver always sets SPEKTRAFILM_RESOURCE_DIR to its build directory; this
@@ -2736,6 +2877,8 @@ int main(int argc, char **argv) {
     ok = runGrainProbe(resourceDir);
   } else if (bokehprobe) {
     ok = runBokehProbe(resourceDir);
+  } else if (comaprobe) {
+    ok = runComaProbe(resourceDir);
   } else {
     /* The copy path is selected by the renderer through this env flag. */
     envSet("SPEKTRAFILM_VULKAN_COPY_PASS", "1");
