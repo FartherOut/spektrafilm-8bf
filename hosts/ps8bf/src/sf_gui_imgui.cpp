@@ -1165,10 +1165,13 @@ static const sf_lens_profile SF_LENS_PROFILES[] = {
    * concave best-focus surface of the basic configuration, which the COMSOL
    * Petzval tutorial states it invariably has: the off-axis blur is an
    * ellipse stretched tangentially, the carrier of the swirl in real
-   * portraits. Replica diaphragm: eight blades. */
+   * portraits. Replica diaphragm: eight blades. The edge is kept crisp
+   * (0.05 softness) and the stretch moderate (0.45): a wide feather or a
+   * strong stretch smears the blade scallops and the cat's-eye tips into
+   * smooth dashes, and the real lens shows their jaggedness. */
   { 0.0f, 0.0f, 0.0f, 1.0f,
     1, 0.60f, 0.45f, 0.90f, 0.60f, 1.0000f,
-    0, 0.0f, 0.0f, 1, 8, 0.70f, 135.0f, 48.0f, 0.25f, 0.85f },
+    0, 0.0f, 0.0f, 1, 8, 0.85f, 135.0f, 48.0f, 0.05f, 0.45f },
 };
 
 #define SF_LENS_PROFILE_COUNT ((int)(sizeof SF_LENS_PROFILES / sizeof SF_LENS_PROFILES[0]))

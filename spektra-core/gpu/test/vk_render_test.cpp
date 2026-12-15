@@ -2542,6 +2542,122 @@ bool runGrainProbe(const char *resourceDir) {
   return ok;
 }
 
+/* Lens-preset probe: renders a field of small bright highlights (the bokeh
+ * witnesses a portrait background has) with the melt and swirl numbers of a
+ * lens profile, at production and supersampled-preview resolutions, and
+ * writes PPMs for visual inspection. The variants bracket the Petzval
+ * profile's aperture edge, astigmatic stretch and cat's-eye strength, which
+ * is the pair of numbers that decides whether the blade scallops and the
+ * cat's-eye tips survive as jaggedness or smear into smooth dashes. */
+bool runBokehProbe(const char *resourceDir) {
+  (void)resourceDir;
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  auto renderScene = [&](int width, int height, const char *name,
+                         bool swirlOn, float softness, float astig,
+                         float swirlStrength, float catEye) -> bool {
+    std::vector<float> source;
+    source.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0.02f);
+    /* A quincunx-style scatter of small bright highlights: 3 px sigma Gaussians
+     * on a dark field, denser towards the edges like a real background. */
+    const int cols = 9, rows = 7;
+    for (int gy = 0; gy < rows; ++gy) {
+      for (int gx = 0; gx < cols; ++gx) {
+        const float cx = (float)(gx + 0.5) / cols * width;
+        const float cy = (float)(gy + 0.5) / rows * height;
+        const int rad = 12;
+        for (int y = (int)cy - rad; y <= (int)cy + rad; ++y) {
+          for (int x = (int)cx - rad; x <= (int)cx + rad; ++x) {
+            if (x < 0 || y < 0 || x >= width || y >= height) continue;
+            const float dx = x - cx, dy = y - cy;
+            const float g = std::exp(-(dx * dx + dy * dy) / (2.0f * 3.0f * 3.0f));
+            float *px = &source[(static_cast<size_t>(y) * width + x) * 4];
+            px[0] = std::max(px[0], g);
+            px[1] = std::max(px[1], g * 0.95f);
+            px[2] = std::max(px[2], g * 0.85f);
+          }
+        }
+      }
+    }
+
+    spektrafilm::RenderParams params;
+    params.inputColorSpace = spektrafilm::ColorSpace::LinearRec709;
+    params.outputColorSpace = spektrafilm::ColorSpace::LinearRec709;
+    params.bokehEnabled = true;
+    params.bokehRadius = 48.0f;      /* Petzval profile: 48 px peak defocus */
+    params.bokehFieldPower = 2.0f;   /* renderer default radial profile */
+    params.bokehBlades = 8;          /* Petzval replica diaphragm */
+    params.bokehCurvature = 0.0f;    /* straight blades */
+    params.bokehCatEye = catEye;     /* Petzval profile: 0.70 */
+    params.bokehSoftness = softness; /* Petzval profile: 0.25 */
+    params.swirlEnabled = swirlOn;
+    params.swirlStrength = swirlStrength; /* Petzval profile: 135 deg */
+    params.astigStrength = astig;          /* Petzval profile: 0.85 */
+
+    std::vector<float> destination(source.size(), 0.0f);
+    spektrafilm::ImageView src{};
+    src.data = source.data();
+    src.width = width;
+    src.height = height;
+    src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    src.components = 4;
+    src.bytesPerComponent = 4;
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "bokeh probe (%s) failed: %s\n", name,
+        renderer.lastError().c_str());
+      return false;
+    }
+
+    const std::string path = std::string(getenv("SPEKTRAFILM_PROBE_OUT") ?
+      getenv("SPEKTRAFILM_PROBE_OUT") : "/tmp") + "/" + name + ".ppm";
+    std::FILE *file = std::fopen(path.c_str(), "wb");
+    if (file == nullptr) return false;
+    std::fprintf(file, "P6\n%d %d\n255\n", width, height);
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      unsigned char rgb[3];
+      for (int c = 0; c < 3; ++c) {
+        const float v = destination[i + c];
+        const float srgb = v <= 0.0031308f ? v * 12.92f
+          : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f;
+        rgb[c] = static_cast<unsigned char>(srgb <= 0.0f ? 0.0f :
+          (srgb >= 1.0f ? 255.0f : srgb * 255.0f));
+      }
+      std::fwrite(rgb, 1, 3, file);
+    }
+    std::fclose(file);
+    std::printf("bokeh probe wrote %s\n", path.c_str());
+    return true;
+  };
+
+  bool ok = true;
+  /* Production resolution with the current Petzval profile numbers. */
+  ok &= renderScene(1600, 1200, "petzval_prod", true, 0.05f, 0.45f, 135.0f, 0.85f);
+  /* The previous profile numbers: the wide feather and strong stretch that
+   * smeared the blade scallops into smooth dashes. */
+  ok &= renderScene(1600, 1200, "petzval_old", true, 0.25f, 0.85f, 135.0f, 0.70f);
+  /* Isolation: minimum softness, no swirl/astig, eight straight blades. */
+  ok &= renderScene(1600, 1200, "petzval_iso", false, 0.01f, 0.0f, 0.0f, 0.0f);
+  /* Supersampled preview resolution (2x) with the current numbers. */
+  ok &= renderScene(3200, 2400, "petzval_super", true, 0.05f, 0.45f, 135.0f, 0.85f);
+  return ok;
+}
+
 int main(int argc, char **argv) {
   const char *mode = (argc > 1) ? argv[1] : "copy";
   const bool full = std::strcmp(mode, "full") == 0;
@@ -2556,6 +2672,7 @@ int main(int argc, char **argv) {
   const bool film = std::strcmp(mode, "film") == 0;
   const bool processneg = std::strcmp(mode, "processneg") == 0;
   const bool grainprobe = std::strcmp(mode, "grainprobe") == 0;
+  const bool bokehprobe = std::strcmp(mode, "bokehprobe") == 0;
 
   /* Point the renderer at a resource directory when the caller has not. The
    * driver always sets SPEKTRAFILM_RESOURCE_DIR to its build directory; this
@@ -2617,6 +2734,8 @@ int main(int argc, char **argv) {
     ok = runProcessNegativeRender(resourceDir);
   } else if (grainprobe) {
     ok = runGrainProbe(resourceDir);
+  } else if (bokehprobe) {
+    ok = runBokehProbe(resourceDir);
   } else {
     /* The copy path is selected by the renderer through this env flag. */
     envSet("SPEKTRAFILM_VULKAN_COPY_PASS", "1");

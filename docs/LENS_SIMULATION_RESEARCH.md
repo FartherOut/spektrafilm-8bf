@@ -327,11 +327,14 @@ designs supplied as reference material:
   tangential orientation.
 
 The profile therefore leaves E2 at identity (the design is well corrected for
-distortion), sets E3 to a strong melt (radius 48 px, softness 0.25, eight
-replica blades, cat's-eye 0.70), E6 swirl at 135 deg of edge rotation with
-astigmatic stretch 0.85 (tangential elongation e = 1 + astig * 8 * r^2,
+distortion), sets E3 to a strong melt (radius 48 px, softness 0.05, eight
+replica blades, cat's-eye 0.85), E6 swirl at 135 deg of edge rotation with
+astigmatic stretch 0.45 (tangential elongation e = 1 + astig * 8 * r^2,
 area-preserving), and E1 to a progressive falloff (amount 0.60, midpoint 0.45,
-softness 0.90, mechanical 0.60, edge darkening 1.0). The wide f/2.4-to-f/2.8 cone means the natural cos⁴
+softness 0.90, mechanical 0.60, edge darkening 1.0). The edge is kept crisp
+and the stretch moderate because a wide feather or a strong stretch smears
+the blade scallops and the cat's-eye tips into smooth dashes; the real lens
+shows their jaggedness. The wide f/2.4-to-f/2.8 cone means the natural cos⁴
 falloff is negligible (0.95 at 9 deg), so the mechanical clip carries the
 corners, as in the reference portraits.
 
