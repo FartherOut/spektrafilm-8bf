@@ -347,7 +347,9 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->scannerBlackLevel = static_cast<float>(b->scan_black_level);
   out->scannerWhiteLevel = static_cast<float>(b->scan_white_level);
   out->scannerMtf50LpMm = static_cast<float>(b->scan_mtf50_lpmm);
+  out->scannerLensBlurPx = static_cast<float>(b->scan_blur);
   out->scannerUnsharpRadiusUm = static_cast<float>(b->scan_usm_radius_um);
+  out->scannerUnsharpRadiusPx = static_cast<float>(b->scan_usm_sigma);
   out->scannerUnsharpAmount = b->scan_usm_amount;
   out->glarePercent = b->glare_percent;
   out->glareRoughness = b->scan_glare_roughness;
@@ -471,7 +473,7 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
    * The host's legacy sim-build grain scales (grain_blur, grain_granularity,
    * grain_uniformity, grain_sublayer_scale, grain_density_min, grain_dye_cloud,
    * grain_usm_*) and the host-only fields (scan_film, lut_steps, pixel_um,
-   * input_profile_auto, input_custom_*, halation_sigma_max_um, scan_blur,
-   * print_auto_exposure, auto_exposure_ev) have no renderer counterpart and are
-   * deliberately not projected. */
+   * input_profile_auto, input_custom_*, halation_sigma_max_um,
+   * print_auto_exposure, auto_exposure_ev) have no renderer counterpart and
+   * are deliberately not projected. */
 }

@@ -1608,6 +1608,20 @@ uint32_t estimateDistortionWarpRadiusPx(
   return static_cast<uint32_t>(capped);
 }
 
+/* The scanner lens blur takes its sigma from MTF50 when set, else from the
+ * pixel-domain knob; the unsharp takes its radius from micrometres when set,
+ * else from the pixel-domain knob. Shared so the path gates and the frame
+ * float fills cannot drift apart. */
+bool scannerBlurRequested(const RenderParams &params) {
+  return params.scannerMtf50LpMm > 0.0f || params.scannerLensBlurPx > 0.0f;
+}
+
+bool scannerUnsharpRequested(const RenderParams &params) {
+  return (params.scannerUnsharpRadiusUm > 0.0f ||
+          params.scannerUnsharpRadiusPx > 0.0f) &&
+         params.scannerUnsharpAmount > 0.0f;
+}
+
 uint32_t estimateVulkanTileOverlap(
   const RenderParams &params, uint32_t fullWidth, uint32_t fullHeight
 ) {
@@ -1662,8 +1676,7 @@ uint32_t estimateVulkanTileOverlap(
       !rcmOutput &&
       params.scannerEnabled &&
       ((params.glarePercent > 0.0f && params.glareBlur > 0.0f) ||
-       params.scannerMtf50LpMm > 0.0f ||
-       (params.scannerUnsharpRadiusUm > 0.0f && params.scannerUnsharpAmount > 0.0f))) {
+       scannerBlurRequested(params) || scannerUnsharpRequested(params))) {
     overlap += kVulkanSpatialEffectRadiusPx;
   }
   if (params.distortionEnabled) {
@@ -1778,9 +1791,7 @@ uint64_t estimateTiledWorkingSetBytes(
   const bool scannerPostPath =
     finalPostProcessPath && !rcmOutput && params.scannerEnabled &&
     ((params.glarePercent > 0.0f && params.glareBlur > 0.0f) ||
-     params.scannerMtf50LpMm > 0.0f ||
-     (params.scannerUnsharpRadiusUm > 0.0f &&
-      params.scannerUnsharpAmount > 0.0f));
+     scannerBlurRequested(params) || scannerUnsharpRequested(params));
   const bool printGlarePath =
     printScanPassEnabled && printLikeFinalPath && !rcmOutput &&
     params.scannerEnabled && params.glarePercent > 0.0f;
@@ -5652,15 +5663,14 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     finalPostProcessPath &&
     !rcmOutput &&
     params.scannerEnabled &&
-    params.scannerMtf50LpMm > 0.0f;
+    scannerBlurRequested(params);
   const bool scannerUnsharpPath =
     scannerPostFeatureEnabled &&
     printScanPassEnabled &&
     finalPostProcessPath &&
     !rcmOutput &&
     params.scannerEnabled &&
-    params.scannerUnsharpRadiusUm > 0.0f &&
-    params.scannerUnsharpAmount > 0.0f;
+    scannerUnsharpRequested(params);
   const bool scannerPostPath = printGlarePath || scannerBlurPath || scannerUnsharpPath;
   const bool grainFeatureEnabled =
     envFlagEnabledOrDefault("SPEKTRAFILM_VULKAN_GRAIN_PASS", true) && params.grainEnabled && !finalProcessNegative;
@@ -6159,8 +6169,14 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     frameFloats[34] = halationFirstSigmaR;
     frameFloats[35] = halationFirstSigmaG;
     frameFloats[36] = halationFirstSigmaB;
-    frameFloats[37] = scannerSigmaUmFromMtf50(params.scannerMtf50LpMm) / std::max(filmPixelSizeUm, 1.0e-6f);
-    frameFloats[38] = std::max(params.scannerUnsharpRadiusUm, 0.0f) / std::max(filmPixelSizeUm, 1.0e-6f);
+    frameFloats[37] = (params.scannerMtf50LpMm > 0.0f
+                           ? scannerSigmaUmFromMtf50(params.scannerMtf50LpMm)
+                           : std::max(params.scannerLensBlurPx, 0.0f)) /
+                      std::max(filmPixelSizeUm, 1.0e-6f);
+    frameFloats[38] = (params.scannerUnsharpRadiusUm > 0.0f
+                           ? params.scannerUnsharpRadiusUm
+                           : std::max(params.scannerUnsharpRadiusPx, 0.0f)) /
+                      std::max(filmPixelSizeUm, 1.0e-6f);
     frameFloats[39] = params.scannerUnsharpAmount;
     frameFloats[40] = params.glarePercent;
     frameFloats[41] = params.glareRoughness;

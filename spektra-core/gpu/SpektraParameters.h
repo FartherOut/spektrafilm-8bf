@@ -289,7 +289,9 @@ struct RenderParams {
   float glareRoughness = 0.7f;
   float glareBlur = 0.5f;
   float scannerMtf50LpMm = 60.0f;
+  float scannerLensBlurPx = 0.0f;
   float scannerUnsharpRadiusUm = 5.0f;
+  float scannerUnsharpRadiusPx = 0.0f;
   float scannerUnsharpAmount = 0.7f;
 
   /* --- Effects family (E1: Film Gate + Vignette) --------------------------

@@ -2344,8 +2344,8 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   {
     ImGui::PushID("Scanner");
     sf_row_f("Optical blur px", &b->scan_blur, 0.0f, 20.0f, 0.0f, "%.3f",
-             "Gaussian blur of the scanner lens; 0 bypasses optical blur. "
-             "Default 0.", &changed);
+             "Gaussian blur of the scanner lens, in pixels; used when MTF50 is "
+             "0 (MTF50 takes precedence when both are set). Default 0.", &changed);
     sf_row_f("Unsharp radius px", &b->scan_usm_sigma, 0.0f, 20.0f, 0.0f, "%.3f",
              "Scanner unsharp-mask radius, in pixels. Default 0.", &changed);
     sf_row_f("Unsharp amount", &b->scan_usm_amount, 0.0f, 4.0f, 0.0f, "%.3f",
