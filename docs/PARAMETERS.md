@@ -151,7 +151,7 @@ three never pass a slider, which is why one clamp is not enough.
    | 100-107 | E4 chromatic aberration: flag; lateral/axial amounts, radii, field powers, edge bias, tangential, purple fringe, colour blur, mix finite |
    | 108-117 | E5 coma: flags 0/1 (on, shared pupil); amount/field power/onset/orientation/tangential spread/rgb scale/radius/mix finite |
    | 118-119 | E6 Petzval swirl: flag 0/1; strength finite |
-   | 120-125 | F1 light leaks: flag; amount finite; type 0..4; colour r/g/b finite |
+   | 120-125 | F1 light leaks: flag; amount finite; type 0..6; colour r/g/b finite (the tint over the seed-driven palette) |
    | 137 | E2 `distortion_k3` -10..10, finite (the r^6 radial term; the same envelope as k1/k2) |
    | 138 | E6 astigmatism: `astig_strength` 0..1, finite (the tangential stretch of the off-axis blur) |
 

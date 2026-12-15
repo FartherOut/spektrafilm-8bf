@@ -477,7 +477,7 @@ static const char *const SF_HALATION_PROFILE_LABELS[] = {
 
 /* Effects family combo sets (the Effects hierarchy, docs/DEVELOPMENT_PLAN.md
  * item 18). The gate ratio set is the aspect-ratio table decided 2026-12-10
- * (docs/EFFECTS_FAMILY_REFERENCES.md); the leak archetypes are the five F1
+ * (docs/EFFECTS_FAMILY_REFERENCES.md); the leak archetypes are the seven F1
  * failure modes. */
 static const char *const SF_GATE_RATIO_LABELS[] = {
   "Original", "35mm (3:2)", "Square (1:1)", "4x5 (5:4)", "Academy (1.37:1)",

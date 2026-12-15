@@ -44,7 +44,9 @@ Start/Continue loop.
 `filter_loop.c` owns Start/Continue/Finish. The whole selection is requested
 as **one tile** - the DIR-coupler blur and the other spatial passes are
 full-frame, and tiling them without radius padding would seam. The GPU
-renderer does its own internal tiling (with overlap margins) so a 48-megapixel
+renderer does its own internal tiling (with overlap margins), shrinking the
+tiles until the estimated working set fits a VRAM budget derived from the
+card's device-local heap, so a 48-megapixel
 frame fits in VRAM; the host still sees a single tile. The sequence in
 Continue:
 

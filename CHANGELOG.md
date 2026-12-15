@@ -39,8 +39,17 @@ not an OFX-parity port.
   swirl, being a control on the E3 pass, lives inside the Bokeh section
   instead. Every effect has its own knob, no second global multiplier.
 - **The film-body effects family, F1**: light leaks, seven archetypes grouped
-  by where the light enters (back seal, gate and transport, whole roll), the
-  seed picking the frame edge or corner. The pass runs in the exposure domain
+  by where the light enters (back seal, gate and transport, whole roll). Each
+  archetype tears and striates its own way, so no two read as variants of one
+  wavy-line pattern: the cassette burn bites in with pointed flame-like
+  tongues and a fibrous body, the hinge streak lays broad soft bands whose
+  width, tilt and strength vary along the edge and fade in and out, the
+  corner burn rays spokes of varying width. The seed picks the frame edge or
+  corner and drives a leak palette biased to the tones real leaks carry: warm
+  amber and reds for the body, a white-hot core where every layer saturates,
+  a crimson or magenta fringe at the torn boundary and a rare pale cyan
+  fringe, shifted regionally across the leak; the user colour tints the
+  palette without flattening it. The pass runs in the exposure domain
   before the tone response, so the H&D curve responds to the leak as scene
   light: a full-strength burn shows a white core and a spectral fringe from
   the stock's own per-layer curves.
@@ -127,6 +136,21 @@ not an OFX-parity port.
 - The parameter block moved to version 30, with the Effects fields (validation
   codes 52-119) and the film-body fields (codes 120-136); presets and the GUI
   follow the block.
+- **The tiled planner is VRAM-budget aware**: at 48 MP with the full effect
+  stack the tile overlap grows the working window towards the full frame and
+  the working set reaches ~17 GB, which spills on a 12 GB card. The planner
+  now estimates the working set (the full-frame source upload plus one working
+  tile) and halves the tile dimensions until the estimate fits a budget
+  derived from the card: 65 % of the largest device-local heap, floored at
+  8 GB, overridable with `SPEKTRAFILM_VULKAN_TILE_BUDGET_MB`; explicit
+  `SPEKTRAFILM_VULKAN_TILE_WIDTH/HEIGHT` overrides skip the shrink. The 35 %
+  reserve covers the preview footprint, the desktop compositor, driver
+  overhead and the estimator's approximations. Quality-neutral by
+  construction: the overlap and the full-frame anchoring are untouched, only
+  the cut pattern changes, and where the working set already fits the planner
+  is a no-op. On systems without spillover an out-of-memory allocation fails
+  the render cleanly instead of hanging. New diagnostics:
+  `tiledWorkingBudgetBytes` and `tiledWorkingSetBytes`.
 
 ### Fixed
 

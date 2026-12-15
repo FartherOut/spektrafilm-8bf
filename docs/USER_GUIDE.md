@@ -459,8 +459,10 @@ every effect has its own controls rather than a second strength multiplier.
   so the stock's own curve decides how it renders: a strong burn shows a white
   core and a warm fringe, like a real frame burn. *Amount* is how much light
   comes in, *Type* the archetype, grouped by where the light enters (the back
-  seal, the gate and transport, the whole roll), *Seed* a different shape and
-  frame edge, and the three *Colour* rows its tint.
+  seal, the gate and transport, the whole roll), *Seed* a different shape,
+  frame edge and colour scheme: each seed carries its own warm palette, amber
+  and reds with a white-hot core and a crimson fringe at the torn edge, and
+  the three *Colour* rows tint that palette rather than replace it.
 
 ## A sensible order of work
 
