@@ -63,12 +63,22 @@ across vendors and driver implementations rather than one card. Modes:
 | `chromatic` | E4 pass (Chromatic Aberration) |
 | `coma` | E5 pass (Coma) |
 | `swirl` | E6 pass (Petzval swirl, extends the E3 Bokeh pass) |
+| `tiling` | Tiled planner consistency against the full-frame path on a large frame |
 | `film` | F1 (light leaks) |
+| `processneg` | Process-negative (mode 2) path: reports the per-channel output range for a gradient |
 
 The default is `full`; name one mode to run just that one. Like the smoke
 tests it skips (exit 0) with no Vulkan loader or compute device; a genuine
 render failure fails. Because it recompiles every shader and regenerates every
 table from source, a stale committed artefact cannot hide.
+
+The binary also carries three diagnostic probes: `grainprobe`, `bokehprobe`
+and `comaprobe`. Each renders a witness scene with the pass under test off and
+at the numbers being tuned, and writes PPMs to `$SPEKTRAFILM_PROBE_OUT`
+(default `/tmp`) for visual inspection, because grain strength, the Petzval
+preset's blade scallops and swirl, and the coma comet tails on point lights
+are things the eye has to confirm. They fail the run like any other mode if
+the render itself fails.
 
 ## The Windows gate (user-run)
 
