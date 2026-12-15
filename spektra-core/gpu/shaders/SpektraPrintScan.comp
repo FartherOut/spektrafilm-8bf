@@ -41,6 +41,7 @@ const uint kFrameFilmDmaxScanB = 98u;
 const uint kFrameFilmDminScanR = 99u;
 const uint kFrameFilmDminScanG = 100u;
 const uint kFrameFilmDminScanB = 101u;
+const uint kFrameMidgrayCompensationEv = 102u;
 const uint kFrameHdrReferenceWhiteNits = 69u;
 const uint kFrameHdrPeakNits = 70u;
 const uint kFrameHdrExposureEv = 71u;
@@ -1155,7 +1156,12 @@ vec3 printRawPreflash() {
 }
 
 float printMidgrayExposureFactor() {
-  const vec3 midgrayLogRaw = filmLogRawLinearSrgb(vec3(0.184));
+  /* The reference evaluates its compensated midgray at 0.184 * 2^EV so the
+   * print exposure stays constant while the capture EV moves; EV here is the
+   * user's exposure compensation only, auto exposure excluded, matching the
+   * reference's density_spectral_midgray_comp. */
+  const vec3 midgrayLogRaw =
+    filmLogRawLinearSrgb(vec3(0.184) * exp2(f(kFrameMidgrayCompensationEv)));
   const vec3 midgrayDensityCmy = developFilmDensity(midgrayLogRaw) + vec3(f(23u), f(24u), f(25u));
   const vec3 rawMidgray = max(printRawFromFilmDensity(midgrayDensityCmy), vec3(1.0e-10));
   const float rawMidgrayGeomean = exp((log(rawMidgray.r) + log(rawMidgray.g) + log(rawMidgray.b)) / 3.0);

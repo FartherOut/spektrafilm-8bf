@@ -1922,7 +1922,7 @@ struct VulkanDiffusionComponent {
 static_assert(sizeof(VulkanDiffusionInfo) == 16u);
 static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
-constexpr uint32_t kCoreFrameFloatCount = 102u;
+constexpr uint32_t kCoreFrameFloatCount = 103u;
 constexpr uint32_t kCoreFrameIntCount = 26u;
 constexpr uint32_t kCoreEffectsParamCount = 78u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
@@ -6235,6 +6235,11 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     frameFloats[85] = params.grainSynthesisLayerScale0;
     frameFloats[86] = params.grainSynthesisLayerScale1;
     frameFloats[87] = params.grainSynthesisLayerScale2;
+    /* User exposure compensation EV only, never the auto-exposure term: the
+     * reference's midgray compensation tracks exposure_compensation_ev alone.
+     * Frame float 102; indices 88-101 are derived by the PrintScan shader's
+     * buildFrameConstants pass. */
+    frameFloats[102] = params.filmExposureEv;
 
     std::array<uint32_t, kCoreFrameIntCount> frameInts{};
     frameInts[0] = static_cast<uint32_t>(params.process);
