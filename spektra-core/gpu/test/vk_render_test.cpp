@@ -1966,8 +1966,11 @@ bool runSwirlRender(const char *resourceDir) {
    * field of intensity edges makes the bokeh sensitive to the aperture's
    * orientation at every pixel, so the swirl's rotation of the eight-blade
    * aperture produces a clear signal without relying on a single feature
-   * landing on the aperture's soft edge. The swirl angle grows with r^2, so
-   * the corners rotate most and the centre barely at all. */
+   * landing on the aperture's soft edge. The blur radius is matched to the
+   * cell size (2 px): the lens family now runs on the raw exposure domain,
+   * where a blur much wider than the cells averages the field flat and hides
+   * the kernel orientation. The swirl angle grows with r^2, so the corners
+   * rotate most and the centre barely at all. */
   std::vector<float> source;
   source.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0.0f);
   for (int y = 0; y < height; ++y) {
@@ -2078,7 +2081,7 @@ bool runSwirlRender(const char *resourceDir) {
     /* Baseline: bokeh on (uniform radius, eight-blade aperture), swirl off. */
     spektrafilm::RenderParams p;
     p.bokehEnabled = true;
-    p.bokehRadius = 6.0f;
+    p.bokehRadius = 2.0f;
     p.bokehFieldPower = 0.0f;
     p.bokehBlades = 8;
     if (!renderWith(p, baseline, "baseline")) {
@@ -2089,7 +2092,7 @@ bool runSwirlRender(const char *resourceDir) {
     /* Zero swirl strength: the rotation must be a no-op. */
     spektrafilm::RenderParams p;
     p.bokehEnabled = true;
-    p.bokehRadius = 6.0f;
+    p.bokehRadius = 2.0f;
     p.bokehFieldPower = 0.0f;
     p.bokehBlades = 8;
     p.swirlEnabled = true;
@@ -2102,7 +2105,7 @@ bool runSwirlRender(const char *resourceDir) {
     /* Strong swirl: the kernel orientation rotates, changing the bokeh. */
     spektrafilm::RenderParams p;
     p.bokehEnabled = true;
-    p.bokehRadius = 6.0f;
+    p.bokehRadius = 2.0f;
     p.bokehFieldPower = 0.0f;
     p.bokehBlades = 8;
     p.swirlEnabled = true;
@@ -2117,7 +2120,7 @@ bool runSwirlRender(const char *resourceDir) {
      * centre (r = 0, e = 1) stays the round kernel. */
     spektrafilm::RenderParams p;
     p.bokehEnabled = true;
-    p.bokehRadius = 6.0f;
+    p.bokehRadius = 2.0f;
     p.bokehFieldPower = 0.0f;
     p.bokehBlades = 8;
     p.astigStrength = 1.0f;
@@ -2153,8 +2156,10 @@ bool runSwirlRender(const char *resourceDir) {
   /* --- Swirl: the bokeh must visibly change. The peak (not the whole-image
    * mean) is the sensitive detector. An eight-blade aperture is close to a
    * circle, so rotating it changes the kernel only near the aperture edge and
-   * the signal is intrinsically small; the threshold sits well above the
-   * identity noise (zero) and well below the measured peak (~0.021). --- */
+   * the signal is intrinsically small; the blur radius is matched to the
+   * checker cells so the field stays structured at the kernel scale, and the
+   * threshold sits well above the identity noise (zero) and well below the
+   * measured peak (~0.056). --- */
   if (!(swirlPeak > 0.008)) {
     std::fprintf(stderr, "swirl did not change the image (peak abs diff %g)\n", swirlPeak);
     return false;
