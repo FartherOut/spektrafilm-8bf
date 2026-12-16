@@ -42,6 +42,12 @@ const uint kFrameFilmDminScanR = 99u;
 const uint kFrameFilmDminScanG = 100u;
 const uint kFrameFilmDminScanB = 101u;
 const uint kFrameMidgrayCompensationEv = 102u;
+const uint kFrameFilmNeutralR = 103u;
+const uint kFrameFilmNeutralG = 104u;
+const uint kFrameFilmNeutralB = 105u;
+const uint kFramePaperNeutralR = 106u;
+const uint kFramePaperNeutralG = 107u;
+const uint kFramePaperNeutralB = 108u;
 const uint kFrameHdrReferenceWhiteNits = 69u;
 const uint kFrameHdrPeakNits = 70u;
 const uint kFrameHdrExposureEv = 71u;
@@ -1094,7 +1100,19 @@ vec3 bleachBypassDyeDensity(vec3 densityCmy, float amount, bool printStage) {
   const float retainedSilverImage = bleachBypassRetainedSilverImage(densityCmy, printStage);
   const float blackImageAmount = clamp(clamp(amount, 0.0, 1.0) * retainedSilverImage, 0.0, 1.0);
   const float blackDensity = max(densityCmy.r, max(densityCmy.g, densityCmy.b));
-  return mix(densityCmy, vec3(blackDensity), blackImageAmount);
+  /* Mix toward the stage's neutral density axis instead of vec3(max): equal
+   * dye densities do not scan neutrally through the spectral reconstruction
+   * (the negative's orange mask turns the diagonal into a hue shift), while
+   * the curve-locus axis does, keeping the silver overlay neutral. The scale
+   * keeps the previous highlight rule, max(target) = max(densityCmy). */
+  const vec3 neutralAxis = printStage
+    ? vec3(f(kFramePaperNeutralR), f(kFramePaperNeutralG), f(kFramePaperNeutralB))
+    : vec3(f(kFrameFilmNeutralR), f(kFrameFilmNeutralG), f(kFrameFilmNeutralB));
+  const float neutralAxisMax = max(neutralAxis.r, max(neutralAxis.g, neutralAxis.b));
+  const vec3 blackTarget = neutralAxisMax > 1.0e-6
+    ? neutralAxis * (blackDensity / neutralAxisMax)
+    : vec3(blackDensity);
+  return mix(densityCmy, blackTarget, blackImageAmount);
 }
 
 float negativeLeucoCyanDensityLoss(vec3 densityCmy, float amount) {

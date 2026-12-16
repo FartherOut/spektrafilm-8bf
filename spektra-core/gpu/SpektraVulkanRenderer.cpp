@@ -636,6 +636,36 @@ std::array<float, 3> densityCurveMaximums(const ProfileCurveSet &curves) {
   return maximums;
 }
 
+/* Neutral density direction of the curve locus at a maximum density of ~1.0:
+ * neutral exposures follow the density curve locus, so its direction is what
+ * scans neutrally through the spectral reconstruction. Bleach bypass mixes
+ * toward this axis so the retained silver overlay stays neutral. */
+std::array<float, 3> neutralDensityDirection(const ProfileCurveSet &curves) {
+  if (!curves.densityCurves || curves.exposureCount == 0u) {
+    return {0.0f, 0.0f, 0.0f};
+  }
+  uint32_t index = 0u;
+  float bestMaximum = -1.0f;
+  for (uint32_t candidate = 0u; candidate < curves.exposureCount; ++candidate) {
+    const float *density = curves.densityCurves + static_cast<size_t>(candidate) * 3u;
+    const float rowMaximum = std::max(density[0], std::max(density[1], density[2]));
+    if (rowMaximum >= 1.0f) {
+      index = candidate;
+      break;
+    }
+    if (rowMaximum > bestMaximum) {
+      bestMaximum = rowMaximum;
+      index = candidate;
+    }
+  }
+  const float *density = curves.densityCurves + static_cast<size_t>(index) * 3u;
+  const float rowMaximum = std::max(density[0], std::max(density[1], density[2]));
+  if (!(rowMaximum > 1.0e-6f)) {
+    return {0.0f, 0.0f, 0.0f};
+  }
+  return {density[0] / rowMaximum, density[1] / rowMaximum, density[2] / rowMaximum};
+}
+
 std::vector<float> makePackedCurveExposure(const float *logExposure, uint32_t exposureCount) {
   std::vector<float> packed(static_cast<size_t>(exposureCount) * 2u, 0.0f);
   for (uint32_t index = 0u; index < exposureCount; ++index) {
@@ -1924,7 +1954,7 @@ struct VulkanDiffusionComponent {
 static_assert(sizeof(VulkanDiffusionInfo) == 16u);
 static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
-constexpr uint32_t kCoreFrameFloatCount = 103u;
+constexpr uint32_t kCoreFrameFloatCount = 109u;
 constexpr uint32_t kCoreFrameIntCount = 26u;
 constexpr uint32_t kCoreEffectsParamCount = 78u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
@@ -3444,6 +3474,8 @@ struct VulkanRenderer::Impl {
     uint32_t hanatosHeight = 0;
     std::array<float, 3> filmDensityMaximum = {0.0f, 0.0f, 0.0f};
     std::array<float, 3> paperDensityMaximum = {0.0f, 0.0f, 0.0f};
+    std::array<float, 3> filmNeutralDirection = {0.0f, 0.0f, 0.0f};
+    std::array<float, 3> paperNeutralDirection = {0.0f, 0.0f, 0.0f};
     ScratchBuffer logExposure;
     ScratchBuffer densityCurves;
     ScratchBuffer densityCurveLayers;
@@ -4233,6 +4265,8 @@ void VulkanRenderer::Impl::destroyStaticFilmResources() {
   staticFilm.hanatosHeight = 0;
   staticFilm.filmDensityMaximum = {0.0f, 0.0f, 0.0f};
   staticFilm.paperDensityMaximum = {0.0f, 0.0f, 0.0f};
+  staticFilm.filmNeutralDirection = {0.0f, 0.0f, 0.0f};
+  staticFilm.paperNeutralDirection = {0.0f, 0.0f, 0.0f};
 }
 
 bool VulkanRenderer::Impl::ensureScratchBuffer(
@@ -5012,14 +5046,17 @@ bool VulkanRenderer::Impl::prepareStaticFilmResources(
   staticFilm.hanatosWidth = needsHanatos ? hanatos.width : 0u;
   staticFilm.hanatosHeight = needsHanatos ? hanatos.height : 0u;
   staticFilm.filmDensityMaximum = densityCurveMaximums(*curves);
+  staticFilm.filmNeutralDirection = neutralDensityDirection(*curves);
   if (includePrintScanResources) {
     staticFilm.paperCurves = paperCurves;
     staticFilm.paperExposureCount = paperCurves->exposureCount;
     staticFilm.paperDensityMaximum = densityCurveMaximums(*paperCurves);
+    staticFilm.paperNeutralDirection = neutralDensityDirection(*paperCurves);
   } else {
     staticFilm.paperCurves = nullptr;
     staticFilm.paperExposureCount = 0u;
     staticFilm.paperDensityMaximum = {0.0f, 0.0f, 0.0f};
+    staticFilm.paperNeutralDirection = {0.0f, 0.0f, 0.0f};
   }
   return true;
 }
@@ -6224,6 +6261,14 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
      * Frame float 102; indices 88-101 are derived by the PrintScan shader's
      * buildFrameConstants pass. */
     frameFloats[102] = params.filmExposureEv;
+    /* Bleach bypass neutral density axes (curve-locus solve, max component 1):
+     * film 103-105, paper 106-108. */
+    frameFloats[103] = staticFilm.filmNeutralDirection[0];
+    frameFloats[104] = staticFilm.filmNeutralDirection[1];
+    frameFloats[105] = staticFilm.filmNeutralDirection[2];
+    frameFloats[106] = staticFilm.paperNeutralDirection[0];
+    frameFloats[107] = staticFilm.paperNeutralDirection[1];
+    frameFloats[108] = staticFilm.paperNeutralDirection[2];
 
     std::array<uint32_t, kCoreFrameIntCount> frameInts{};
     frameInts[0] = static_cast<uint32_t>(params.process);
