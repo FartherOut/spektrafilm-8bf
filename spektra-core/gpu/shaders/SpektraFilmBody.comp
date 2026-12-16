@@ -51,6 +51,17 @@ const uint kFilmLeakColorR = 70u;
 const uint kFilmLeakColorG = 71u;
 const uint kFilmLeakColorB = 72u;
 
+/* The same buffer carries the film gate at 0..6 and the renderer-fitted gate
+ * world rect at 74..76 (active flag, half width, half height in pixels). The
+ * leak runs after the E1 gate, so it clips to that rounded rectangle; the
+ * corner radius and the feather come from indices 3 and 4, mirroring
+ * SpektraEffects.comp. */
+const uint kFilmGateCornerRadius = 3u;
+const uint kFilmGateSoftness = 4u;
+const uint kGateRectActive = 74u;
+const uint kGateRectHalfW = 75u;
+const uint kGateRectHalfH = 76u;
+
 layout(std430, binding = 0) buffer FilmRawPixels {
   vec4 filmRaw[];
 };
@@ -388,7 +399,28 @@ void main() {
     const float amount = f(kFilmLeakAmount) * (type == 1u ? 1.0f : 0.25f);
     const vec3 userColor = vec3(f(kFilmLeakColorR), f(kFilmLeakColorG), f(kFilmLeakColorB));
     const vec2 uv = (absoluteGid + 0.5) / dims;
-    const float field = leakField(uv, type, seed);
+    /* Clip the leak to the film gate: the leak pass runs after the E1 gate,
+     * so an unclipped leak paints over the black surround the gate just
+     * masked. The rounded rectangle mirrors SpektraEffects.comp exactly (same
+     * corner radius and feather from the same indices), so the leak fades
+     * across the same edge the gate mask uses. With the gate off or at
+     * Original the leak spans the full frame as before. */
+    float leakClip = 1.0;
+    if (f(kGateRectActive) > 0.5) {
+      const vec2 halfExtent = vec2(f(kGateRectHalfW), f(kGateRectHalfH));
+      const float shortHalf = min(halfExtent.x, halfExtent.y);
+      const float cornerRadius = clamp(f(kFilmGateCornerRadius), 0.0, 1.0) * shortHalf;
+      const float feather = max(f(kFilmGateSoftness), 0.0) * shortHalf * 0.5;
+      const vec2 p = absoluteGid + 0.5 - dims * 0.5;
+      const vec2 d = abs(p) - halfExtent + vec2(cornerRadius);
+      const float sdf = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - cornerRadius;
+      if (feather <= 1e-5) {
+        leakClip = sdf <= 0.0 ? 1.0 : 0.0;
+      } else {
+        leakClip = clamp(1.0 - smoothstep(-feather, feather, sdf), 0.0, 1.0);
+      }
+    }
+    const float field = leakField(uv, type, seed) * leakClip;
     /* The user colour tints the generated palette without flattening it:
      * normalised to its peak so a dark or saturated pick shifts the hue,
      * blended halfway so the seed palette keeps its structure. */

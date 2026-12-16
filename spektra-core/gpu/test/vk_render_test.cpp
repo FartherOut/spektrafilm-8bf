@@ -2390,6 +2390,56 @@ bool runFilmRender(const char *resourceDir) {
                  leakEdge, leakCentre);
     return false;
   }
+  /* --- F1 + gate: the leak must respect the film gate edges. The leak runs
+   * after the gate, so it has to clip to the gate interior and leave the
+   * blacked-out surround untouched while still burning inside the gate. --- */
+  {
+    spektrafilm::RenderParams gateBase;
+    gateBase.filmGateEnabled = true;
+    gateBase.filmGateRatio = 5; /* 1.85:1: letterboxed inside the 64x48 frame */
+    gateBase.filmGateSoftness = 0.0f; /* hard edge: the clip must be exact */
+    gateBase.filmGatePadding = 0.0f;
+    gateBase.filmGateCornerRadius = 0.0f;
+    std::vector<float> gateNoLeak, gateLeak;
+    if (!renderWith(grey, gateBase, gateNoLeak, "gate, leak off")) {
+      return false;
+    }
+    spektrafilm::RenderParams gateLeakParams = gateBase;
+    gateLeakParams.filmLeaksEnabled = true;
+    gateLeakParams.filmLeakAmount = 1.0f;
+    gateLeakParams.filmLeakType = 1;
+    gateLeakParams.filmLeakSeed = 1;
+    gateLeakParams.filmLeakColorR = 1.0f;
+    gateLeakParams.filmLeakColorG = 0.85f;
+    gateLeakParams.filmLeakColorB = 0.6f;
+    if (!renderWith(grey, gateLeakParams, gateLeak, "gate, leak on")) {
+      return false;
+    }
+    /* 1.85:1 fits the width of a 64x48 frame: the gate spans rows 7..40 with
+     * a hard edge (gate half height 17.30 against a half frame of 24), so
+     * rows 0..6 and 41..47 sit outside it. */
+    double outside = 0.0, inside = 0.0;
+    for (int y = 0; y < height; ++y) {
+      const bool outsideRow = (y <= 6 || y >= 41);
+      for (int x = 0; x < width; ++x) {
+        const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+        double d = 0.0;
+        for (int c = 0; c < 3; ++c) {
+          d = std::max(d, static_cast<double>(
+                              std::fabs(gateLeak[i + c] - gateNoLeak[i + c])));
+        }
+        if (outsideRow) outside = std::max(outside, d);
+        else inside = std::max(inside, d);
+      }
+    }
+    std::printf("  gate clip: outside %g inside %g\n", outside, inside);
+    if (!(outside < 1e-4 && inside > 0.02)) {
+      std::fprintf(stderr,
+                   "light leak does not respect the film gate (outside %g, "
+                   "inside %g)\n", outside, inside);
+      return false;
+    }
+  }
   /* --- F1: a full-strength leak shows a white core and a warm fringe. --- */
   if (!(leakCore >= 0.8 && leakFringe >= 0.02)) {
     std::fprintf(stderr,
