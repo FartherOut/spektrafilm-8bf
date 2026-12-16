@@ -98,9 +98,11 @@ colour-science or on the `spektra_mallett_basis.h` that has since been removed.
 
 The film data is Andrea Volpato's spektrafilm data, vendored unmodified (see
 "Vendored GPU data" below). The author asks to be credited by name and by the
-canonical source URL, and the licence notice travels with the data: the profiles
-are a GPL v3.0-era snapshot (their own metadata states "licensed under GNU GPL
-v3.0"), and the spectral LUT is additionally carried under CC BY-SA 4.0. The
+canonical source URL, and the licence notice travels with the data: the 28
+top-level profiles and the neutral print filter database are the CC BY-SA 4.0
+refit (their own metadata states the licence, and Andrea's unmodified preamble
+is vendored alongside); the archive profiles and part of the filter data are a
+GPL v3.0-era snapshot, and the spectral LUT is carried under CC BY-SA 4.0. The
 full licence situation is recorded in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)
 section 2b. Because the data is vendored as-is, there is no modification note.
 
@@ -238,15 +240,18 @@ spectral upsampling LUT. These are vendored at
 beta04 LUT vendoring under `spektra-core/gpu/data/arctic2026beta04/` as the model.
 
 Provenance, verified byte-for-byte against `andreavolpato/spektrafilm`: the 28
-top-level profiles, the 17 filters and the spectral LUT match commit `c4f2d23`
-(2026-05-15), including the profiles' `metadata` block; the 28 archive profiles
-match commit `26eabba` (2026-04-29) in every `data` field. The data was copied
-from the spektrafilm OFX plug-in's `Resources/data` tree
+top-level profiles, `filters/neutral_print_filters.json` and
+`license/SPEKTRAFILM_LICENSE.txt` match commit `3bb2c2d` (2026-06-07), the CC
+BY-SA 4.0 refit era (re-vendored 2026-12-16); the 28 archive profiles match
+commit `26eabba` (2026-04-29) in every `data` field and were untouched by the
+refit; the remaining filters and the spectral LUT match commit `c4f2d23`
+(2026-05-15). The pre-refit portion was copied from the spektrafilm OFX plug-in's
+`Resources/data` tree
 (<https://github.com/chaert-s/spektrafilm-ofx>, GPL-3.0, Aedan Diez), which
-redistributes it. It is a snapshot taken **before** Andrea Volpato re-licensed his
-profiles to CC BY-SA 4.0 (commit `ad5c8d2`, 2026-05-28, which also refit the curve
-data): the top-level profiles' own metadata states "licensed under GNU GPL v3.0",
-accurate for the version they are. The spectral LUT is additionally bit-identical
+redistributes it. The top-level profiles and neutral filter database are from the
+CC BY-SA 4.0 era (profile data version 0.3.2); their own metadata states the
+licence, and Andrea's unmodified preamble is vendored alongside as
+`license/SPEKTRAFILM_LICENSE.txt`. The spectral LUT is additionally bit-identical
 to the CC BY-SA 4.0 darktable pack's `spectra_lut.f32`. All licences in play are
 compatible with this project's GPL-3.0-or-later; the obligations are recorded in
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).

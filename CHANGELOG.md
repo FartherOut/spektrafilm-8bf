@@ -189,6 +189,21 @@ not an OFX-parity port.
   renders an extreme lens and a mild one both tiled and full-frame and
   requires the results to be bit-identical.
 
+- The film-section controls (film exposure EV, push/pull, bleach bypass,
+  print exposure) tinted the image green or amber instead of tracking the
+  reference: the vendored profile data was the pre-refit GPL v3.0-era snapshot
+  (2026-05-15), whose density curves and neutral print filters differ from the
+  CC BY-SA 4.0 refit Andrea published on 2026-05-28 (the refit lowers the
+  shoulder and rebalances the channels, and re-derived the neutral filter
+  database for every paper). Re-vendored the 28 top-level profiles, the
+  neutral print filter database and Andrea's licence preamble from
+  `andreavolpato/spektrafilm` at `3bb2c2d`, regenerated the GPU curve tables,
+  and updated the provenance and licence records (the data is now CC BY-SA
+  4.0; the archive profiles and part of the filter data remain the
+  GPL v3.0-era snapshot). A numerical harness against the reference pipeline
+  confirmed the maths of the exposure, midgray-compensation and scan stages
+  matches the reference; only the data had drifted.
+
 ### Removed
 
 - The CPU render path, `tools/refrender`, the byte-parity harness and
