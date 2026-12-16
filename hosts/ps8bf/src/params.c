@@ -129,7 +129,7 @@ void sf_params_init(sf_params_block *b)
   b->camera_ir_amplitude = 1.0f;
   b->exposure_ev = 0.0;
   b->print_exposure = 1.0;
-  b->print_auto_exposure = 0;
+  b->print_auto_exposure = 1;
   b->couplers_active = 1;
   b->coupler_diffusion_um = -1.0; /* from pack */
   b->coupler_amount = 1.0;

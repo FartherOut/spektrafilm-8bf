@@ -173,6 +173,7 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->printExposureEv = (b->print_exposure > 0.0)
                            ? static_cast<float>(std::log2(b->print_exposure))
                            : 0.0f;
+  out->printAutoExposure = (b->print_auto_exposure != 0) ? 1.0f : 0.0f;
 
   /* --- camera filters ----------------------------------------------------- */
   out->cameraUvFilterEnabled = b->camera_uv_filter_enabled != 0;
@@ -492,6 +493,6 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
    * grain_uniformity, grain_sublayer_scale, grain_density_min, grain_dye_cloud,
    * grain_usm_*) and the host-only fields (scan_film, lut_steps, pixel_um,
    * input_profile_auto, input_custom_*, halation_sigma_max_um,
-   * print_auto_exposure, auto_exposure_ev) have no renderer counterpart and
-   * are deliberately not projected. */
+   * auto_exposure_ev) have no renderer counterpart and are deliberately not
+   * projected. */
 }

@@ -48,6 +48,7 @@ const uint kFrameFilmNeutralB = 105u;
 const uint kFramePaperNeutralR = 106u;
 const uint kFramePaperNeutralG = 107u;
 const uint kFramePaperNeutralB = 108u;
+const uint kFramePrintAutoExposure = 109u;
 const uint kFrameHdrReferenceWhiteNits = 69u;
 const uint kFrameHdrPeakNits = 70u;
 const uint kFrameHdrExposureEv = 71u;
@@ -1173,13 +1174,13 @@ vec3 printRawPreflash() {
   return raw * max(f(10u), 0.0);
 }
 
-float printMidgrayExposureFactor() {
-  /* The reference evaluates its compensated midgray at 0.184 * 2^EV so the
-   * print exposure stays constant while the capture EV moves; EV here is the
-   * user's exposure compensation only, auto exposure excluded, matching the
-   * reference's density_spectral_midgray_comp. */
+/* Midgray exposure factor at a given capture EV: the reference's
+ * _exposure_factor over the film midgray developed at that EV. The
+ * compensated call (EV = frame float 102) is density_spectral_midgray_comp,
+ * the plain one (EV = 0) is density_spectral_midgray. */
+float printMidgrayExposureFactor(float ev) {
   const vec3 midgrayLogRaw =
-    filmLogRawLinearSrgb(vec3(0.184) * exp2(f(kFrameMidgrayCompensationEv)));
+    filmLogRawLinearSrgb(vec3(0.184) * exp2(ev));
   const vec3 midgrayDensityCmy = developFilmDensity(midgrayLogRaw) + vec3(f(23u), f(24u), f(25u));
   const vec3 rawMidgray = max(printRawFromFilmDensity(midgrayDensityCmy), vec3(1.0e-10));
   const float rawMidgrayGeomean = exp((log(rawMidgray.r) + log(rawMidgray.g) + log(rawMidgray.b)) / 3.0);
@@ -1207,7 +1208,17 @@ void buildFrameConstants() {
   }
   memoryBarrierBuffer();
   const float exposure = exp2(f(3u));
-  const vec3 exposureScale = vec3(printMidgrayExposureFactor() * exposure);
+  /* The reference's normalize_print_exposure branch (frame float 109, on by
+   * default): normalised, the compensated factor holds the print exposure
+   * constant while the capture EV moves; not normalised, the ratio against
+   * the plain midgray factor keeps the full, uncompensated exposure effect.
+   * EV here is the user's exposure compensation only, auto exposure
+   * excluded, matching the reference's density_spectral_midgray_comp. */
+  const float midgrayComp = printMidgrayExposureFactor(f(kFrameMidgrayCompensationEv));
+  const float midgrayFactor = f(kFramePrintAutoExposure) > 0.5
+    ? midgrayComp
+    : midgrayComp / printMidgrayExposureFactor(0.0);
+  const vec3 exposureScale = vec3(midgrayFactor * exposure);
   const vec3 preflash = printRawPreflash() * exposure;
   frameFloats[kFramePrintExposureScaleR] = exposureScale.r;
   frameFloats[kFramePrintExposureScaleG] = exposureScale.g;

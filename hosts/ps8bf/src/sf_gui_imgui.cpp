@@ -1988,7 +1988,8 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "0,01 steps.", &changed);
     sf_row_check("Print auto exposure", &b->print_auto_exposure,
                  "Re-normalise mid-grey so the film exposure has only a subtle "
-                 "effect on brightness. Off (default): the full, uncompensated "
+                 "effect on brightness. On (default): print brightness holds "
+                 "as the capture EV moves. Off: the full, uncompensated "
                  "exposure effect is kept.", &changed);
     sf_row_d("Print push / pull stops", &b->print_push_pull_stops, -2.0f, 2.0f,
              0.0f, "%.2f",

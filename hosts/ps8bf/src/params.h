@@ -86,8 +86,8 @@ typedef struct sf_params_block
   float camera_ir_amplitude;
   double exposure_ev;       /* exposure_comp_ev */
   double print_exposure;    /* print stage exposure multiplier */
-  int32_t print_auto_exposure; /* 1 = re-normalise mid-grey (subtle exposure);
-                                  0 = full uncompensated exposure (default) */
+  int32_t print_auto_exposure; /* 1 = re-normalise mid-grey (subtle exposure,
+                                  default); 0 = full uncompensated exposure */
   int32_t couplers_active;  /* 1 = DIR coupler diffusion on */
   double coupler_diffusion_um; /* < 0 = take the stock's own core size */
   int32_t lut_steps;        /* 0 = exact spectral; >=2 = runtime 3D tables */

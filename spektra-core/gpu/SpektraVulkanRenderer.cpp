@@ -1954,7 +1954,7 @@ struct VulkanDiffusionComponent {
 static_assert(sizeof(VulkanDiffusionInfo) == 16u);
 static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
-constexpr uint32_t kCoreFrameFloatCount = 109u;
+constexpr uint32_t kCoreFrameFloatCount = 110u;
 constexpr uint32_t kCoreFrameIntCount = 26u;
 constexpr uint32_t kCoreEffectsParamCount = 78u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
@@ -6269,6 +6269,10 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     frameFloats[106] = staticFilm.paperNeutralDirection[0];
     frameFloats[107] = staticFilm.paperNeutralDirection[1];
     frameFloats[108] = staticFilm.paperNeutralDirection[2];
+    /* Print auto exposure: 1 = re-normalise mid-grey (reference default,
+     * print brightness holds as the capture EV moves), 0 = the full,
+     * uncompensated exposure effect (comp/base branch). */
+    frameFloats[109] = params.printAutoExposure;
 
     std::array<uint32_t, kCoreFrameIntCount> frameInts{};
     frameInts[0] = static_cast<uint32_t>(params.process);

@@ -158,6 +158,7 @@ struct RenderParams {
   bool autoExposure = false;
   AutoExposureMethod autoExposureMethod = AutoExposureMethod::CenterWeighted;
   float printExposureEv = 0.0f;
+  float printAutoExposure = 1.0f;
   PushPullMode filmPushPullMode = PushPullMode::Standard;
   float filmPushPullStops = 0.0f;
   float printPushPullStops = 0.0f;
