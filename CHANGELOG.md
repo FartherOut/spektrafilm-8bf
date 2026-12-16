@@ -135,6 +135,15 @@ not an OFX-parity port.
   that carry the removed fields read back cleanly. The distortion knobs
   grey out while a real lens profile is selected in the Lens profile combo,
   and only Custom re-enables them.
+- **The three lens gather radii are physical**: the Bokeh, Coma and axial
+  Chromatic Aberration radii are micrometres on the film plane instead of
+  pixels of the render frame, so a Petzval swirl or a coma tail keeps the
+  same size relative to the image at any resolution: the blur is fixed on
+  the film and the enlarger magnifies it with the image. The presets carry
+  the canonical 35 mm pitch conversion (Helios 435.6, Petzval 871.2
+  micrometres), the sliders are labelled in micrometres, the validation
+  caps scale the old pixel ceilings, and the parameter block moves to
+  version 36 so blocks saved with pixel values reset cleanly.
 - The parameter block moved to version 30, with the Effects fields (validation
   codes 52-119) and the film-body fields (codes 120-136); presets and the GUI
   follow the block.

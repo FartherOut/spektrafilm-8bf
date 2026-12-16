@@ -1491,24 +1491,6 @@ static const float kGateRatios[10] = {
   1.43f,  /* 8 IMAX (1.43:1) */
   2.59f   /* 9 Cinerama (2.59:1) */
 };
-/* The bokeh gather samples the destination up to the peak defocus radius away
- * from each output pixel, so the tiled planner must reserve that overlap around
- * the tile centre. The user's bokeh radius is clamped to this ceiling in
- * sf_params_validate(), so the overlap and the shader's gather radius cannot
- * drift apart. */
-constexpr uint32_t kVulkanBokehRadiusPx = 128u;
-/* The chromatic aberration pass combines a per-channel lateral remap with a
- * per-channel axial gather, so the tiled planner must reserve the axial gather
- * radius as overlap around the tile centre. The user's axial radius is clamped
- * to this ceiling in sf_params_validate(), so the overlap and the shader's
- * gather radius cannot drift apart. */
-constexpr uint32_t kVulkanChromaticAberrationRadiusPx = 64u;
-/* The coma pass gathers each output pixel through the Seidel coma PSF, so the
- * tiled planner must reserve the gather radius as overlap around the tile
- * centre. The user's radius is clamped to this ceiling in sf_params_validate(),
- * and the shader's maxK normalisation keeps the peak displacement within it, so
- * the overlap and the gather radius cannot drift apart. */
-constexpr uint32_t kVulkanComaRadiusPx = 64u;
 constexpr uint32_t kDefaultVulkanTileWidth = 512u;
 constexpr uint32_t kDefaultVulkanTileHeight = 256u;
 
@@ -1654,6 +1636,34 @@ bool scannerUnsharpRequested(const RenderParams &params) {
          params.scannerUnsharpAmount > 0.0f;
 }
 
+/* Defined further down, next to the frame-float fill; the overlap estimate
+ * below mirrors that fill, so it needs them this early. */
+float filmFormatLongEdgeMm(FilmFormat format);
+float resolvedEnlargerScale(const RenderParams &params);
+
+/* The pixel pitch the render will use, in micrometres: a film format's gauge
+ * over the frame's long edge, divided by the enlarger scale. Mirrors the
+ * renderer's frame-float fill exactly. */
+static float renderPixelSizeUm(
+  const RenderParams &params, uint32_t fullWidth, uint32_t fullHeight
+) {
+  const uint32_t longEdge = std::max(fullWidth, fullHeight);
+  if (longEdge == 0u) {
+    return 1.0f;
+  }
+  return filmFormatLongEdgeMm(params.filmFormat) * 1000.0f /
+    static_cast<float>(longEdge) / resolvedEnlargerScale(params);
+}
+
+/* A lens radius in micrometres, as the pixel extent it has at this pitch: the
+ * same conversion the frame-float fill applies before the shader gathers. */
+static uint32_t lensRadiusPx(float radiusUm, float pixelSizeUm) {
+  if (radiusUm <= 0.0f || pixelSizeUm <= 0.0f) {
+    return 0u;
+  }
+  return static_cast<uint32_t>(std::ceil(radiusUm / pixelSizeUm));
+}
+
 uint32_t estimateVulkanTileOverlap(
   const RenderParams &params, uint32_t fullWidth, uint32_t fullHeight
 ) {
@@ -1718,29 +1728,29 @@ uint32_t estimateVulkanTileOverlap(
      * estimated from the shader's closed-form map. */
     overlap += estimateDistortionWarpRadiusPx(params, fullWidth, fullHeight);
   }
+  const float pixelSizeUm = renderPixelSizeUm(params, fullWidth, fullHeight);
   if (params.bokehEnabled) {
     /* The bokeh gather is a spatial pass: it samples the destination up to the
      * peak defocus radius away from each output pixel, so the tiled planner
-     * must reserve that overlap around the tile centre. The user's radius is
-     * clamped to kVulkanBokehRadiusPx, so this ceiling bounds the gather. */
-    overlap += kVulkanBokehRadiusPx;
+     * must reserve that overlap around the tile centre. The radius is a
+     * physical size in micrometres, so its pixel extent grows with the
+     * resolution; convert it the way the frame-float fill does. */
+    overlap += lensRadiusPx(params.bokehRadius, pixelSizeUm);
   }
   if (params.chromaticAberrationEnabled) {
     /* The chromatic aberration pass is a spatial pass: its axial gather samples
      * the destination up to the peak axial radius away from each output pixel,
      * so the tiled planner must reserve that overlap around the tile centre.
-     * The user's axial radius is clamped to kVulkanChromaticAberrationRadiusPx,
-     * so this ceiling bounds the gather. */
-    overlap += kVulkanChromaticAberrationRadiusPx;
+     * The axial radius is a physical size, converted the same way. */
+    overlap += lensRadiusPx(params.chromaticAberrationAxialRadius, pixelSizeUm);
   }
   if (params.comaEnabled) {
     /* The coma pass is a spatial pass: its Vogel-spiral gather samples the
      * destination up to the peak coma radius away from each output pixel, so
      * the tiled planner must reserve that overlap around the tile centre. The
-     * user's radius is clamped to kVulkanComaRadiusPx and the shader's maxK
-     * normalisation keeps the peak displacement within it, so this ceiling
-     * bounds the gather. */
-    overlap += kVulkanComaRadiusPx;
+     * radius is a physical size, converted the same way; the shader's maxK
+     * normalisation keeps the peak displacement within it. */
+    overlap += lensRadiusPx(params.comaRadius, pixelSizeUm);
   }
   return overlap;
 }
@@ -5859,18 +5869,21 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
    * across the centre-plus-gather-radius region before the first gather runs
    * (the exposure pass writes it point-wise across the whole tile). That
    * radius joins the active-rect budget here and is consumed just after the
-   * E2 to E5 gathers, before the E1 gate and vignette. The distortion radius
-   * is not a fixed ceiling: it is the estimated warp displacement for these
-   * parameters and frame size. */
+   * E2 to E5 gathers, before the E1 gate and vignette. None of the radii is a
+   * fixed ceiling: the distortion one is the estimated warp displacement for
+   * these parameters and frame size, and the lens ones are physical sizes in
+   * micrometres converted at the live pitch. */
   const uint32_t distortionWarpRadius =
     distortionEnabled
       ? estimateDistortionWarpRadiusPx(params, coordinateWidth, coordinateHeight)
       : 0u;
+  const float lensPitchUm = renderPixelSizeUm(params, coordinateWidth, coordinateHeight);
   const uint32_t effectGatherRadius = std::max(
     distortionWarpRadius,
-    std::max(bokehEnabled ? kVulkanBokehRadiusPx : 0u,
-             std::max(chromaticAberrationEnabled ? kVulkanChromaticAberrationRadiusPx : 0u,
-                      comaEnabled ? kVulkanComaRadiusPx : 0u)));
+    std::max(bokehEnabled ? lensRadiusPx(params.bokehRadius, lensPitchUm) : 0u,
+             std::max(chromaticAberrationEnabled
+                        ? lensRadiusPx(params.chromaticAberrationAxialRadius, lensPitchUm) : 0u,
+                      comaEnabled ? lensRadiusPx(params.comaRadius, lensPitchUm) : 0u)));
   /* F1 light leaks act on the film raw buffer between the exposure pass and
    * halation / develop, in the exposure domain before the tone response. The
    * pass is point-wise, so it contributes no tile overlap. */
@@ -6366,7 +6379,12 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     effectsParams[30] = params.distortionAx;
     effectsParams[31] = params.distortionAy;
     effectsParams[32] = params.bokehEnabled ? 1.0f : 0.0f;
-    effectsParams[33] = params.bokehRadius;
+    /* The three lens radii (bokeh at 33, the axial aberration at 49 and the
+     * coma at 62) are physical sizes on the film plane in micrometres; the
+     * shaders gather in pixels, so convert at the live pitch -- the same
+     * filmPixelSizeUm the grain microstructure converts at. The effect then
+     * keeps its relative size at any render resolution, preview included. */
+    effectsParams[33] = params.bokehRadius / filmPixelSizeUm;
     effectsParams[34] = params.bokehFieldPower;
     effectsParams[35] = static_cast<float>(params.bokehBlades);
     effectsParams[36] = params.bokehCurvature;
@@ -6382,7 +6400,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     effectsParams[46] = params.chromaticAberrationEdgeBias;
     effectsParams[47] = params.chromaticAberrationTangential;
     effectsParams[48] = params.chromaticAberrationAxialAmount;
-    effectsParams[49] = params.chromaticAberrationAxialRadius;
+    effectsParams[49] = params.chromaticAberrationAxialRadius / filmPixelSizeUm;
     effectsParams[50] = params.chromaticAberrationAxialFieldPower;
     effectsParams[51] = params.chromaticAberrationPurpleFringe;
     effectsParams[52] = params.chromaticAberrationColourBlur;
@@ -6395,7 +6413,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     effectsParams[59] = params.comaTangentialSpread;
     effectsParams[60] = params.comaRgbScale;
     effectsParams[61] = params.comaSharedPupil ? 1.0f : 0.0f;
-    effectsParams[62] = params.comaRadius;
+    effectsParams[62] = params.comaRadius / filmPixelSizeUm;
     effectsParams[63] = params.comaMix;
     effectsParams[64] = params.swirlEnabled ? 1.0f : 0.0f;
     effectsParams[65] = params.swirlStrength;

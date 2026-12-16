@@ -1098,9 +1098,9 @@ struct sf_lens_profile
   int blades;
   float cat_eye;
   /* The melt and swirl values the profile owns: E6 rotation at the field
-   * edge in degrees, the E3 peak defocus radius in pixels and the E3
-   * aperture edge softness. Read only when swirl is set; the non-swirl
-   * rows carry zeroes. */
+   * edge in degrees, the E3 peak defocus radius in micrometres on the film
+   * and the E3 aperture edge softness. Read only when swirl is set; the
+   * non-swirl rows carry zeroes. */
   float swirl_strength, bokeh_radius, bokeh_softness;
   /* The astigmatic tangential stretch at the field edge (0..1), the
    * concave-field signature of the Petzval: the off-axis blur of a concave
@@ -1120,12 +1120,12 @@ static const sf_lens_profile SF_LENS_PROFILES[] = {
    * rendered with before the profile owned them. */
   { +0.01486f, -0.01477f, +0.00633f, 1.006343f,
     1, 0.409f, 0.45f, 0.90f, 0.6462f, 1.0000f,
-    1, +0.000070f, -0.000172f, 1, 8, 0.60f, 90.0f, 24.0f, 0.1f, 0.0f },
+    1, +0.000070f, -0.000172f, 1, 8, 0.60f, 90.0f, 435.6f, 0.1f, 0.0f },
   /* 2: Zeiss Biotar 58 mm, ptlens (0.00485921, -0.0152192, 0.0170975);
    * the other swirl lens of the pair. */
   { +0.01539f, -0.02085f, +0.00976f, 1.004166f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    1, -0.000013f, -0.000001f, 1, 0, 0.60f, 90.0f, 24.0f, 0.1f, 0.0f },
+    1, -0.000013f, -0.000001f, 1, 0, 0.60f, 90.0f, 435.6f, 0.1f, 0.0f },
   /* 3: Zeiss Tessar 50 mm, ptlens (-0.00106042, -0.00203377, 0.00474299). */
   { +0.00563f, -0.00788f, +0.00320f, 1.000908f,
     0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
@@ -1177,7 +1177,7 @@ static const sf_lens_profile SF_LENS_PROFILES[] = {
    * smooth dashes, and the real lens shows their jaggedness. */
   { 0.0f, 0.0f, 0.0f, 1.0f,
     1, 0.39f, 0.45f, 0.90f, 0.60f, 1.0000f,
-    0, 0.0f, 0.0f, 1, 8, 0.85f, 135.0f, 48.0f, 0.05f, 0.45f },
+    0, 0.0f, 0.0f, 1, 8, 0.85f, 135.0f, 871.2f, 0.05f, 0.45f },
 };
 
 #define SF_LENS_PROFILE_COUNT ((int)(sizeof SF_LENS_PROFILES / sizeof SF_LENS_PROFILES[0]))
@@ -1231,11 +1231,11 @@ static void sf_apply_lens_profile(sf_params_block *b, int idx)
    * nothing; the profile's blade count and cat's-eye clip give the rotation
    * something to turn. Written unconditionally with the profile's melt and
    * swirl values, or the neutral defaults: selecting Helios after Petzval
-   * restores 90 deg / 24 px / 0.1 softness rather than inheriting Petzval's
-   * stronger values, and a non-swirl profile switches the pass off. The
-   * astigmatic stretch follows the same rule. */
+   * restores 90 deg / 435.6 um / 0.1 softness rather than inheriting
+   * Petzval's stronger values, and a non-swirl profile switches the pass
+   * off. The astigmatic stretch follows the same rule. */
   b->bokeh_on = p->swirl;
-  b->bokeh_radius = p->swirl ? p->bokeh_radius : 24.0f;
+  b->bokeh_radius = p->swirl ? p->bokeh_radius : 435.6f;
   b->bokeh_blades = p->blades;
   b->bokeh_cat_eye = p->cat_eye;
   b->bokeh_softness = p->swirl ? p->bokeh_softness : 0.1f;
@@ -1276,7 +1276,7 @@ static void sf_reset_lens_effects(sf_params_block *b)
   b->distortion_ay = 0.0f;
 
   b->bokeh_on = 0;
-  b->bokeh_radius = 24.0f;
+  b->bokeh_radius = 435.6f;
   b->bokeh_field_power = 2.0f;
   b->bokeh_blades = 0;
   b->bokeh_curvature = 0.0f;
@@ -2640,8 +2640,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
           if(changed != ch0) c->lens_profile = 0;
         }
         ImGui::BeginDisabled(b->bokeh_on == 0);
-        sf_row_f("Radius", &b->bokeh_radius, 0.0f, 128.0f, 24.0f, "%.1f",
-                 "Peak defocus radius in pixels. Default 24.", &changed);
+        sf_row_f("Radius um", &b->bokeh_radius, 0.0f, 2400.0f, 435.6f, "%.1f",
+                 "Peak defocus radius in micrometres on the film; the pixel "
+                 "extent follows the render resolution. Default 435,6.", &changed);
         sf_row_f("Field power", &b->bokeh_field_power, 0.0f, 4.0f, 2.0f, "%.2f",
                  "Radial profile exponent of the defocus; 2 is the Petzval "
                  "r-squared sag. Default 2,00.", &changed);
@@ -2734,9 +2735,10 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         sf_row_f("Axial amount", &b->chromatic_aberration_axial_amount,
                  0.0f, 1.0f, 0.0f, "%.3f",
                  "Per-channel axial defocus difference. Default 0.", &changed);
-        sf_row_f("Axial radius", &b->chromatic_aberration_axial_radius,
-                 0.0f, 64.0f, 0.0f, "%.1f",
-                 "Peak axial defocus radius in pixels. Default 0.", &changed);
+        sf_row_f("Axial radius um", &b->chromatic_aberration_axial_radius,
+                 0.0f, 1200.0f, 0.0f, "%.1f",
+                 "Peak axial defocus radius in micrometres on the film. "
+                 "Default 0.", &changed);
         sf_row_f("Axial field power", &b->chromatic_aberration_axial_field_power,
                  0.0f, 4.0f, 2.0f, "%.2f",
                  "Radial profile exponent of the axial defocus. Default 2,00.", &changed);
@@ -2780,10 +2782,10 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         sf_row_check("Shared pupil", &b->coma_shared_pupil,
                      "Share the sampling offsets between the channels; on "
                      "keeps the comet's colour together. Default on.", &changed);
-        sf_row_f("Radius", &b->coma_radius, 0.0f, 64.0f, 0.0f, "%.1f",
-                 "Peak displacement in pixels at the frame edge. The pass is "
-                 "the identity until Amount times Radius reaches about a "
-                 "pixel, so raise both together. Default 0.", &changed);
+        sf_row_f("Radius um", &b->coma_radius, 0.0f, 1200.0f, 0.0f, "%.1f",
+                 "Peak displacement in micrometres at the frame edge. The "
+                 "pass is the identity until Amount times Radius reaches "
+                 "about a pixel, so raise both together. Default 0.", &changed);
         sf_row_f("Mix", &b->coma_mix, 0.0f, 1.0f, 1.0f, "%.3f",
                  "Overall mix of the pass. Default 1,000.", &changed);
         ImGui::EndDisabled();

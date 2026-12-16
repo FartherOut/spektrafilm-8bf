@@ -27,7 +27,7 @@ extern "C" {
 
 /* Four-char tag: 'SFP1'. */
 #define SF_PARAMS_BLOCK_MAGIC 0x31504653u
-#define SF_PARAMS_BLOCK_VERSION 35
+#define SF_PARAMS_BLOCK_VERSION 36
 
 /* Highest halation ceiling the surface accepts, um. The GUI's "Sigma max um"
  * slider stops here and sf_params_validate() rejects anything above it, so the
@@ -276,7 +276,7 @@ typedef struct sf_params_block
    * radial distance from the frame centre: R = radius * r_norm^field_power.
    * The aperture is the openfx-misc DiscBlades signed-distance model. */
   int32_t bokeh_on;
-  float bokeh_radius;               /* peak defocus radius, pixels (0..128) */
+  float bokeh_radius;               /* peak defocus radius, um (0..2400) */
   float bokeh_field_power;          /* radial profile exponent (0..4) */
   int32_t bokeh_blades;             /* 0 = circular, >= 3 = polygon */
   float bokeh_curvature;            /* blade curvature 0..1 */
@@ -299,7 +299,7 @@ typedef struct sf_params_block
   float chromatic_aberration_edge_bias;        /* radial profile exponent (0.5..4) */
   float chromatic_aberration_tangential;       /* tangential shear (ACM-style) */
   float chromatic_aberration_axial_amount;     /* per-channel defocus difference 0..1 */
-  float chromatic_aberration_axial_radius;     /* peak axial defocus radius, pixels (0..64) */
+  float chromatic_aberration_axial_radius;     /* peak axial defocus radius, um (0..1200) */
   float chromatic_aberration_axial_field_power; /* axial radial profile exponent (0..4) */
   float chromatic_aberration_purple_fringe;    /* purple fringe tint 0..1 */
   float chromatic_aberration_colour_blur;      /* colour blur amount 0..1 */
@@ -321,7 +321,7 @@ typedef struct sf_params_block
   float coma_tangential_spread;    /* TA_y scale (0..2) */
   float coma_rgb_scale;            /* chromatic difference of coma (-1..1) */
   int32_t coma_shared_pupil;       /* 1 = shared Vogel offsets across channels */
-  float coma_radius;               /* peak displacement, pixels (0..64) */
+  float coma_radius;               /* peak displacement, um (0..1200) */
   float coma_mix;                  /* overall mix 0..1 */
 
   /* Effects family (E6: Petzval swirl). Defaults off, so an unedited block

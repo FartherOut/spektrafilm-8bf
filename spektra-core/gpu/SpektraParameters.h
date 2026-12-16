@@ -355,7 +355,7 @@ struct RenderParams {
    * distance from the frame centre. Defaults to off, so an unedited parameter
    * set renders exactly as before. See docs/DEVELOPMENT_PLAN.md item 9. */
   bool bokehEnabled = false;
-  float bokehRadius = 24.0f;           /* peak defocus radius, pixels (0..128) */
+  float bokehRadius = 435.6f;           /* peak defocus radius, um (0..2400) */
   float bokehFieldPower = 2.0f;        /* radial profile exponent (0..4) */
   int32_t bokehBlades = 0;             /* 0 = circular, >= 3 = polygon */
   float bokehCurvature = 0.0f;         /* blade curvature 0..1 */
@@ -382,7 +382,7 @@ struct RenderParams {
   float chromaticAberrationEdgeBias = 2.0f;        /* radial profile exponent (0.5..4) */
   float chromaticAberrationTangential = 0.0f;      /* tangential shear (ACM-style) */
   float chromaticAberrationAxialAmount = 0.0f;     /* per-channel defocus difference 0..1 */
-  float chromaticAberrationAxialRadius = 0.0f;     /* peak axial defocus radius, pixels (0..64) */
+  float chromaticAberrationAxialRadius = 0.0f;     /* peak axial defocus radius, um (0..1200) */
   float chromaticAberrationAxialFieldPower = 2.0f; /* axial radial profile exponent (0..4) */
   float chromaticAberrationPurpleFringe = 0.0f;    /* purple fringe tint 0..1 */
   float chromaticAberrationColourBlur = 0.0f;      /* colour blur amount 0..1 */
@@ -408,7 +408,7 @@ struct RenderParams {
   float comaTangentialSpread = 1.0f;    /* TA_y scale (0..2) */
   float comaRgbScale = 0.0f;            /* chromatic difference of coma (-1..1) */
   bool comaSharedPupil = true;          /* 1 = shared Vogel offsets across channels */
-  float comaRadius = 0.0f;              /* peak displacement, pixels (0..64) */
+  float comaRadius = 0.0f;              /* peak displacement, um (0..1200) */
   float comaMix = 1.0f;                 /* overall mix 0..1 */
 
   /* --- Effects family (E6: Petzval swirl) ----------------------------------

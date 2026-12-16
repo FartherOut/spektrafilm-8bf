@@ -228,6 +228,14 @@ void makeUniform(std::vector<float> &out, int width, int height, float value) {
   }
 }
 
+/* A lens radius in micrometres that gives `px` pixels of extent at a frame
+ * whose long edge is `longEdge` px: the renderer converts the physical radii
+ * at the live 35 mm pitch, so the probes keep their pixel-scale behaviour by
+ * converting back. */
+float umForPx(float px, int longEdge) {
+  return px * 35000.0f / static_cast<float>(longEdge);
+}
+
 bool runCopyPath(const char *resourceDir) {
   spektrafilm::VulkanRenderer renderer;
   if (!renderer.isAvailable()) {
@@ -1364,7 +1372,7 @@ bool runBokehRender(const char *resourceDir) {
      * square must spread. */
     spektrafilm::RenderParams p;
     p.bokehEnabled = true;
-    p.bokehRadius = 24.0f;
+    p.bokehRadius = umForPx(24.0f, 64);
     p.bokehFieldPower = 0.0f;
     if (!renderWith(p, blurred, "uniform blur")) {
       return false;
@@ -1375,7 +1383,7 @@ bool runBokehRender(const char *resourceDir) {
      * path and must also blur. */
     spektrafilm::RenderParams p;
     p.bokehEnabled = true;
-    p.bokehRadius = 24.0f;
+    p.bokehRadius = umForPx(24.0f, 64);
     p.bokehFieldPower = 0.0f;
     p.bokehBlades = 6;
     if (!renderWith(p, polygonal, "polygonal blur")) {
@@ -1497,7 +1505,7 @@ bool runTilingConsistencyRender(const char *resourceDir) {
     }
     if (want("bokeh")) {
       params.bokehEnabled = true;
-      params.bokehRadius = 24.0f;
+      params.bokehRadius = umForPx(24.0f, 2048);
       params.bokehFieldPower = 0.5f;
       params.swirlEnabled = true;
       params.swirlStrength = 90.0f;
@@ -1506,12 +1514,12 @@ bool runTilingConsistencyRender(const char *resourceDir) {
       params.chromaticAberrationEnabled = true;
       params.chromaticAberrationLateralAmountR = 0.002f;
       params.chromaticAberrationLateralAmountB = -0.002f;
-      params.chromaticAberrationAxialRadius = 8.0f;
+      params.chromaticAberrationAxialRadius = umForPx(8.0f, 2048);
     }
     if (want("coma")) {
       params.comaEnabled = true;
       params.comaAmount = 0.5f;
-      params.comaRadius = 16.0f;
+      params.comaRadius = umForPx(16.0f, 2048);
     }
 
     if (!renderer.render(src, dst, window, params, 0.0)) {
@@ -1700,7 +1708,7 @@ bool runChromaticRender(const char *resourceDir) {
     spektrafilm::RenderParams p;
     p.chromaticAberrationEnabled = true;
     p.chromaticAberrationAxialAmount = 1.0f;
-    p.chromaticAberrationAxialRadius = 16.0f;
+    p.chromaticAberrationAxialRadius = umForPx(16.0f, 64);
     p.chromaticAberrationAxialFieldPower = 0.0f;
     if (!renderWith(square, p, axial, "axial defocus")) {
       return false;
@@ -1873,7 +1881,7 @@ bool runComaRender(const char *resourceDir) {
     p.comaEnabled = true;
     p.comaFieldPower = 0.0f;
     p.comaAmount = 1.0f;
-    p.comaRadius = 16.0f;
+    p.comaRadius = umForPx(16.0f, 64);
     if (!renderWith(square, p, uniform, "uniform coma")) {
       return false;
     }
@@ -1888,7 +1896,7 @@ bool runComaRender(const char *resourceDir) {
     p.comaEnabled = true;
     p.comaFieldPower = 2.0f;
     p.comaAmount = 1.0f;
-    p.comaRadius = 16.0f;
+    p.comaRadius = umForPx(16.0f, 64);
     if (!renderWith(gradient, p, field, "field-dependent coma")) {
       return false;
     }
@@ -1952,7 +1960,10 @@ bool runComaRender(const char *resourceDir) {
  *             more than the centre region.
  *   astig     the full astigmatic stretch must likewise concentrate at the
  *             corners: the stretch factor grows with r^2, so the centre
- *             keeps the round kernel while the corners turn tangential. */
+ *             keeps the round kernel while the corners turn tangential.
+ *   invariance  the Petzval physical radius must give a spot whose RMS
+ *             spread doubles when the resolution doubles, so a preview at
+ *             pane size cannot misrepresent the final render. */
 bool runSwirlRender(const char *resourceDir) {
   spektrafilm::VulkanRenderer renderer;
   if (!renderer.isAvailable()) {
@@ -2081,7 +2092,7 @@ bool runSwirlRender(const char *resourceDir) {
     /* Baseline: bokeh on (uniform radius, eight-blade aperture), swirl off. */
     spektrafilm::RenderParams p;
     p.bokehEnabled = true;
-    p.bokehRadius = 2.0f;
+    p.bokehRadius = umForPx(2.0f, 64);
     p.bokehFieldPower = 0.0f;
     p.bokehBlades = 8;
     if (!renderWith(p, baseline, "baseline")) {
@@ -2092,7 +2103,7 @@ bool runSwirlRender(const char *resourceDir) {
     /* Zero swirl strength: the rotation must be a no-op. */
     spektrafilm::RenderParams p;
     p.bokehEnabled = true;
-    p.bokehRadius = 2.0f;
+    p.bokehRadius = umForPx(2.0f, 64);
     p.bokehFieldPower = 0.0f;
     p.bokehBlades = 8;
     p.swirlEnabled = true;
@@ -2105,7 +2116,7 @@ bool runSwirlRender(const char *resourceDir) {
     /* Strong swirl: the kernel orientation rotates, changing the bokeh. */
     spektrafilm::RenderParams p;
     p.bokehEnabled = true;
-    p.bokehRadius = 2.0f;
+    p.bokehRadius = umForPx(2.0f, 64);
     p.bokehFieldPower = 0.0f;
     p.bokehBlades = 8;
     p.swirlEnabled = true;
@@ -2120,7 +2131,7 @@ bool runSwirlRender(const char *resourceDir) {
      * centre (r = 0, e = 1) stays the round kernel. */
     spektrafilm::RenderParams p;
     p.bokehEnabled = true;
-    p.bokehRadius = 2.0f;
+    p.bokehRadius = umForPx(2.0f, 64);
     p.bokehFieldPower = 0.0f;
     p.bokehBlades = 8;
     p.astigStrength = 1.0f;
@@ -2192,6 +2203,127 @@ bool runSwirlRender(const char *resourceDir) {
   }
   std::printf("  field-dependent astigmatism OK (centre %g, corner %g)\n",
               astigCentre, astigCorner);
+
+  /* --- Resolution invariance: the physical radius must give the same
+   * relative blur at any resolution, so the preview cannot misrepresent the
+   * final render. The Petzval preset's radius renders a bright dot into a
+   * spot at 128x96 and again at 256x192; the scene and the kernel both
+   * scale exactly 2x, so the spot's RMS spread must scale exactly 2x too. */
+  {
+    spektrafilm::RenderParams p;
+    p.bokehEnabled = true;
+    p.bokehRadius = 871.2f; /* the Petzval preset radius, um */
+    p.bokehBlades = 8;
+    p.swirlEnabled = true;
+    p.swirlStrength = 135.0f;
+
+    auto renderDotSpread = [&](int w, int h, double *spread) -> bool {
+      std::vector<float> source(static_cast<size_t>(w) * static_cast<size_t>(h) * 4, 0.0f);
+      /* A bright dot at three quarters of the width, sized so the larger
+       * render is its exact nearest-neighbour upscale. */
+      const int cx = w * 3 / 4;
+      const int cy = h / 2;
+      const int dot = (w >= 256) ? 4 : 2;
+      for (int dy = 0; dy < dot; ++dy) {
+        for (int dx = 0; dx < dot; ++dx) {
+          float *px = &source[(static_cast<size_t>(cy + dy) * static_cast<size_t>(w) +
+                               static_cast<size_t>(cx + dx)) * 4];
+          px[0] = 1.0f;
+          px[1] = 1.0f;
+          px[2] = 1.0f;
+          px[3] = 1.0f;
+        }
+      }
+      std::vector<float> destination(source.size(), 0.0f);
+
+      spektrafilm::ImageView src{};
+      src.data = source.data();
+      src.width = w;
+      src.height = h;
+      src.rowBytes = w * 4 * static_cast<int>(sizeof(float));
+      src.components = 4;
+      src.bytesPerComponent = 4;
+
+      spektrafilm::MutableImageView dst{};
+      dst.data = destination.data();
+      dst.width = w;
+      dst.height = h;
+      dst.rowBytes = w * 4 * static_cast<int>(sizeof(float));
+      dst.components = 4;
+      dst.bytesPerComponent = 4;
+
+      spektrafilm::RenderWindow window{};
+      window.x1 = 0;
+      window.y1 = 0;
+      window.x2 = w;
+      window.y2 = h;
+
+      if (!renderer.render(src, dst, window, p, 0.0)) {
+        std::fprintf(stderr, "invariance render (%dx%d) failed: %s\n", w, h,
+                     renderer.lastError().c_str());
+        return false;
+      }
+
+      /* RMS spread of the light around its centroid, in a window that scales
+       * with the resolution. */
+      const int win = (w >= 256) ? 32 : 16;
+      double sum = 0.0, mx = 0.0, my = 0.0;
+      for (int y = cy - win; y < cy + win; ++y) {
+        for (int x = cx - win; x < cx + win; ++x) {
+          const size_t i = (static_cast<size_t>(y) * static_cast<size_t>(w) +
+                            static_cast<size_t>(x)) * 4;
+          const double lum =
+            (static_cast<double>(destination[i]) + destination[i + 1] +
+             destination[i + 2]) / 3.0;
+          if (lum <= 0.0) {
+            continue;
+          }
+          sum += lum;
+          mx += lum * static_cast<double>(x);
+          my += lum * static_cast<double>(y);
+        }
+      }
+      if (!(sum > 0.0)) {
+        std::fprintf(stderr, "invariance render (%dx%d) found no light\n", w, h);
+        return false;
+      }
+      mx /= sum;
+      my /= sum;
+      double var = 0.0;
+      for (int y = cy - win; y < cy + win; ++y) {
+        for (int x = cx - win; x < cx + win; ++x) {
+          const size_t i = (static_cast<size_t>(y) * static_cast<size_t>(w) +
+                            static_cast<size_t>(x)) * 4;
+          const double lum =
+            (static_cast<double>(destination[i]) + destination[i + 1] +
+             destination[i + 2]) / 3.0;
+          if (lum <= 0.0) {
+            continue;
+          }
+          const double dx = static_cast<double>(x) - mx;
+          const double dy = static_cast<double>(y) - my;
+          var += lum * (dx * dx + dy * dy);
+        }
+      }
+      *spread = std::sqrt(var / sum);
+      return true;
+    };
+
+    double spread1 = 0.0, spread2 = 0.0;
+    if (!renderDotSpread(128, 96, &spread1) ||
+        !renderDotSpread(256, 192, &spread2)) {
+      return false;
+    }
+    const double ratio = spread2 / spread1;
+    std::printf("  invariance: spread %g -> %g (ratio %g)\n", spread1, spread2,
+                ratio);
+    if (!(ratio > 1.85 && ratio < 2.15)) {
+      std::fprintf(stderr,
+                   "lens radius is not resolution-invariant (spread ratio %g, "
+                   "expected 2)\n", ratio);
+      return false;
+    }
+  }
 
   std::printf("swirl render OK\n");
   (void)resourceDir;

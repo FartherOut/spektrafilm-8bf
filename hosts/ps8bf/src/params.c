@@ -320,7 +320,7 @@ void sf_params_init(sf_params_block *b)
    * corners), a circular aperture with no cat's-eye, rim bias, highlight
    * response or obstruction, and a soft aperture edge. */
   b->bokeh_on = 0;
-  b->bokeh_radius = 24.0f;
+  b->bokeh_radius = 435.6f;
   b->bokeh_field_power = 2.0f;
   b->bokeh_blades = 0;
   b->bokeh_curvature = 0.0f;
@@ -647,7 +647,7 @@ int sf_params_validate(const sf_params_block *b)
    * the field power matches the shader's clamp (0..4); the blade count is 0
    * (circular) or a polygon of up to 20 blades. */
   if(b->bokeh_on < 0 || b->bokeh_on > 1) return 86;
-  if(!(b->bokeh_radius >= 0.0f && b->bokeh_radius <= 128.0f) ||
+  if(!(b->bokeh_radius >= 0.0f && b->bokeh_radius <= 2400.0f) ||
      !isfinite(b->bokeh_radius)) return 87;
   if(!(b->bokeh_field_power >= 0.0f && b->bokeh_field_power <= 4.0f) ||
      !isfinite(b->bokeh_field_power)) return 88;
@@ -688,7 +688,7 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->chromatic_aberration_tangential)) return 101;
   if(!(b->chromatic_aberration_axial_amount >= 0.0f && b->chromatic_aberration_axial_amount <= 1.0f) ||
      !isfinite(b->chromatic_aberration_axial_amount)) return 102;
-  if(!(b->chromatic_aberration_axial_radius >= 0.0f && b->chromatic_aberration_axial_radius <= 64.0f) ||
+  if(!(b->chromatic_aberration_axial_radius >= 0.0f && b->chromatic_aberration_axial_radius <= 1200.0f) ||
      !isfinite(b->chromatic_aberration_axial_radius)) return 103;
   if(!(b->chromatic_aberration_axial_field_power >= 0.0f && b->chromatic_aberration_axial_field_power <= 4.0f) ||
      !isfinite(b->chromatic_aberration_axial_field_power)) return 104;
@@ -722,7 +722,7 @@ int sf_params_validate(const sf_params_block *b)
   if(!(b->coma_rgb_scale >= -1.0f && b->coma_rgb_scale <= 1.0f) ||
      !isfinite(b->coma_rgb_scale)) return 114;
   if(b->coma_shared_pupil < 0 || b->coma_shared_pupil > 1) return 115;
-  if(!(b->coma_radius >= 0.0f && b->coma_radius <= 64.0f) ||
+  if(!(b->coma_radius >= 0.0f && b->coma_radius <= 1200.0f) ||
      !isfinite(b->coma_radius)) return 116;
   if(!(b->coma_mix >= 0.0f && b->coma_mix <= 1.0f) ||
      !isfinite(b->coma_mix)) return 117;
