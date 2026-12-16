@@ -107,6 +107,16 @@ int sf_gpu_stock_index(int host_index, int host_count,
   return fallback; /* name not in the renderer list: stale index or drift */
 }
 
+/* The sRGB transfer's inverse (the decoding half of colour.RGB_to_RGB with
+ * apply_cctf_decoding, which the reference applies to the scanner black/white
+ * levels). Values outside [0, 1] are clamped by the host's range check. */
+double srgbDisplayToLinear(double x)
+{
+  if(x <= 0.04045)
+    return x / 12.92;
+  return std::pow((x + 0.055) / 1.055, 2.4);
+}
+
 } // namespace
 
 void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
@@ -342,12 +352,18 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   /* The host has no scanner on/off switch (the CPU chain always runs the
    * scanner stage), so enable it: at the host's defaults every scanner look
    * parameter is 0, so the stage is a no-op, matching the CPU. The black/white
-   * correction flags and levels are passed independently of scannerEnabled. */
+   * correction flags and levels are passed independently of scannerEnabled.
+   * The reference stores the correction levels in display units and decodes
+   * them from the output transfer before use (ColorReferenceService,
+   * _remove_sRGB_cctf); the dialog's defaults 0.01/0.98 are display-referred,
+   * so decode them here with the sRGB inverse. Passing them raw linear put
+   * the black target 13x too high (0.01 linear instead of 0.00077) and the
+   * correction lifted the blacks and washed the image out. */
   out->scannerEnabled = true;
   out->scannerBlackCorrection = b->scan_black_correction != 0;
   out->scannerWhiteCorrection = b->scan_white_correction != 0;
-  out->scannerBlackLevel = static_cast<float>(b->scan_black_level);
-  out->scannerWhiteLevel = static_cast<float>(b->scan_white_level);
+  out->scannerBlackLevel = static_cast<float>(srgbDisplayToLinear(b->scan_black_level));
+  out->scannerWhiteLevel = static_cast<float>(srgbDisplayToLinear(b->scan_white_level));
   out->scannerMtf50LpMm = static_cast<float>(b->scan_mtf50_lpmm);
   out->scannerLensBlurPx = static_cast<float>(b->scan_blur);
   out->scannerUnsharpRadiusUm = static_cast<float>(b->scan_usm_radius_um);

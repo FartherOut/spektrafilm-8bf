@@ -2377,11 +2377,11 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "Normalise scanner output so the chosen white level maps to "
                  "display white. Default on.", &changed);
     sf_row_d("Black level", &b->scan_black_level, 0.0f, 1.0f, 0.01f, "%.4f",
-             "Input level treated as scanner black when black correction is "
-             "enabled. Default 0,0100.", &changed);
+             "Display-referred (sRGB-encoded) level treated as scanner black "
+             "when black correction is enabled. Default 0,0100.", &changed);
     sf_row_d("White level", &b->scan_white_level, 0.0f, 1.0f, 0.98f, "%.4f",
-             "Input level treated as scanner white when white correction is "
-             "enabled. Default 0,9800.", &changed);
+             "Display-referred (sRGB-encoded) level treated as scanner white "
+             "when white correction is enabled. Default 0,9800.", &changed);
     ImGui::PopID();
   }
 
