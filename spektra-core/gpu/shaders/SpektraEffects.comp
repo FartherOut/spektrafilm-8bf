@@ -1,10 +1,15 @@
 #version 450
 /* SpektraEffects.comp -- the Effects family pass (E1: Film Gate + Vignette).
  *
- * Runs after the film simulation and before the destination format convert,
- * reading and writing the destination buffer in place. It modifies RGB only
- * and preserves alpha. The destination is display-encoded at this point, which
- * matches darktable's display-referred vignette model.
+ * In the normal path the pass runs directly after the exposure pass and before
+ * the film body, reading and writing the film raw buffer in place: the lens
+ * family acts on the camera light, so the gate and the vignette precede the
+ * leaks, halation, grain and the printer stages and cannot be warped by them.
+ * In the negative-processing path there is no film stage, so the pass keeps
+ * the destination buffer after the print/scan chain. Push _pad1 carries the
+ * pixel domain: 0 is the display-encoded destination, 1 is the linear raw
+ * exposure domain and 2 is the log10 exposure domain. The pass modifies RGB
+ * only and preserves alpha.
  *
  * Film Gate: a rounded-rectangle mask in full-frame coordinates. The area
  * outside the gate is blacked out (when the black-outside flag is set), and
@@ -26,6 +31,10 @@
 layout(local_size_x = 32, local_size_y = 8, local_size_z = 1) in;
 
 const float PI = 3.14159265358979323846;
+const float kLog10E = 0.4342944819032518;     /* log10(e) */
+/* The exposure pass floors a black pixel at log10(1e-10), so the gate
+ * black-out in the log10 domain falls to that floor, not to zero. */
+const float kLogBlackFloor = -10.0;
 
 /* Film gate aspect ratios (width:height), indexed by the ratio parameter.
  * Index 0 is "Original" (the input frame, untouched, so the gate is a no-op).
@@ -284,15 +293,27 @@ void main() {
       vignetteWeight *= gateInside;
     }
 
-    /* Apply the darkening. The destination is display-encoded here, matching
-     * darktable's display-referred vignette. */
+    /* Apply the darkening. A vignette is a ratio of the light the lens lets
+     * through, so in the linear raw domain it multiplies the exposure; in the
+     * log10 raw domain the same ratio is an additive offset (multiplying log
+     * values would brighten the dark pixels, the opposite of the intent); in
+     * the display-encoded destination of the negative-processing path it
+     * multiplies, matching darktable's display-referred vignette model. */
     const float amount = clamp(f(kVignetteAmount), 0.0, 1.0);
-    color *= (1.0 - amount * vignetteWeight);
+    const float darken = 1.0 - amount * vignetteWeight;
+    if (params._pad1 == 2u) {
+      color += log(max(darken, 1.0e-12)) * kLog10E;
+    } else {
+      color *= darken;
+    }
   }
 
   /* --- Film gate mask ----------------------------------------------------- */
   if (gateEnabled && flag(kFilmGateBlackOutside)) {
-    color = mix(vec3(0.0), color, gateCoverage);
+    /* In the log10 domain the black-out falls to the exposure pass's black
+     * floor, so the gate margin matches the film's own unexposed black. */
+    const vec3 black = params._pad1 == 2u ? vec3(kLogBlackFloor) : vec3(0.0);
+    color = mix(black, color, gateCoverage);
   }
 
   pixel.rgb = color; /* alpha is preserved */

@@ -695,7 +695,9 @@ bool runSpacePreservingRender(const char *resourceDir) {
  *
  *   gate     1:1 (126) gate with black-outside and a hard edge. The frame is
  *            64x48, so the gate is a 48x48 square centred in the frame: the
- *            left and right columns fall outside it and must come back black,
+ *            left and right columns fall outside it and must come back at the
+ *            film's own unexposed black (the gate blocks the light, so the
+ *            margin is zero exposure, the same state as an unexposed frame),
  *            while the centre column must be untouched (equal to baseline).
  *   vignette full-strength circular vignette (amount 1, midpoint 0, softness
  *            1). The corners sit at the end of the falloff and must darken
@@ -722,11 +724,13 @@ bool runEffectsRender(const char *resourceDir) {
   makeUniform(source, width, height, 0.5f);
 
   auto renderWith = [&](const spektrafilm::RenderParams &params, std::vector<float> &out,
-                        const char *label) -> bool {
-    std::vector<float> destination(source.size(), 0.0f);
+                        const char *label,
+                        const std::vector<float> *sourceOverride = nullptr) -> bool {
+    const std::vector<float> &srcPixels = sourceOverride != nullptr ? *sourceOverride : source;
+    std::vector<float> destination(srcPixels.size(), 0.0f);
 
     spektrafilm::ImageView src{};
-    src.data = source.data();
+    src.data = srcPixels.data();
     src.width = width;
     src.height = height;
     src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
@@ -819,12 +823,35 @@ bool runEffectsRender(const char *resourceDir) {
     return false;
   }
 
-  /* --- Film gate: the surround is blacked out, the centre is untouched. --- */
+  /* --- Film gate: the surround is blacked out to the film's own unexposed
+   * black, the centre is untouched. The gate acts on the camera light before
+   * the film stages, so the black-out is zero exposure, which is exactly the
+   * state an unexposed frame renders: the margin must match the film black,
+   * not an absolute display zero. */
+  std::vector<float> unexposed;
+  {
+    std::vector<float> blackSource;
+    makeUniform(blackSource, width, height, 0.0f);
+    if (!renderWith(spektrafilm::RenderParams{}, unexposed, "unexposed reference", &blackSource)) {
+      return false;
+    }
+  }
+  const double blackLeft = columnMax(unexposed, 0);
+  const double blackRight = columnMax(unexposed, width - 1);
+  const double baselineLeft = columnMax(baseline, 0);
+  const double baselineRight = columnMax(baseline, width - 1);
+  if (!(blackLeft < baselineLeft - 0.05 && blackRight < baselineRight - 0.05)) {
+    std::fprintf(stderr, "unexposed reference is not darker than the baseline surround (black %g, "
+                 "baseline %g), the gate check would be meaningless\n",
+                 blackLeft, baselineLeft);
+    return false;
+  }
   const double gateLeft = columnMax(gated, 0);
   const double gateRight = columnMax(gated, width - 1);
-  if (!(gateLeft < 0.02 && gateRight < 0.02)) {
-    std::fprintf(stderr, "film gate did not black out the surround (left max %g, right max %g)\n",
-                 gateLeft, gateRight);
+  if (!(std::abs(gateLeft - blackLeft) < 0.002 && std::abs(gateRight - blackRight) < 0.002)) {
+    std::fprintf(stderr, "film gate surround does not match the film black (left %g vs %g, "
+                 "right %g vs %g)\n",
+                 gateLeft, blackLeft, gateRight, blackRight);
     return false;
   }
   double centreDiff = 0.0;
@@ -839,7 +866,7 @@ bool runEffectsRender(const char *resourceDir) {
     std::fprintf(stderr, "film gate altered the centre column (max diff %g)\n", centreDiff);
     return false;
   }
-  std::printf("  film gate OK (surround black, centre unchanged, diff %g)\n", centreDiff);
+  std::printf("  film gate OK (surround at film black, centre unchanged, diff %g)\n", centreDiff);
 
   /* --- Vignette: corners darken, centre stays put. --- */
   const double vigCorner = blockMean(vignetted, 0, 0, 8, 8);

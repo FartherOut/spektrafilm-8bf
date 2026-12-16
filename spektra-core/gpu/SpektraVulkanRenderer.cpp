@@ -5817,13 +5817,14 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   const bool bokehEnabled = params.bokehEnabled;
   const bool chromaticAberrationEnabled = params.chromaticAberrationEnabled;
   const bool comaEnabled = params.comaEnabled;
-  /* The E2 to E5 gather passes read the destination up to their gather radius
-   * away from the tile centre, so the core passes must have written the
-   * destination across the centre-plus-gather-radius region before the first
-   * gather runs. That radius joins the active-rect budget here and is
-   * consumed just before the E2 warp, when the core passes are done. The
-   * distortion radius is not a fixed ceiling: it is the estimated warp
-   * displacement for these parameters and frame size. */
+  /* The E2 to E5 gather passes read the lens family buffer up to their gather
+   * radius away from the tile centre, so the buffer must hold valid pixels
+   * across the centre-plus-gather-radius region before the first gather runs
+   * (the exposure pass writes it point-wise across the whole tile). That
+   * radius joins the active-rect budget here and is consumed just after the
+   * E2 to E5 gathers, before the E1 gate and vignette. The distortion radius
+   * is not a fixed ceiling: it is the estimated warp displacement for these
+   * parameters and frame size. */
   const uint32_t distortionWarpRadius =
     distortionEnabled
       ? estimateDistortionWarpRadiusPx(params, coordinateWidth, coordinateHeight)
@@ -7081,36 +7082,48 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     writeHalationSet(coreFrame.halationDescriptorSets[8], halationRawABufferInfo, halationRawCBufferInfo, halationRawABufferInfo, halationRawCBufferInfo);
     writeHalationSet(coreFrame.halationDescriptorSets[9], bounceSourceBufferInfo, halationRawCBufferInfo, halationRawABufferInfo, halationLogRawBufferInfo);
   }
+  /* The lens-family passes (E2 to E5 warps, then the E1 gate and vignette)
+   * read and write one pixel buffer in place. In the normal path that buffer
+   * is the film raw: the passes run directly after the exposure pass and
+   * before the film body leak, so the warps act on the camera light and
+   * cannot distort the leaks, grain or halation the film stage adds after
+   * them. In the negative-processing path there is no film stage, so the
+   * passes keep the destination buffer after the print/scan chain. */
+  const VkDescriptorBufferInfo &lensFamilyBufferInfo = finalProcessNegative
+    ? destinationBufferInfo
+    : filmRawBufferInfo;
   if (effectsEnabled) {
-    /* The effects pass reads and writes the destination buffer in place and
+    /* The effects pass reads and writes the lens family buffer in place and
      * reads its parameters from the dedicated effects buffer. */
-    writeStorageBuffer(coreFrame.effectsDescriptorSet, 0, destinationBufferInfo);
+    writeStorageBuffer(coreFrame.effectsDescriptorSet, 0, lensFamilyBufferInfo);
     writeStorageBuffer(coreFrame.effectsDescriptorSet, 1, effectsParamsBufferInfo);
   }
   if (distortionEnabled) {
-    /* The distortion pass reads the destination through the distortion map,
-     * writes the tile-local scratch buffer, and copies it back; both dispatches
-     * bind the same three buffers, so one descriptor set serves both. The
-     * effects parameter buffer carries the distortion indices 21..33. */
-    writeStorageBuffer(coreFrame.distortionDescriptorSet, 0, destinationBufferInfo);
+    /* The distortion pass reads the lens family buffer through the distortion
+     * map, writes the tile-local scratch buffer, and copies it back; both
+     * dispatches bind the same three buffers, so one descriptor set serves
+     * both. The effects parameter buffer carries the distortion indices
+     * 21..33. */
+    writeStorageBuffer(coreFrame.distortionDescriptorSet, 0, lensFamilyBufferInfo);
     writeStorageBuffer(coreFrame.distortionDescriptorSet, 1, effectsParamsBufferInfo);
     writeStorageBuffer(coreFrame.distortionDescriptorSet, 2, distortionScratchBufferInfo);
   }
   if (bokehEnabled) {
-    /* The bokeh pass gathers each output pixel from the destination into the
-     * tile-local scratch buffer, and a copy-back dispatch returns it; both
-     * dispatches bind the same three buffers, so one descriptor set serves
-     * both. The effects parameter buffer carries the bokeh indices 34..44. */
-    writeStorageBuffer(coreFrame.bokehDescriptorSet, 0, destinationBufferInfo);
+    /* The bokeh pass gathers each output pixel from the lens family buffer
+     * into the tile-local scratch buffer, and a copy-back dispatch returns it;
+     * both dispatches bind the same three buffers, so one descriptor set
+     * serves both. The effects parameter buffer carries the bokeh indices
+     * 34..44. */
+    writeStorageBuffer(coreFrame.bokehDescriptorSet, 0, lensFamilyBufferInfo);
     writeStorageBuffer(coreFrame.bokehDescriptorSet, 1, effectsParamsBufferInfo);
     writeStorageBuffer(coreFrame.bokehDescriptorSet, 2, bokehScratchBufferInfo);
   }
   if (chromaticAberrationEnabled) {
-    /* The chromatic aberration pass reads the destination through the CA map,
-     * writes the tile-local scratch buffer, and copies it back; both dispatches
-     * bind the same three buffers, so one descriptor set serves both. The
-     * effects parameter buffer carries the CA indices 45..55. */
-    writeStorageBuffer(coreFrame.chromaticAberrationDescriptorSet, 0, destinationBufferInfo);
+    /* The chromatic aberration pass reads the lens family buffer through the
+     * CA map, writes the tile-local scratch buffer, and copies it back; both
+     * dispatches bind the same three buffers, so one descriptor set serves
+     * both. The effects parameter buffer carries the CA indices 45..55. */
+    writeStorageBuffer(coreFrame.chromaticAberrationDescriptorSet, 0, lensFamilyBufferInfo);
     writeStorageBuffer(coreFrame.chromaticAberrationDescriptorSet, 1, effectsParamsBufferInfo);
     writeStorageBuffer(coreFrame.chromaticAberrationDescriptorSet, 2, chromaticAberrationScratchBufferInfo);
   }
@@ -7119,7 +7132,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
      * the tile-local scratch buffer, and a copy-back dispatch returns it; both
      * dispatches bind the same three buffers, so one descriptor set serves
      * both. The effects parameter buffer carries the coma indices 56..65. */
-    writeStorageBuffer(coreFrame.comaDescriptorSet, 0, destinationBufferInfo);
+    writeStorageBuffer(coreFrame.comaDescriptorSet, 0, lensFamilyBufferInfo);
     writeStorageBuffer(coreFrame.comaDescriptorSet, 1, effectsParamsBufferInfo);
     writeStorageBuffer(coreFrame.comaDescriptorSet, 2, comaScratchBufferInfo);
   }
@@ -7471,6 +7484,144 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     insertComputeBarrier();
   };
 
+  /* The lens-family passes (E2 to E5 warps, then the E1 gate and vignette) run
+   * in the camera's order: directly after the exposure pass and before the
+   * film body leak, halation, grain and the printer stages, so the warps act
+   * on the camera light and cannot distort the leaks, grain or halation the
+   * film stage adds after them. They read and write the lens family buffer in
+   * place through the tile-local scratch buffers. In the negative-processing
+   * path there is no film stage, so the same passes run on the destination
+   * buffer after the print/scan chain instead. The gather passes run over the
+   * centre inflated by the reserved gather radius so that each pass's
+   * copy-back leaves the buffer valid across the region the next gather reads;
+   * the point-wise E1 pass after them only needs the centre. */
+  auto dispatchLensFamilyPasses = [&]() {
+    if (distortionEnabled) {
+      /* The lens distortion warp runs before the E1 pass: the lens precedes
+       * the gate and the vignette. It is not point-wise, so the warp dispatch
+       * reads the lens family buffer through the distortion map into the
+       * tile-local scratch buffer, and a copy-back dispatch returns the
+       * scratch buffer to the lens family buffer, leaving E1 and
+       * FormatConvert untouched. Both dispatches bind the same descriptor
+       * set; push-constant _pad0 selects the mode. The leading barrier makes
+       * the preceding pass's writes visible to the warp; the barrier between
+       * the two dispatches makes the warp's scratch writes visible to the
+       * copy-back. */
+      insertComputeBarrier();
+      pushConstants._pad0 = 0u; /* warp */
+      pushConstants._pad1 = 0u;
+      pushConstants._pad2 = 0u;
+      vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, distortionPipeline);
+      vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.distortionDescriptorSet, 0, nullptr);
+      vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+      vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+      insertComputeBarrier();
+      pushConstants._pad0 = 1u; /* copy-back */
+      vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+      vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+    }
+
+    if (bokehEnabled) {
+      /* The bokeh defocus runs after the E2 distortion warp and before the E1
+       * pass: the lens defocus precedes the gate and the vignette. It is not
+       * point-wise, so the gather dispatch reads the lens family buffer into
+       * the tile-local scratch buffer, and a copy-back dispatch returns the
+       * scratch buffer to the lens family buffer, leaving E1 and
+       * FormatConvert untouched. Both dispatches bind the same descriptor
+       * set; push-constant _pad0 selects the mode. The leading barrier makes
+       * the preceding pass's writes visible to the gather; the barrier
+       * between the two dispatches makes the gather's scratch writes visible
+       * to the copy-back. */
+      insertComputeBarrier();
+      pushConstants._pad0 = 0u; /* gather */
+      pushConstants._pad1 = 0u;
+      pushConstants._pad2 = 0u;
+      vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, bokehPipeline);
+      vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.bokehDescriptorSet, 0, nullptr);
+      vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+      vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+      insertComputeBarrier();
+      pushConstants._pad0 = 1u; /* copy-back */
+      vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+      vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+    }
+
+    if (chromaticAberrationEnabled) {
+      /* The chromatic aberration pass runs after the E3 bokeh defocus and
+       * before the E1 pass: the lens CA precedes the gate and the vignette.
+       * It is not point-wise, so the remap dispatch reads the lens family
+       * buffer through the CA map into the tile-local scratch buffer, and a
+       * copy-back dispatch returns the scratch buffer to the lens family
+       * buffer, leaving E1 and FormatConvert untouched. Both dispatches bind
+       * the same descriptor set; push-constant _pad0 selects the mode. The
+       * leading barrier makes the preceding pass's writes visible to the
+       * remap; the barrier between the two dispatches makes the remap's
+       * scratch writes visible to the copy-back. */
+      insertComputeBarrier();
+      pushConstants._pad0 = 0u; /* remap */
+      pushConstants._pad1 = 0u;
+      pushConstants._pad2 = 0u;
+      vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, chromaticAberrationPipeline);
+      vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.chromaticAberrationDescriptorSet, 0, nullptr);
+      vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+      vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+      insertComputeBarrier();
+      pushConstants._pad0 = 1u; /* copy-back */
+      vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+      vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+    }
+
+    if (comaEnabled) {
+      /* The coma pass runs after the E4 chromatic aberration pass and before
+       * the E1 pass: the lens coma precedes the gate and the vignette. It is
+       * not point-wise, so the gather dispatch reads the lens family buffer
+       * through the coma PSF into the tile-local scratch buffer, and a
+       * copy-back dispatch returns the scratch buffer to the lens family
+       * buffer, leaving E1 and FormatConvert untouched. Both dispatches bind
+       * the same descriptor set; push-constant _pad0 selects the mode. The
+       * leading barrier makes the preceding pass's writes visible to the
+       * gather; the barrier between the two dispatches makes the gather's
+       * scratch writes visible to the copy-back. */
+      insertComputeBarrier();
+      pushConstants._pad0 = 0u; /* gather */
+      pushConstants._pad1 = 0u;
+      pushConstants._pad2 = 0u;
+      vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, comaPipeline);
+      vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.comaDescriptorSet, 0, nullptr);
+      vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+      vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+      insertComputeBarrier();
+      pushConstants._pad0 = 1u; /* copy-back */
+      vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+      vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+    }
+    consumeSpatialRadius(effectGatherRadius);
+
+    if (effectsEnabled) {
+      /* The effects pass is point-wise and runs over the current active rect
+       * (the tile centre in tiled mode, the full frame otherwise), so the
+       * tile overlap margins are left untouched and are discarded on
+       * copy-back. Push _pad1 carries the pixel domain the pass runs in: 0 is
+       * the display-encoded destination (the negative-processing path), 1 is
+       * the linear raw exposure domain and 2 is the log10 exposure domain,
+       * where the vignette darkens additively and the gate black-out uses the
+       * exposure pass's black floor. The leading barrier makes the preceding
+       * pass's writes visible to it. */
+      insertComputeBarrier();
+      pushConstants._pad0 = 0u;
+      pushConstants._pad1 = finalProcessNegative ? 0u : (preExposureRawPath ? 1u : 2u);
+      pushConstants._pad2 = 0u;
+      vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, effectsPipeline);
+      vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.effectsDescriptorSet, 0, nullptr);
+      vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+      vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+    }
+    /* The trailing barrier makes the last lens-family writes visible to the
+     * next reader: the film body pass in the normal path, the FormatConvert
+     * input barrier (or the readback barrier) in the negative path. */
+    insertComputeBarrier();
+  };
+
   if (!finalProcessNegative) {
     pushConstants._pad0 = preExposureRawPath ? 1u : 0u;
     pushConstants._pad1 = colorAdaptationFlags(params);
@@ -7481,15 +7632,22 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
     insertComputeBarrier();
 
+    /* The lens-family passes sit between the exposure pass and the film body:
+     * the lens acts on the camera light, the gate and the vignette with it,
+     * and everything the film stage adds afterwards (leaks, halation, grain)
+     * is left unwarped. */
+    dispatchLensFamilyPasses();
+
     if (filmBodyInCameraEnabled) {
       /* The film body pass (F1 light leaks) acts on the film raw buffer in
-       * place, between the exposure pass and halation / develop: the leak adds
-       * light in the exposure domain, so the H&D curve responds to it as scene
-       * light. It is point-wise, so no tile-local scratch and no copy-back
-       * dispatch; the trailing barrier makes its film raw writes visible to
-       * halation, camera diffusion and the develop pass. Push _pad1 tells the
-       * shader whether the raw buffer is linear (the pre-exposure raw path) or
-       * log10 exposure. */
+       * place, between the lens-family passes and halation / develop: the
+       * leak adds light in the exposure domain, so the H&D curve responds to
+       * it as scene light, and the lens warps above have already run, so the
+       * leak is not distorted. It is point-wise, so no tile-local scratch and
+       * no copy-back dispatch; the trailing barrier makes its film raw writes
+       * visible to halation, camera diffusion and the develop pass. Push
+       * _pad1 tells the shader whether the raw buffer is linear (the
+       * pre-exposure raw path) or log10 exposure. */
       pushConstants._pad0 = 0u;
       pushConstants._pad1 = preExposureRawPath ? 1u : 0u;
       pushConstants._pad2 = 0u;
@@ -7683,122 +7841,11 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     consumeSpatialRadius(scannerPostRadius);
   }
 
-  if (distortionEnabled) {
-    /* The lens distortion warp runs before the E1 pass: the lens precedes the
-     * gate and the vignette. It is not point-wise, so the warp dispatch reads
-     * the destination through the distortion map into the tile-local scratch
-     * buffer, and a copy-back dispatch returns the scratch buffer to the
-     * destination, leaving E1 and FormatConvert untouched. Both dispatches bind
-     * the same descriptor set; push-constant _pad0 selects the mode. The
-     * leading barrier makes the preceding pass's destination writes visible to
-     * the warp; the barrier between the two dispatches makes the warp's scratch
-     * writes visible to the copy-back. */
-    insertComputeBarrier();
-    pushConstants._pad0 = 0u; /* warp */
-    pushConstants._pad1 = 0u;
-    pushConstants._pad2 = 0u;
-    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, distortionPipeline);
-    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.distortionDescriptorSet, 0, nullptr);
-    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
-    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
-    insertComputeBarrier();
-    pushConstants._pad0 = 1u; /* copy-back */
-    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
-    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
-  }
-
-  if (bokehEnabled) {
-    /* The bokeh defocus runs after the E2 distortion warp and before the E1
-     * pass: the lens defocus precedes the gate and the vignette. It is not
-     * point-wise, so the gather dispatch reads the destination into the
-     * tile-local scratch buffer, and a copy-back dispatch returns the scratch
-     * buffer to the destination, leaving E1 and FormatConvert untouched. Both
-     * dispatches bind the same descriptor set; push-constant _pad0 selects the
-     * mode. The leading barrier makes the preceding pass's destination writes
-     * visible to the gather; the barrier between the two dispatches makes the
-     * gather's scratch writes visible to the copy-back. */
-    insertComputeBarrier();
-    pushConstants._pad0 = 0u; /* gather */
-    pushConstants._pad1 = 0u;
-    pushConstants._pad2 = 0u;
-    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, bokehPipeline);
-    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.bokehDescriptorSet, 0, nullptr);
-    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
-    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
-    insertComputeBarrier();
-    pushConstants._pad0 = 1u; /* copy-back */
-    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
-    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
-  }
-
-  if (chromaticAberrationEnabled) {
-    /* The chromatic aberration pass runs after the E3 bokeh defocus and before
-     * the E1 pass: the lens CA precedes the gate and the vignette. It is not
-     * point-wise, so the remap dispatch reads the destination through the CA map
-     * into the tile-local scratch buffer, and a copy-back dispatch returns the
-     * scratch buffer to the destination, leaving E1 and FormatConvert untouched.
-     * Both dispatches bind the same descriptor set; push-constant _pad0 selects
-     * the mode. The leading barrier makes the preceding pass's destination writes
-     * visible to the remap; the barrier between the two dispatches makes the
-     * remap's scratch writes visible to the copy-back. */
-    insertComputeBarrier();
-    pushConstants._pad0 = 0u; /* remap */
-    pushConstants._pad1 = 0u;
-    pushConstants._pad2 = 0u;
-    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, chromaticAberrationPipeline);
-    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.chromaticAberrationDescriptorSet, 0, nullptr);
-    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
-    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
-    insertComputeBarrier();
-    pushConstants._pad0 = 1u; /* copy-back */
-    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
-    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
-  }
-
-  if (comaEnabled) {
-    /* The coma pass runs after the E4 chromatic aberration pass and before the
-     * E1 pass: the lens coma precedes the gate and the vignette. It is not
-     * point-wise, so the gather dispatch reads the destination through the coma
-     * PSF into the tile-local scratch buffer, and a copy-back dispatch returns
-     * the scratch buffer to the destination, leaving E1 and FormatConvert
-     * untouched. Both dispatches bind the same descriptor set; push-constant
-     * _pad0 selects the mode. The leading barrier makes the preceding pass's
-     * destination writes visible to the gather; the barrier between the two
-     * dispatches makes the gather's scratch writes visible to the copy-back. */
-    insertComputeBarrier();
-    pushConstants._pad0 = 0u; /* gather */
-    pushConstants._pad1 = 0u;
-    pushConstants._pad2 = 0u;
-    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, comaPipeline);
-    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.comaDescriptorSet, 0, nullptr);
-    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
-    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
-    insertComputeBarrier();
-    pushConstants._pad0 = 1u; /* copy-back */
-    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
-    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
-  }
-  /* The gather passes run over the centre inflated by the reserved gather
-   * radius so that each pass's copy-back leaves the destination valid across
-   * the region the next gather reads; the point-wise passes after them only
-   * need the centre. */
-  consumeSpatialRadius(effectGatherRadius);
-
-  if (effectsEnabled) {
-    /* The effects pass is point-wise and runs over the current active rect
-     * (the tile centre in tiled mode, the full frame otherwise), so the tile
-     * overlap margins are left untouched and are discarded on copy-back. The
-     * leading barrier makes the preceding pass's destination writes visible to
-     * it; the FormatConvert input barrier (or the readback barrier) then makes
-     * the effects writes visible to the next reader. */
-    insertComputeBarrier();
-    pushConstants._pad0 = 0u;
-    pushConstants._pad1 = 0u;
-    pushConstants._pad2 = 0u;
-    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, effectsPipeline);
-    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.effectsDescriptorSet, 0, nullptr);
-    vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
-    vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+  if (finalProcessNegative) {
+    /* The negative-processing path has no film stage, so the lens-family
+     * passes run here, on the destination buffer, after the print/scan
+     * chain. */
+    dispatchLensFamilyPasses();
   }
 
   VkPipelineStageFlags hostBarrierSourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
