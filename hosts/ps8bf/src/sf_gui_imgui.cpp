@@ -125,6 +125,8 @@ static void sf_imgui_dwm_chrome(HWND hwnd, int light);
  * below need them first. */
 static double sf_halation_cap_um(const sf_params_block *b);
 static int sf_halation_reconcile(sf_params_block *b);
+/* Defined below the settings pane with the preset bar buttons. */
+static int sf_accent_button(const char *label, float width);
 
 /* ------------------------------------------------------------------------- */
 /* dialog state                                                               */
@@ -1240,6 +1242,77 @@ static void sf_apply_lens_profile(sf_params_block *b, int idx)
   b->swirl_on = p->swirl;
   b->swirl_strength = p->swirl ? p->swirl_strength : 0.0f;
   b->astig_strength = p->astig;
+}
+
+/* The "Reset lens effects" button: switch all six lens enables off (the
+ * profile combo turns several of them on as a side effect, and a saved look
+ * preset can leave any of them on) and put every lens slider back to the
+ * factory default sf_params_init produces. The camera body sections are
+ * untouched, including the film gate's affect-* switches. */
+static void sf_reset_lens_effects(sf_params_block *b)
+{
+  b->vignette_on = 0;
+  b->vignette_amount = 0.5f;
+  b->vignette_roundness = 1.0f;
+  b->vignette_midpoint = 0.5f;
+  b->vignette_softness = 0.5f;
+  b->vignette_fstop = 0.0f;
+  b->vignette_focal_length = 0.0f;
+  b->vignette_mechanical = 0.0f;
+  b->vignette_cat_eye = 0.0f;
+  b->vignette_edge_darkening = 0.0f;
+
+  b->distortion_on = 0;
+  b->distortion_k1 = 0.0f;
+  b->distortion_k2 = 0.0f;
+  b->distortion_k3 = 0.0f;
+  b->distortion_cx = 0.0f;
+  b->distortion_cy = 0.0f;
+  b->distortion_squeeze = 1.0f;
+  b->distortion_twist = 0.0f;
+  b->distortion_scale_x = 1.0f;
+  b->distortion_scale_y = 1.0f;
+  b->distortion_ax = 0.0f;
+  b->distortion_ay = 0.0f;
+
+  b->bokeh_on = 0;
+  b->bokeh_radius = 24.0f;
+  b->bokeh_field_power = 2.0f;
+  b->bokeh_blades = 0;
+  b->bokeh_curvature = 0.0f;
+  b->bokeh_rotation = 0.0f;
+  b->bokeh_cat_eye = 0.0f;
+  b->bokeh_rim_bias = 0.0f;
+  b->bokeh_highlight_response = 0.0f;
+  b->bokeh_obstruction = 0.0f;
+  b->bokeh_softness = 0.1f;
+
+  b->chromatic_aberration_on = 0;
+  b->chromatic_aberration_lateral_amount_r = 0.0f;
+  b->chromatic_aberration_lateral_amount_b = 0.0f;
+  b->chromatic_aberration_edge_bias = 2.0f;
+  b->chromatic_aberration_tangential = 0.0f;
+  b->chromatic_aberration_axial_amount = 0.0f;
+  b->chromatic_aberration_axial_radius = 0.0f;
+  b->chromatic_aberration_axial_field_power = 2.0f;
+  b->chromatic_aberration_purple_fringe = 0.0f;
+  b->chromatic_aberration_colour_blur = 0.0f;
+  b->chromatic_aberration_mix = 1.0f;
+
+  b->coma_on = 0;
+  b->coma_amount = 0.0f;
+  b->coma_field_power = 1.0f;
+  b->coma_onset = 0.0f;
+  b->coma_orientation = 0.0f;
+  b->coma_tangential_spread = 1.0f;
+  b->coma_rgb_scale = 0.0f;
+  b->coma_shared_pupil = 1;
+  b->coma_radius = 0.0f;
+  b->coma_mix = 1.0f;
+
+  b->swirl_on = 0;
+  b->swirl_strength = 0.0f;
+  b->astig_strength = 0.0f;
 }
 
 /* The settings pane: the full parameter surface in collapsible groups. */
@@ -2426,6 +2499,19 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     if(sf_group_header("Lens effects", NULL, 0, 1))
     {
       ImGui::PushID("Lens effects");
+      if(sf_accent_button("Reset lens effects", -1.0f))
+      {
+        sf_reset_lens_effects(b);
+        c->lens_profile = 0;
+        changed = 1;
+      }
+      if(ImGui::IsItemHovered())
+        ImGui::SetTooltip("Switch every lens enable off, put all the lens "
+                          "sliders back to their neutral defaults and set "
+                          "the lens profile back to Custom. A preset or a "
+                          "profile can leave several lens effects on; this "
+                          "is the one-click escape. The other sections are "
+                          "untouched.");
       if(sf_group_header("Lens distortion", NULL, 0, 2))
       {
         ImGui::PushID("Lens distortion");
