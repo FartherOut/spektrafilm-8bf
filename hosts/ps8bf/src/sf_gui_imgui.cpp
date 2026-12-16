@@ -1855,10 +1855,11 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                      &changed);
     sf_row_d("Exposure EV", &b->exposure_ev, -8.0f, 8.0f, 0.0f, "%.2f",
              "Film Exposure EV: camera exposure before density formation; +1 "
-             "doubles exposure. Brightness moves with it unless Print auto "
-             "exposure re-normalises mid-grey (off by default); the effect grows "
-             "at large +/- values. Default 0,00, range -8,00..8,00 EV, 0,01 EV "
-             "steps.", &changed);
+             "doubles exposure. The film density carries the shift, but the "
+             "print stage re-normalises the mid-grey exposure (reference "
+             "behaviour), so print brightness holds as the capture EV moves; "
+             "the effect grows at large +/- values. Default 0,00, range "
+             "-8,00..8,00 EV, 0,01 EV steps.", &changed);
     sf_row_check("Auto exposure", &b->auto_exposure,
                  "Meters the frame before the render and offsets the film "
                  "exposure so mid-tones land at the reference density. Default "
@@ -1980,10 +1981,11 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                    "stage.", &changed);
       b->paper_index = (int16_t)v;
     }
-    sf_row_d("Print exposure EV", &b->print_exposure, 0.0f, 10.0f, 1.0f, "%.2f",
-             "Print Exposure EV: enlarger exposure applied to the print "
-             "material; +1 doubles it. Default 1,00, range 0,00..10,00 EV, 0,01 "
-             "EV steps.", &changed);
+    sf_row_d("Print exposure", &b->print_exposure, 0.0f, 10.0f, 1.0f, "%.2f",
+             "Enlarger exposure multiplier for the print material: 1,00 "
+             "leaves it unchanged (reference default), 2,00 doubles it, 0,50 "
+             "halves it; 0 maps to unchanged. Default 1,00, range 0,00..10,00, "
+             "0,01 steps.", &changed);
     sf_row_check("Print auto exposure", &b->print_auto_exposure,
                  "Re-normalise mid-grey so the film exposure has only a subtle "
                  "effect on brightness. Off (default): the full, uncompensated "
