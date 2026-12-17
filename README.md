@@ -4,17 +4,18 @@
 
 # spektrafilm-8bf
 
-spektrafilm-8bf is a film-simulation plug-in for host applications such as
-Affinity (by Canva) and other Adobe Photoshop-compatible applications. It
+spektrafilm-8bf is a film-simulation plug-in for Affinity (by Canva) and
+other hosts that load Photoshop 8BF plug-ins. It
 simulates the full photochemical chain: exposure, film development, print
 exposure, scanner optics and grain, on a Vulkan GPU renderer, plus a family of
 lens and film-body effects (distortion, vignette, bokeh, chromatic aberration,
 coma, Petzval swirl, light leaks).
 
 The core framework comes from the spektrafilm project and its darktable
-implementation; the other projects listed below are references and inspiration
-for building and improving our own. This is a stand-alone project, not a port
-of any upstream plug-in.
+implementation, and the GPU render path is a port of the spektrafilm OFX
+renderer, extended here with the lens and film-body effects families. The
+other projects listed below are references and inspiration for building and
+improving our own.
 
 ## Installing a release
 
@@ -25,7 +26,7 @@ of any upstream plug-in.
 2. Copy `spektrafilm.8bf` into the host's plug-in folder. In Affinity v3 that
    is `%USERPROFILE%\.affinity\Affinity\3.0\Plugins\` (a hidden folder); in
    Affinity Photo 2, `C:\Program Files\Affinity\Photo 2\Plugins\`. Any other
-   folder works if you add it under the host's plug-in search paths.
+   folder works if you add it to the host's plug-in search paths.
 3. In Affinity: Edit → Preferences → Photoshop Plug-ins, enable "Allow
    'Unknown' plugins to be used", then restart the host. The filter then sits
    under Pixel → Filters → Plugins → Film Simulation → spektrafilm.
@@ -48,7 +49,7 @@ What a Windows build needs:
   importable (`pip install numpy scipy colour-science`). The build generates
   the GPU profile-curve tables and the spectra LUTs from the vendored film
   data at build time; everything else the DLL carries comes from
-  pure-stdlib generators.
+  generators with no third-party dependencies.
 
 Then, from a PowerShell prompt:
 
@@ -56,12 +57,11 @@ Then, from a PowerShell prompt:
 cd hosts\ps8bf
 .\build.ps1
 ```
-The plug-in
-is the single file `dist\spektrafilm.8bf`, staged with `LICENSE` and
-`THIRD-PARTY-NOTICES.md`. For installing it in Affinity see
+
+The plug-in is the single file `dist\spektrafilm.8bf`, staged with `LICENSE`
+and `THIRD-PARTY-NOTICES.md`. For installing it in Affinity see
 [`hosts/ps8bf/INSTALL.md`](hosts/ps8bf/INSTALL.md); for the build in detail,
 including the Linux validation route, see [`docs/BUILDING.md`](docs/BUILDING.md).
-
 
 ## GUI
 
@@ -73,7 +73,7 @@ alongside the renderer. Preview on the left, settings on the right.
 *Sample photo: [Signature Edits free raw files](https://www.signatureedits.com/free-raw-photos/).*
 
 **Preview.**
-Select a pixel layer in the editor and start the plugin. spektrafilm will show a preview image, rendered through the same pipeline as the final render, so the preview image area shows what the final rendered image will look like. Two view modes: *Whole image*
+Select a pixel layer in the editor and start the plug-in. spektrafilm shows a preview rendered through the same pipeline as the final render, so what you see is what you get. Two view modes: *Whole image*
 (supersampled, so grain and halation survive the shrink) and *1:1 crop*
 (native pixel scale, drag to pan).
 
@@ -83,17 +83,17 @@ Select a pixel layer in the editor and start the plugin. spektrafilm will show a
 |---|---|
 | Presets | Save, load and delete named looks, copy or paste a look as text, restore the factory look (Kodak Ektar 100 on Kodak Ektacolor Edge). |
 | Colour Management | Processing mode, scan negative, input colour space and transfer curve, auto-detect of the document profile, RGB-to-raw method, experimental colour adaptation. |
-| Engine | LUT size and pixel pitch: accuracy against speed. |
+| Engine | LUT size and pixel pitch: accuracy versus speed. |
 | Film | Stock (20 profiles), film format, exposure and auto-exposure with its meter, push/pull, bleach bypass, leuco coupling, film gamma. |
 | DIR Couplers | The colour-coupler diffusion model: amount, inhibition, per-channel gammas, diffusion tail. |
-| Print | Paper (8 profiles), print exposure and auto exposure, shadow and highlight shape, print gamma and bleach bypass, C/M/Y filter shifts, preflash. |
+| Print | Paper (8 profiles), print exposure and auto-exposure, shadow and highlight shape, print gamma and bleach bypass, C/M/Y filter shifts, preflash. |
 | Film Plane | The enlarger: scale of the film plane and a pan of the grain window, which moves the grain pattern only, never the picture. |
 | Halation | Highlight boost and red scatter around bright edges, with per-channel strength and sigma. |
 | Diffusion | Camera-side and print-side diffusion (Black Pro-Mist, Glimmerglass, Pro-Mist, CineBloom). |
 | Grain | Film grain: model, amount, saturation, micro structure, particle area, per-channel particle and uniformity, sub-layer scales. |
 | Scanner | Scanner lens blur, unsharp mask, MTF50, glare, black and white levels. |
-| Camera Filters | UV and IR filtering with the cut-off wavelength and an amplitude knob. |
-| Effects | Ten measured lens profiles over the lens effects (distortion, vignette, bokeh, chromatic aberration, coma, Petzval swirl), plus camera-body effects (film gate, light leaks). |
+| Camera Filters | UV and IR filtering with a cut-off wavelength and an amplitude knob. |
+| Effects | Ten lens profiles, nine measured, over the lens effects (distortion, vignette, bokeh, chromatic aberration, coma, Petzval swirl), plus camera-body effects (film gate, light leaks). |
 
 Every numeric setting is a slider with an editable number box: hover anything
 for a tooltip naming its default and range, middle- or right-click a slider to
@@ -104,7 +104,6 @@ in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
 ## Workflow tips
 
-- Hover over the widgets and controls to see a helpful tooltip.
 - The plug-in works best on a raw/DNG image that has had as little processing
   done to it as possible before developing.
 - Adjust exposure while developing so that neither highlights nor shadows clip;
@@ -121,12 +120,13 @@ in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 ## Performance
 
 The renderer is GPU-resident: a 48-megapixel image renders in about ten seconds
-on a Nvidia RTX 3060. The render is tiled and where the working set
-exceeds the card's VRAM it spills to host memory rather than
-shrinking the tiles, so very large images are bounded by VRAM, not by the CPU.
-The plugin will consume around 18 gigabytes of VRAM when all features of the plugin are enabled, on a 48 megapixel image. 
+on an Nvidia RTX 3060. The render is tiled, and where the working set exceeds
+the card's VRAM it spills to host memory rather than shrinking the tiles, so
+very large images keep their quality and are bounded by memory, not by the CPU.
+The spill keeps the render going, but once the working set leaves the card's
+VRAM for system RAM the render speed drops noticeably.
 
-## Original projects used and referenced
+## Projects used and referenced
 
 Inspiration and provenance (the full per-source ledger is `SOURCES.md`):
 
