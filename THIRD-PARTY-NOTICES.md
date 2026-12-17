@@ -468,7 +468,12 @@ distortion, TCA and vignetting coefficients for nine stills lenses from the
 [lensfun](https://github.com/lensfun/lensfun) database
 (`data/db/slr-ussr.xml`, `slr-zeiss.xml`, `slr-canon.xml`, `slr-nikon.xml`),
 (c) the lensfun authors, licensed CC BY-SA 3.0
-(`data/COPYING.CC_BY-SA_3.0`). The coefficients are not vendored verbatim:
+(`data/COPYING.CC_BY-SA_3.0`). The library's eleven entries carry lensfun data
+in nine only: the first is the identity Custom profile and the last, Joseph
+Petzval 55 mm, is our own artistic approximation anchored to two ray-trace
+studies ("The Petzval profile" section of `docs/LENS_SIMULATION_RESEARCH.md`);
+neither is a derivative work of the database, and the CC BY-SA 3.0 scope
+covers the nine fitted profiles alone. The coefficients are not vendored verbatim:
 each profile stores undistort coefficients fitted offline to the shader's
 radial family, with the lensfun models' origin scale folded into the profile's
 scale, and the vignetting and TCA curves fitted to E1 and E4. The fitting
