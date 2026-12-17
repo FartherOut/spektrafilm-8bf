@@ -5,7 +5,7 @@ plug-in) are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.3.0 — 2026-12-13
+## 0.3.0 — 2026-12-17
 
 The GPU release. The render path and the dialog both moved to Vulkan: the
 compute renderer is a port of the spektrafilm OFX renderer, extended with the

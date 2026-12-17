@@ -18,8 +18,8 @@ record the next time someone asks.
 **Version decision (2026-12-13).** The release is **0.3.0**: the honest number
 while the GPU path is new, with 1.0.0 reserved for once the GPU path has
 proven itself in real use. The version is bumped on `dev` in its own commit, so
-the pending Windows in-host test builds real 0.3.0; the tag follows only after
-that test passes.
+the Windows in-host test builds real 0.3.0; the tag follows only after that
+test passes (it did: 2026-12-17, Affinity 3.3.4).
 
 **Positioning (decision of 2026-12-10).** This is a stand-alone project, not an
 OFX-parity port. Its core framework comes from the spektrafilm project and its

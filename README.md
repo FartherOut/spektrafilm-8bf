@@ -1,6 +1,6 @@
 > [!NOTE]
 >
-> This is a 100% vibe coded project (except parts of this readme), developed on local hardware running open source models in OpenCode.
+> This is a 100% AI agent coded project (except parts of this readme), developed on local hardware running open source models in OpenCode.
 
 # spektrafilm-8bf
 
@@ -16,66 +16,90 @@ implementation; the other projects listed below are references and inspiration
 for building and improving our own. This is a stand-alone project, not a port
 of any upstream plug-in.
 
-## Build requirements
+## Installing a release
 
-Windows 10 or 11 (64-bit), Visual Studio 2022 or 2026 (any edition, with the
-"Desktop development with C++" workload), CMake >= 4.2, and Python 3 with
-numpy, scipy and colour-science on PATH (the build generates the GPU asset
-tables from the vendored film data at configure time). Then:
+1. Download `spektrafilm-8bf-vX.Y.Z-win-x64.zip` from the
+   [releases page](https://github.com/FartherOut/spektrafilm-8bf/releases) and
+   unpack it. The zip holds `spektrafilm.8bf`, `LICENSE` and
+   `THIRD-PARTY-NOTICES.md`
+2. Copy `spektrafilm.8bf` into the host's plug-in folder. In Affinity v3 that
+   is `%USERPROFILE%\.affinity\Affinity\3.0\Plugins\` (a hidden folder); in
+   Affinity Photo 2, `C:\Program Files\Affinity\Photo 2\Plugins\`. Any other
+   folder works if you add it under the host's plug-in search paths.
+3. In Affinity: Edit → Preferences → Photoshop Plug-ins, enable "Allow
+   'Unknown' plugins to be used", then restart the host. The filter then sits
+   under Pixel → Filters → Plugins → Film Simulation → spektrafilm.
+
+The plug-in is self-contained: no .NET, no VC++ redistributable. It does need a
+Vulkan-capable GPU, because the render runs on the GPU. The full procedure,
+including uninstall, is in [`hosts/ps8bf/INSTALL.md`](hosts/ps8bf/INSTALL.md).
+
+## Building the plug-in
+
+What a Windows build needs:
+
+- **Operating system:** Windows 10 or 11, 64-bit.
+- **Compiler:** Visual Studio 2022 or 2026, any edition (Community is fine),
+  with the "Desktop development with C++" workload.
+- **CMake:** 4.2 or newer for the VS 2026 generator; older CMake is fine for
+  the VS 2022 generator or Ninja. VS 2026 18.0 bundles CMake 4.1.1, which
+  does not know the 2026 generator, so install a current standalone CMake.
+- **Python:** Python 3 on PATH with `numpy`, `scipy` and `colour-science`
+  importable (`pip install numpy scipy colour-science`). The build generates
+  the GPU profile-curve tables and the spectra LUTs from the vendored film
+  data at build time; everything else the DLL carries comes from
+  pure-stdlib generators.
+
+Then, from a PowerShell prompt:
 
 ```powershell
 cd hosts\ps8bf
 .\build.ps1
 ```
-
-The plug-in is the single file `dist\spektrafilm.8bf`. For installing it in
-Affinity see [`hosts/ps8bf/INSTALL.md`](hosts/ps8bf/INSTALL.md); for the build
-in detail see [`docs/BUILDING.md`](docs/BUILDING.md).
+The plug-in
+is the single file `dist\spektrafilm.8bf`, staged with `LICENSE` and
+`THIRD-PARTY-NOTICES.md`. For installing it in Affinity see
+[`hosts/ps8bf/INSTALL.md`](hosts/ps8bf/INSTALL.md); for the build in detail,
+including the Linux validation route, see [`docs/BUILDING.md`](docs/BUILDING.md).
 
 
 ## GUI
 
-GUI is made with Dear ImGui (v1.93.0, vendored), drawn on the Vulkan backend
-alongside the renderer. Preview on the left, settings on the right, OK and
-Cancel along the bottom.
+GUI is made with Dear ImGui, drawn on the Vulkan backend
+alongside the renderer. Preview on the left, settings on the right.
 
 ![Example of the spektrafilm GUI with a preview of a raw photo.](img/readme/gui_screenshot.png)
 
 *Sample photo: [Signature Edits free raw files](https://www.signatureedits.com/free-raw-photos/).*
 
-**Preview.** Your own image, rendered through the same pipeline as the final
-render, so the box shows what OK writes back. Two view modes: *Whole image*
+**Preview.**
+Select a pixel layer in the editor and start the plugin. spektrafilm will show a preview image, rendered through the same pipeline as the final render, so the preview image area shows what the final rendered image will look like. Two view modes: *Whole image*
 (supersampled, so grain and halation survive the shrink) and *1:1 crop*
-(native pixel scale, drag to pan). The preview waits for the gesture to end: a
-slider renders when you release the mouse button, a rolling wheel renders once
-the rolling stops.
+(native pixel scale, drag to pan).
 
 **Settings.** Collapsible groups, in pipeline order:
 
 | Group | What it holds |
 |---|---|
 | Presets | Save, load and delete named looks, copy or paste a look as text, restore the factory look (Kodak Ektar 100 on Kodak Ektacolor Edge). |
-| Colour Management | Processing mode, input colour space and transfer curve, auto-detect of the document profile, RGB-to-raw method. |
+| Colour Management | Processing mode, scan negative, input colour space and transfer curve, auto-detect of the document profile, RGB-to-raw method, experimental colour adaptation. |
 | Engine | LUT size and pixel pitch: accuracy against speed. |
-| Film | Stock (20 profiles), film gauge, exposure, push/pull, bleach bypass, leuco coupling, film gamma. |
-| DIR Couplers | The colour-coupler diffusion model: amount, inhibition, per-channel gammas. |
-| Print | Paper (8 profiles), C/M/Y timing, print exposure, shadow and highlight shape, preflash. |
-| Film Plane | The enlarger: crop, scale and pan of the image within the frame. |
-| Halation | Highlight boost and red scatter around bright edges. |
+| Film | Stock (20 profiles), film format, exposure and auto-exposure with its meter, push/pull, bleach bypass, leuco coupling, film gamma. |
+| DIR Couplers | The colour-coupler diffusion model: amount, inhibition, per-channel gammas, diffusion tail. |
+| Print | Paper (8 profiles), print exposure and auto exposure, shadow and highlight shape, print gamma and bleach bypass, C/M/Y filter shifts, preflash. |
+| Film Plane | The enlarger: scale of the film plane and a pan of the grain window, which moves the grain pattern only, never the picture. |
+| Halation | Highlight boost and red scatter around bright edges, with per-channel strength and sigma. |
 | Diffusion | Camera-side and print-side diffusion (Black Pro-Mist, Glimmerglass, Pro-Mist, CineBloom). |
-| Grain | Film grain: amount, clumping, granularity, sub-layer scales, per-channel controls. |
+| Grain | Film grain: model, amount, saturation, micro structure, particle area, per-channel particle and uniformity, sub-layer scales. |
 | Scanner | Scanner lens blur, unsharp mask, MTF50, glare, black and white levels. |
-| Camera Filters | UV and IR filtering with the cut-off wavelength. |
-| Effects | Lens effects (vignette, distortion, bokeh, chromatic aberration, coma, Petzval swirl) and camera-body effects (film gate, light leaks). |
+| Camera Filters | UV and IR filtering with the cut-off wavelength and an amplitude knob. |
+| Effects | Ten measured lens profiles over the lens effects (distortion, vignette, bokeh, chromatic aberration, coma, Petzval swirl), plus camera-body effects (film gate, light leaks). |
 
 Every numeric setting is a slider with an editable number box: hover anything
 for a tooltip naming its default and range, middle- or right-click a slider to
-reset it, use the mouse wheel to nudge it. Tab and the arrows walk the
-controls and Esc cancels; no key applies the settings, because OK and Cancel
-are deliberately outside keyboard focus. Dark is the default theme, the
-*Theme* button switches to light.
+reset it, use the mouse wheel to nudge it.
 
-What every one of those groups does, in plain language and in dialog order, is
+What every one of those groups does, in detail, is
 in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
 ## Workflow tips
@@ -86,7 +110,7 @@ in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 - Adjust exposure while developing so that neither highlights nor shadows clip;
   the flatter the image going in, the more the simulation has to work with.
 - For best results, develop into a 16-bit or 32-bit float image in ProPhoto RGB
-  (ROMM RGB in Affinity). Float keeps the headroom; the data does not have to be
+  (ROMM RGB in Affinity). The data does not have to be
   linear, because the input is linearised with the document's own transfer curve.
 - *Auto-detect input profile* in the Colour Management group is on by default.
   The document's ICC profile then supplies the input primaries, and *Input
@@ -97,9 +121,10 @@ in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 ## Performance
 
 The renderer is GPU-resident: a 48-megapixel image renders in about ten seconds
-on the project's test machine. The render is tiled; where the working set
-exceeds the card's device-local memory it spills to host memory rather than
+on a Nvidia RTX 3060. The render is tiled and where the working set
+exceeds the card's VRAM it spills to host memory rather than
 shrinking the tiles, so very large images are bounded by VRAM, not by the CPU.
+The plugin will consume around 18 gigabytes of VRAM when all features of the plugin are enabled, on a 48 megapixel image. 
 
 ## Original projects used and referenced
 
@@ -118,6 +143,10 @@ Inspiration and provenance (the full per-source ledger is `SOURCES.md`):
   independent spektrafilm implementation, consulted.
 - vkdt <https://github.com/hanatos/vkdt> - origin of the Hanatos sensitivity
   model.
+- lensfun <https://github.com/lensfun/lensfun> - the measured lens
+  coefficients behind the lens profile library (database data, CC BY-SA 3.0);
+  its radial distortion, TCA and vignetting models are reimplemented here, the
+  library itself is not linked.
 
 Built with and consulted:
 
@@ -137,7 +166,8 @@ The lens effects are modelled on published work where it exists:
 The rest of the lens effects are standard lens-design optics with no single
 source paper: Seidel and Zernike aberration theory for the coma, Petzval field
 curvature for the swirl, the cos^4 falloff law and superellipse gates for the
-vignette, and the lensfun projection formulae for the distortion types.
+vignette, and the radial undistortion and TCA models fitted to the lensfun
+database's measured coefficients.
 
 `SOURCES.md` is the authoritative per-effect and per-source ledger; this
 section is a curated highlight and the two are kept in step.

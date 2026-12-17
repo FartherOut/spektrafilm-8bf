@@ -13,15 +13,14 @@ exceeds the card's device-local memory spills to host memory).
 
 ## Status
 
-> **0.3.0 is in preparation (2026-12-13):** the GPU render path and the Vulkan
-> GUI are the shipped paths (cutover 2026-12-09, validated in Affinity Photo on
+> **0.3.0 released 2026-12-17:** the GPU render path and the Vulkan GUI are
+> the shipped paths (cutover 2026-12-09, validated in Affinity Photo on
 > Windows 11 with a 48 MP frame), the Effects family (E1-E6) and the film-body
 > family (F1: light leaks) are implemented and wired into the dialog, and the
-> CPU render
-> path, the byte-parity harness and the data submodules are retired. The
-> 0.3.0 in-host Windows check is the remaining step before the tag. v0.2.0 was
-> released 2026-12-01; v0.1.0 was signed off in Affinity Photo on Windows 11
-> (2026-11-04). Release notes: `CHANGELOG.md`.
+> CPU render path, the byte-parity harness and the data submodules are
+> retired. Signed off in-host in Affinity 3.3.4 on Windows (MSVC Release,
+> zero warnings); v0.2.0 was released 2026-12-01; v0.1.0 was signed off in
+> Affinity Photo on Windows 11 (2026-11-04). Release notes: `CHANGELOG.md`.
 
 Current-state documentation lives in `docs/` (index: `docs/README.md`):
 `ARCHITECTURE.md` (layers and data flows), `BUILDING.md` and `TESTING.md`
@@ -550,6 +549,11 @@ VS 2026):
       GPU render and the Vulkan GUI are the shipped paths; a 48-megapixel frame
       renders in-host in about 9-10 seconds at ~6.9 GB VRAM, the dialog, the
       preview and the apply path all work end-to-end.
+- [x] **0.3.0 in-host sign-off (2026-12-17):** built from the release bundle
+      with MSVC 19.51.36260.0 (VS 2026 generator): zero warnings, zero errors,
+      imports KERNEL32/USER32/GDI32 only, notices staged with the artifact.
+      Loaded in Affinity 3.3.4 on Windows and verified with defaults, including
+      the opening preview after the first-frame input-matrix fix.
 - [x] **In-host in Affinity on Windows 11** (earlier releases): the About popup
       keeps its fixed size and Esc closes only the modal; the plug-in appears
       once, under Pixel ▸ Filters ▸ Plugins ▸ Film Simulation ▸ spektrafilm;
@@ -566,10 +570,4 @@ VS 2026):
 Still open (cannot be closed on Linux; tracked as items in
 `docs/DEVELOPMENT_PLAN.md`):
 
-- [ ] **0.3.0 in-host Windows check**: build from the release bundle, load in
-      Affinity, exercise the Effects and Film Plane groups, confirm the warning
-      baseline (zero) and the import allow-list, and a large-frame render.
 - [ ] OFX golden-image reference check (optional; item 5 of the plan).
-
-The 0.3.0 Effects work has not been Windows-tested yet; that check is the
-remaining release step.

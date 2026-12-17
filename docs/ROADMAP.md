@@ -3,7 +3,7 @@
 **Status:** ✅ **Historical.** This is how the port got from nothing to a
 working plug-in: the research pass of 2026-10-10, the decisions it led to, and
 the dated `Update` banners that record what changed as the phases landed. The
-phased plan in §8 completed at **v0.1.0**; **0.3.0 is in preparation** (GPU
+phased plan in §8 completed at **v0.1.0**; **0.3.0 released 2026-12-17** (GPU
 render path, Effects family, film-body family).
 **Date:** 2026-10-10 (banners through 2026-12-02)
 
