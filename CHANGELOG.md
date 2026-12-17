@@ -560,6 +560,9 @@ sign-off is folded into the sections below.
   imports. `build.ps1` gets its counts from a complete MSBuild log
   (`build\msbuild.log`, written by MSBuild's own file logger) rather than piping the
   build through PowerShell, which would strip MSBuild's console output.
+- **Every GUI tooltip now fits in around 20 words**, and the ported OFX tooltip
+  table spells in British English: colour, centre, normalise, micrometre and
+  mid-grey, matching the dialog's existing copy.
 
 ### Fixed
 

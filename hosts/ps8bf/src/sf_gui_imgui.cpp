@@ -1617,10 +1617,8 @@ static void sf_imgui_presets_group(sf_imgui_ctx *c, int *changed)
       ImGui::EndCombo();
     }
   }
-  sf_tip("Saved looks in %APPDATA%\\spektrafilm\\presets. Picking one fills "
-         "the name below; Load, Save and Delete act on that name. Copy puts "
-         "the current settings on the clipboard as text and Paste reads them "
-         "back, so a look can be shared or kept in a document.");
+  sf_tip("Saved looks live in %APPDATA%\\spektrafilm\\presets. Load, Save "
+         "and Delete act on the name below; Copy and Paste use the clipboard.");
 
   sf_lab("Name");
   ImGui::SetNextItemWidth(g_sl_w + g_num_w + 4.0f);
@@ -1757,11 +1755,8 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     ImGui::PushID("Colour Management");
     sf_row_combo("Processing mode", &b->process_mode, SF_PROCESS_MODE_LABELS,
                  SF_PROCESS_MODE_COUNT,
-                 "Processing mode: print simulation (neg + print + scan), scan "
-                 "negative (develop + scan), or process negative only. Process "
-                 "negative reads its input as negative light: feed it a "
-                 "negative scan; a positive photo inverts to a pale print, and "
-                 "a dark, flat photo prints as a near-uniform pale field. "
+                 "Processing mode: print simulation, scan negative, or "
+                 "process negative. The last expects a negative scan. "
                  "Default print simulation.", &changed);
     sf_row_check("Scan negative", &b->scan_film,
                  "Develop the film and scan it, without the print stage. Only "
@@ -1783,11 +1778,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     else
       sf_row_combo_dyn("Input colour space", &b->input_space, sp_color_space_count(),
                        sp_color_space_label,
-                       "Input colour space expected for the source image (sRGB, "
-                       "Display P3, P3-D65, Rec.709, Rec.2020, Adobe RGB, "
-                       "ProPhoto, ACES2065-1, ACEScg, ARRI Wide, ...). Used when "
-                       "Auto-detect input profile is off, or when the document "
-                       "carries no usable profile. Default sRGB.", &changed);
+                       "Colour space of the source image. Used when "
+                       "Auto-detect input profile is off or no profile is "
+                       "usable. Default sRGB.", &changed);
     /* Display-referred curves only (sRGB .. Gamma 2.6, sp_input_transfer_t
      * 0..5). The log/scene-referred entries stay in the transfer enum for
      * saved presets, but an Affinity pixel layer is always display-referred,
@@ -1795,26 +1788,19 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
      * per frame, before either pane is drawn. */
     sf_row_combo_dyn("Input transfer", &b->input_transfer,
                      (int)SP_TRANSFER_G26 + 1, sp_transfer_label,
-                     "How the host's samples map to scene-linear light (sRGB, "
-                     "Linear, Gamma 2,2/2,4/2,6, ProPhoto). What you pick here "
-                     "is what gets used. With Auto-detect on it starts at the "
-                     "curve the document profile declares, refreshed from the "
-                     "document each time the dialog opens, so a change here "
-                     "applies to this render; untick Auto-detect to keep a curve "
-                     "of your own. Default sRGB.",
+                     "Curve mapping host samples to scene-linear light. "
+                     "Auto-detect follows the document profile; untick to "
+                     "choose your own. Default sRGB.",
                      &changed);
     sf_row_combo("RGB to raw", &b->rgb_to_raw_method, SF_RGB_TO_RAW_METHOD_LABELS,
                  SF_RGB_TO_RAW_METHOD_COUNT,
-                 "How the scene-linear input is converted to film raw "
-                 "sensitivities: Hanatos 2026 (reference, default), Hanatos "
-                 "2025 (per-profile bandpass), Mallett 2019 (sRGB matrix "
-                 "approximation), or Arctic 2026 (beta, reflectance-based "
-                 "spectral upsampler).", &changed);
+                 "Input-to-film conversion method: Hanatos 2026 "
+                 "(reference), Hanatos 2025, Mallett 2019, or Arctic 2026 "
+                 "(beta). Default Hanatos 2026.", &changed);
     sf_row_check("Colour adaptation", &b->color_adaptation,
-                 "Experimental visible-locus input compression for Hanatos and "
-                 "analytical perceptual output gamut compression for SDR/HDR "
-                 "display output. Off preserves the legacy SDR colour pipeline. "
-                 "Default off.", &changed);
+                 "Experimental input and output gamut compression for display "
+                 "output. Off keeps the legacy SDR colour pipeline. Default "
+                 "off.", &changed);
     if(b->color_adaptation)
     {
       sf_row_check("  Input compression", &b->color_adaptation_input_compression,
@@ -1833,11 +1819,8 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                    "destination display gamut. Default on.", &changed);
     }
     sf_row_check("Auto-detect input profile", &b->input_profile_auto,
-                 "Read the document ICC profile and use its primaries for the "
-                 "input instead of the manual selection above; it also sets the "
-                 "starting value of Input transfer. Default on. With it off, or "
-                 "when the document carries no usable profile, the two menus "
-                 "above decide.", &changed);
+                 "Read the document ICC profile for input and Input transfer. "
+                 "Default on; otherwise the menus above decide.", &changed);
 
     /* Apply (or clear) the resolved document matrix; the render's start path
      * does the same, so the live preview matches the final render. It does not
@@ -1880,10 +1863,8 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
       }
       else snprintf(det, sizeof det, "(no document profile found)");
       sf_row_readonly("Detected profile", det);
-      sf_tip("What Auto-detect input profile read from the document. The declared "
-             "curve is the one the profile states, snapped to the closest curve "
-             "the engine offers, so it can be an approximation: compare it with "
-             "Input transfer above, which is the one actually used.");
+      sf_tip("Curve Auto-detect read from the document, snapped to the closest "
+             "engine curve. Input transfer above is what is used.");
     }
     ImGui::PopID();
   }
@@ -1893,10 +1874,8 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   {
     ImGui::PushID("Engine");
     sf_row_i("LUT size", &b->lut_steps, 0, 33, 17,
-             "Cube resolution of the engine's internal tables; 0 renders exact "
-             "per-pixel spectra. Higher is more accurate and slower. 9 is the "
-             "lowest safe value: below it the render takes a visible colour "
-             "cast, worst at 2. Default 17 (1 snaps to 2).", &changed);
+             "Cube table resolution; 0 is exact, higher is slower. Below 9 a "
+             "colour cast appears. Default 17.", &changed);
     if(b->lut_steps == 1) b->lut_steps = 2;
     sf_row_d("Pixel size um", &b->pixel_um, 0.5f, 40.0f, 4.0f, "%.2f",
              "Physical size of one image pixel on the film; all spatial stages "
@@ -1917,22 +1896,14 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     }
     sf_row_combo_dyn("Film format", &b->film_format, sf_film_format_count(),
                      sf_film_format_label,
-                     "Film format (gauge): the physical long edge of the film "
-                     "frame. The renderer derives the per-pixel size from it so "
-                     "the spatial stages (grain, halation, diffusion, "
-                     "detail/MTF) scale with the format. 35mm (stills) is the "
-                     "36 x 24 stills frame; Super 35 is the cinema 35 mm "
-                     "negative, smaller on the film, so grain is coarser at "
-                     "the same pixel count. Custom uses the Pixel Size field. "
+                     "Film format: the frame's physical long edge. Grain and "
+                     "blur stages scale with it. Custom uses Pixel Size. "
                      "Default Custom.",
                      &changed);
     sf_row_d("Exposure EV", &b->exposure_ev, -8.0f, 8.0f, 0.0f, "%.2f",
-             "Film Exposure EV: camera exposure before density formation; +1 "
-             "doubles exposure. The film density carries the shift, but the "
-             "print stage re-normalises the mid-grey exposure (reference "
-             "behaviour), so print brightness holds as the capture EV moves; "
-             "the effect grows at large +/- values. Default 0,00, range "
-             "-8,00..8,00 EV, 0,01 EV steps.", &changed);
+             "Camera exposure before density formation; +1 doubles it. Print "
+             "re-normalises mid-grey, so brightness holds as EV moves. "
+             "Default 0,00.", &changed);
     sf_row_check("Auto exposure", &b->auto_exposure,
                  "Meters the frame before the render and offsets the film "
                  "exposure so mid-tones land at the reference density. Default "
@@ -1943,11 +1914,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "Default Centre-weighted.", &changed);
     sf_row_combo("Push / Pull mode", &b->film_push_pull_mode,
                  SF_PUSH_PULL_MODE_LABELS, SF_PUSH_PULL_MODE_COUNT,
-                 "Push/Pull mode: Standard maps the stop count onto exposure and "
-                 "the whole film curve slope (1,15^stops). Experimental develops "
-                 "the tone regions by different amounts instead, so the same "
-                 "number gives a different curve shape rather than a stronger "
-                 "version of the same one. Default Standard.", &changed);
+                 "Push/Pull mode: Standard scales exposure and the film curve. "
+                 "Experimental reshapes tone regions instead. Default "
+                 "Standard.", &changed);
     sf_row_d("Film push / pull stops", &b->film_push_pull_stops, -4.0f, 4.0f, 0.0f,
              "%.2f",
              "Standard film push or pull in stops: positive push raises "
@@ -1955,17 +1924,14 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "Default 0,00.", &changed);
     sf_row_d("Negative bleach bypass", &b->negative_bleach_bypass_amount, 0.0f, 1.0f,
              0.0f, "%.3f",
-             "Negative bleach bypass, 0..1. Retains silver in the negative, "
-             "raising contrast and lowering saturation. Linked to the "
-             "leuco-cyan coupling slider below (coupling 0 = neutral bleach "
-             "bypass; raise it to engage the cyan-layer loss / green shift). "
-             "Default 0.", &changed);
+             "Bleach bypass, 0..1: retains silver, raising contrast and "
+             "lowering saturation. Linked to leuco-cyan coupling below; 0 is "
+             "neutral. Default 0.", &changed);
     sf_row_d("Leuco-cyan coupling", &b->negative_leuco_cyan_coupling, 0.0f, 2.0f,
              0.0f, "%.3f",
-             "Leuco-cyan coupling, 0..2. Couples the cyan layer to the "
-             "bleach-bypass silver retention (see bleach bypass above). "
-             "Default 0 (no coupling: bleach bypass alone leaves colour "
-             "unchanged).", &changed);
+             "Leuco-cyan coupling, 0..2: couples the cyan layer to "
+             "bleach-bypass silver retention. 0 leaves colour unchanged. "
+             "Default 0.", &changed);
     sf_row_d("Film gamma", &b->film_gamma, 0.25f, 4.0f, 1.0f, "%.3f",
              "Scales the film density-curve slope; 1,0 keeps the stock "
              "profile's own. Default 1,000, range 0,250..4,000.", &changed);
@@ -2000,7 +1966,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     sf_row_f("Diffusion tail weight", &b->dir_couplers_diffusion_tail_weight, 0.0f,
              1.0f, 0.06f, "%.3f",
              "Blend from Gaussian DIR diffusion toward the long exponential-tail "
-             "diffusion model. 0 = pure Gaussian, 1 = pure tail. Default 0.060.",
+             "model. 0 = pure Gaussian, 1 = pure tail. Default 0.060.",
              &changed);
     sf_row_d("Amount", &b->coupler_amount, 0.0f, 2.0f, 1.0f, "%.3f",
              "Overall redevelopment strength. 0 bypasses the effect; 1,0 is the "
@@ -2055,15 +2021,12 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
       b->paper_index = (int16_t)v;
     }
     sf_row_d("Print exposure", &b->print_exposure, 0.0f, 10.0f, 1.0f, "%.2f",
-             "Enlarger exposure multiplier for the print material: 1,00 "
-             "leaves it unchanged (reference default), 2,00 doubles it, 0,50 "
-             "halves it; 0 maps to unchanged. Default 1,00, range 0,00..10,00, "
-             "0,01 steps.", &changed);
+             "Enlarger exposure multiplier: 1,00 unchanged, 2,00 doubles, "
+             "0,50 halves; 0 maps to unchanged. Default 1,00.", &changed);
     sf_row_check("Print auto exposure", &b->print_auto_exposure,
-                 "Re-normalise mid-grey so the film exposure has only a subtle "
-                 "effect on brightness. On (default): print brightness holds "
-                 "as the capture EV moves. Off: the full, uncompensated "
-                 "exposure effect is kept.", &changed);
+                 "Re-normalise mid-grey; film exposure barely affects "
+                 "brightness. On (default): brightness holds as capture EV "
+                 "moves. Off: full effect kept.", &changed);
     sf_row_d("Print push / pull stops", &b->print_push_pull_stops, -2.0f, 2.0f,
              0.0f, "%.2f",
              "Print push/pull in stops (-2..2). Shifts the enlarger exposure and "
@@ -2094,13 +2057,11 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "Uniform pre-exposure added to the paper before the image exposure "
              "to lift toe detail. Default 0 (off).", &changed);
     sf_row_d("Preflash M shift", &b->preflash_m_shift, -60.0f, 60.0f, 0.0f, "%.1f",
-             "Magenta filtration applied to the preflash light only. The wash has "
-             "its own enlarger light, so it does not follow the print timing "
-             "filters. Default 0.", &changed);
+             "Magenta filtration for the preflash light only; it does not "
+             "follow the print timing filters. Default 0.", &changed);
     sf_row_d("Preflash Y shift", &b->preflash_y_shift, -60.0f, 60.0f, 0.0f, "%.1f",
-             "Yellow filtration applied to the preflash light only. The wash has "
-             "its own enlarger light, so it does not follow the print timing "
-             "filters. Default 0.", &changed);
+             "Yellow filtration for the preflash light only; it does not "
+             "follow the print timing filters. Default 0.", &changed);
     ImGui::PopID();
   }
 
@@ -2109,18 +2070,14 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   {
     ImGui::PushID("Film Plane");
     sf_row_f("Scale", &b->enlarger_scale, 1.0f, 4.0f, 1.0f, "%.3f",
-             "Film plane pixel size as an enlarger scale: grain and every blur "
-             "radius measured in micrometres (halation, scanner) scale against "
-             "it, so a larger scale covers more pixels and reads softer. "
-             "Clamped at 1.000 and above. 1.000 is the no-op. Default 1,000.", &changed);
+             "Enlarger scale: grain and micrometre blurs scale against it; "
+             "larger reads softer. 1.000 is the no-op. Default 1,000.", &changed);
     sf_row_f("Offset X %", &b->enlarger_offset_x_pct, -50.0f, 50.0f, 0.0f, "%.2f",
-             "Horizontal pan of the grain synthesis window, as a percentage of "
-             "the frame width. Repositions the grain pattern only, never the "
-             "picture. 0.0 is centred. Default 0,00.", &changed);
+             "Horizontal pan of the grain window, percentage of frame width; "
+             "moves the grain pattern only, never the picture. Default 0,00.", &changed);
     sf_row_f("Offset Y %", &b->enlarger_offset_y_pct, -50.0f, 50.0f, 0.0f, "%.2f",
-             "Vertical pan of the grain synthesis window, as a percentage of "
-             "the frame height. Repositions the grain pattern only, never the "
-             "picture. 0.0 is centred. Default 0,00.", &changed);
+             "Vertical pan of the grain window, percentage of frame height; "
+             "moves the grain pattern only, never the picture. Default 0,00.", &changed);
     ImGui::PopID();
   }
 
@@ -2204,8 +2161,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     sf_row_d("Sigma max um", &b->halation_sigma_max_um, -1.0f,
              (float)SF_HALATION_SIGMA_MAX_CAP_UM, -1.0f, "%.1f",
              "Ceiling on the per-channel first-bounce radii below, in "
-             "micrometres. A radius above it is rendered at the ceiling. -1 "
-             "keeps the stock ceiling (65 um). Default -1.", &changed);
+             "micrometres. -1 keeps the stock ceiling (65 um). Default -1.", &changed);
     /* validate() accepts <0 (the stock ceiling) or a positive radius; 0 lies in
      * neither, so fold it back to the sentinel. */
     if(b->halation_sigma_max_um == 0.0) { b->halation_sigma_max_um = -1.0; changed = 1; }
@@ -2214,8 +2170,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
       sf_row_d("First sigma R um", &b->halation_first_sigma_um[0], -1.0f, sig_cap,
                -1.0f, "%.1f",
                "Per-channel halation first-bounce radius, red, in micrometres. "
-               "-1 uses the film's own (about 65 um still / 50 um cine). Default "
-               "-1.", &changed);
+               "-1 uses the film's own value. Default -1.", &changed);
       sf_row_d("First sigma G um", &b->halation_first_sigma_um[1], -1.0f, sig_cap,
                -1.0f, "%.1f",
                "Per-channel halation first-bounce radius, green, in micrometres. "
@@ -2367,8 +2322,8 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "When off, grain renders as a single coarsest layer instead of "
                  "the layered production model. Default on.", &changed);
     sf_row_i("Sub layer count", &b->grain_sublayer_count, 0, 8, 0,
-             "Clamps the stock's sub-layer count (the engine has no curves for "
-             "layers the stock did not fit). 0 = the stock's own. Default 0.", &changed);
+             "Clamps the stock's sub-layer count; the engine lacks curves for "
+             "unfitted layers. 0 = stock's own. Default 0.", &changed);
     sf_row_f("Amount", &b->grain_amount, 0.0f, 2.0f, 1.0f, "%.3f",
              "Scales the final density-space grain contribution. Default "
              "1,000.", &changed);
@@ -2427,8 +2382,8 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
   {
     ImGui::PushID("Scanner");
     sf_row_f("Optical blur px", &b->scan_blur, 0.0f, 20.0f, 0.0f, "%.3f",
-             "Gaussian blur of the scanner lens, in pixels; used when MTF50 is "
-             "0 (MTF50 takes precedence when both are set). Default 0.", &changed);
+             "Gaussian blur of the scanner lens, in pixels. Used only when "
+             "MTF50 is 0. Default 0.", &changed);
     sf_row_f("Unsharp radius px", &b->scan_usm_sigma, 0.0f, 20.0f, 0.0f, "%.3f",
              "Scanner unsharp-mask radius, in pixels. Default 0.", &changed);
     sf_row_f("Unsharp amount", &b->scan_usm_amount, 0.0f, 4.0f, 0.0f, "%.3f",
@@ -2506,12 +2461,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         changed = 1;
       }
       if(ImGui::IsItemHovered())
-        ImGui::SetTooltip("Switch every lens enable off, put all the lens "
-                          "sliders back to their neutral defaults and set "
-                          "the lens profile back to Custom. A preset or a "
-                          "profile can leave several lens effects on; this "
-                          "is the one-click escape. The other sections are "
-                          "untouched.");
+        ImGui::SetTooltip("Switch every lens effect off and restore neutral "
+                          "defaults and the Custom profile. Other sections "
+                          "are untouched.");
       if(sf_group_header("Lens distortion", NULL, 0, 2))
       {
         ImGui::PushID("Lens distortion");
@@ -2527,10 +2479,8 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
           sf_row_combo("Lens profile", &prof, SF_LENS_PROFILE_LABELS,
                        SF_LENS_PROFILE_COUNT,
                        "Load a measured real-lens profile (lensfun data, "
-                       "CC BY-SA 3.0) into the distortion, vignette, "
-                       "aberration and swirl fields. Custom keeps the "
-                       "current values. Cinema lenses are not in the "
-                       "library yet.", &pchg);
+                       "CC BY-SA 3.0) into the lens fields below. Custom "
+                       "keeps current values.", &pchg);
           if(pchg) { c->lens_profile = prof; sf_apply_lens_profile(b, prof); changed = 1; }
         }
         /* A real lens profile owns the distortion fields: every knob below
@@ -2560,9 +2510,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         sf_row_f("Scale Y", &b->distortion_scale_y, 0.01f, 100.0f, 1.0f, "%.3f",
                  "Vertical scale; 1 is none. Default 1,000.", &changed);
         sf_row_f("Asymmetric X", &b->distortion_ax, -10.0f, 10.0f, 0.0f, "%.4f",
-                 "Asymmetric (decentering) distortion X. Default 0.", &changed);
+                 "Asymmetric (decentring) distortion X. Default 0.", &changed);
         sf_row_f("Asymmetric Y", &b->distortion_ay, -10.0f, 10.0f, 0.0f, "%.4f",
-                 "Asymmetric (decentering) distortion Y. Default 0.", &changed);
+                 "Asymmetric (decentring) distortion Y. Default 0.", &changed);
         ImGui::EndDisabled();
         ImGui::PopID();
       }
@@ -2597,10 +2547,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
           if(changed != ch0) c->lens_profile = 0;
         }
         sf_row_f("F-stop", &b->vignette_fstop, 0.0f, 128.0f, 0.0f, "%.2f",
-                 "Aperture f-number. With the focal length it sizes the "
-                 "entrance cone; stopping down tapers the mechanical and "
-                 "cat's-eye excess towards the geometric falloff. 0 bypasses "
-                 "the taper. Default 0.",
+                 "Aperture f-number. With focal length it sizes the entrance "
+                 "cone; stopping down tapers cat's-eye excess. 0 bypasses "
+                 "it. Default 0.",
                  &changed);
         sf_row_f("Focal length", &b->vignette_focal_length, 0.0f, 4000.0f,
                  0.0f, "%.0f",
@@ -2633,10 +2582,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         {
           int ch0 = changed;
           sf_row_check("Enable bokeh", &b->bokeh_on,
-                       "Defocus blur with a chosen aperture shape. There is no "
-                       "depth map, so the circle of confusion follows a "
-                       "field-curvature profile from the frame centre. Runs "
-                       "before the gate. Default off.", &changed);
+                       "Defocus blur with an aperture shape. With no depth map, "
+                       "the circle of confusion follows a field-curvature "
+                       "profile. Default off.", &changed);
           if(changed != ch0) c->lens_profile = 0;
         }
         ImGui::BeginDisabled(b->bokeh_on == 0);
@@ -2668,15 +2616,14 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "Softness of the aperture edge. Default 0,100.", &changed);
         sf_row_f("Astigmatism", &b->astig_strength, 0.0f, 1.0f, 0.0f, "%.3f",
                  "Astigmatic tangential stretch of the off-axis blur, the "
-                 "concave-field Petzval signature: the kernel ellipse grows "
-                 "tangentially towards the corners. Default 0.", &changed);
+                 "Petzval signature: the kernel ellipse grows towards the "
+                 "corners. Default 0.", &changed);
         {
           int ch0 = changed;
           sf_row_check("Enable Petzval swirl", &b->swirl_on,
-                       "Rotational swirl of the vintage Petzval portrait "
-                       "lens. It rotates the bokeh kernel, so a circular "
-                       "aperture shows nothing: raise Blades above 0 or "
-                       "Cat's eye above 0 to see it. Default off.",
+                       "Rotational Petzval swirl. It rotates the bokeh "
+                       "kernel; raise Blades or Cat's eye above 0 to see "
+                       "it. Default off.",
                        &changed);
           if(changed != ch0) c->lens_profile = 0;
         }
@@ -2762,8 +2709,8 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                      "comets. Runs before the gate. Default off.", &changed);
         ImGui::BeginDisabled(b->coma_on == 0);
         sf_row_f("Amount", &b->coma_amount, 0.0f, 1.0f, 0.0f, "%.3f",
-                 "Coma strength. The peak displacement is Amount times Radius "
-                 "pixels at the frame edge, so Radius must be above zero too. "
+                 "Coma strength. Peak displacement is Amount times Radius "
+                 "pixels at the frame edge; Radius must be above zero. "
                  "Default 0.", &changed);
         sf_row_f("Field power", &b->coma_field_power, 0.0f, 4.0f, 1.0f, "%.2f",
                  "Radial profile exponent of the coma. Default 1,00.", &changed);
@@ -2783,9 +2730,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                      "Share the sampling offsets between the channels; on "
                      "keeps the comet's colour together. Default on.", &changed);
         sf_row_f("Radius um", &b->coma_radius, 0.0f, 1200.0f, 0.0f, "%.1f",
-                 "Peak displacement in micrometres at the frame edge. The "
-                 "pass is the identity until Amount times Radius reaches "
-                 "about a pixel, so raise both together. Default 0.", &changed);
+                 "Peak displacement in micrometres at the frame edge. No "
+                 "effect until Amount times Radius reaches about a pixel. "
+                 "Default 0.", &changed);
         sf_row_f("Mix", &b->coma_mix, 0.0f, 1.0f, 1.0f, "%.3f",
                  "Overall mix of the pass. Default 1,000.", &changed);
         ImGui::EndDisabled();
@@ -2823,16 +2770,15 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         sf_row_check("Black outside", &b->film_gate_black_outside,
                      "Black the area outside the gate. Default on.", &changed);
         sf_row_check("Affect distortion", &b->film_gate_affect_distortion,
-                     "Centre the distortion geometry on the gate interior and "
-                     "scale it to the gate, so the gate is the image area the "
-                     "lens sees. Off uses the full frame. Default on.", &changed);
+                     "Centre and scale the distortion to the gate; it becomes "
+                     "the area the lens sees. Off: full frame. Default on.", &changed);
         sf_row_check("Affect vignette", &b->film_gate_affect_vignette,
                      "Fall the vignette off across the gate interior and clip "
-                     "it to the gate. Off uses the full frame. Default on.", &changed);
+                     "it to the gate. Off: full frame. Default on.", &changed);
         sf_row_check("Affect bokeh", &b->film_gate_affect_bokeh,
-                     "Measure the bokeh field profile from the gate interior, "
-                     "so defocus grows towards the gate edge. Off uses the "
-                     "full frame. Default on.", &changed);
+                     "Measure the bokeh field profile from the gate interior; "
+                     "defocus grows towards its edge. Off: full frame. "
+                     "Default on.", &changed);
         sf_row_check("Affect coma", &b->film_gate_affect_coma,
                      "Measure the coma field profile from the gate interior. "
                      "Off uses the full frame. Default on.", &changed);
@@ -2844,31 +2790,23 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
       {
         ImGui::PushID("Light leaks");
         sf_row_check("Enable light leaks", &b->film_leaks_on,
-                     "Stray light reaching the film through a bad seal or a "
-                     "leak in the camera body, added to the scene exposure "
-                     "before the film's tone response. Default off.", &changed);
+                     "Stray light through a bad seal or camera-body leak, "
+                     "added before the film's tone response. Default off.", &changed);
         ImGui::BeginDisabled(b->film_leaks_on == 0);
         sf_row_f("Amount", &b->film_leak_amount, 0.0f, 1.0f, 0.0f, "%.3f",
-                 "Leak strength. A leak is raw light on the film, so at full "
-                 "strength it drives the dye layers into the shoulder of the "
-                 "H&D curve and the burn goes white with a spectral fringe. "
-                 "For every archetype except the cassette burn the slider "
-                 "travels the first quarter of that strength, so the useful "
-                 "part of the effect fills the slider. Default 0.", &changed);
+                 "Leak strength. At full strength the burn goes white with a "
+                 "spectral fringe; other archetypes use a quarter. Default 0.", &changed);
         sf_row_combo("Type", &b->film_leak_type, SF_LEAK_TYPE_LABELS,
                      SF_LEAK_TYPE_COUNT,
-                     "Leak archetype, grouped by where the light enters: the "
-                     "back seal, the gate and transport, or the whole roll. "
-                     "The seed picks which frame edge or corner a directional "
-                     "leak comes from. Default Seal: veiled glow.", &changed);
+                     "Leak archetype, grouped by where light enters: back "
+                     "seal, gate and transport, or the whole roll. Default "
+                     "Seal: veiled glow.", &changed);
         sf_row_i("Seed", &b->film_leak_seed, 0, 1000000, 1,
-                 "Seed of the leak field; for directional leaks it also picks "
-                 "the frame edge, and it drives the leak palette, so each seed "
-                 "carries its own warm colour scheme. Default 1.", &changed);
+                 "Leak field seed; for directional leaks it picks the frame "
+                 "edge and drives the palette's warm hue. Default 1.", &changed);
         sf_row_f("Colour R", &b->film_leak_color_r, 0.0f, 1.0f, 1.0f, "%.3f",
-                 "Tints the generated leak palette; normalised to its peak so "
-                 "a dark or saturated pick shifts the hue without flattening "
-                 "the palette. The default is the warm tone of a bad seal. "
+                 "Tint for the leak palette, normalised to its peak: shifts "
+                 "hue without flattening. Default: bad-seal warm tone. "
                  "Default 1,000.", &changed);
         sf_row_f("Colour G", &b->film_leak_color_g, 0.0f, 1.0f, 0.85f, "%.3f",
                  "Leak tint, green channel. Default 0,850.", &changed);
