@@ -3011,6 +3011,11 @@ static void sf_imgui_about_modal(bool *p_open)
     ImGui::TextWrapped("Mallett 2019 basis (Mallett & Yuksel, via colour-science)");
     ImGui::Bullet();
     ImGui::TextWrapped("Hanatos sensitivity model (hanatos/vkdt)");
+    ImGui::Bullet();
+    ImGui::TextWrapped("Arctic 2026 spectral upsampler "
+                       "(Andrea Volpato, via spektrafilm)");
+    ImGui::Bullet();
+    ImGui::TextWrapped("Measured lens coefficients (lensfun database)");
 
     ImGui::Spacing();
     ImGui::SeparatorText("Licence");

@@ -90,6 +90,10 @@ not an OFX-parity port.
   enabled behaviour is unchanged): the band-pass transmittance is
   `1 - amp + amp * erf` sigmoid per filter, so a lower amplitude softens the
   cut towards identity.
+- **The About box acknowledges the two 0.3.0 data sources it was missing**:
+  the Arctic 2026 spectral upsampler (Andrea Volpato, via spektrafilm) and the
+  measured lens coefficients from the lensfun database, matching
+  `THIRD-PARTY-NOTICES.md`.
 - **Test and validation**: a space-preserving render case, a process-negative
   (mode 2) case, k3 warp and k3-versus-k1 distinctness cases, and the render
   test run against every usable Vulkan device (NVIDIA and AMD on Linux), plus
