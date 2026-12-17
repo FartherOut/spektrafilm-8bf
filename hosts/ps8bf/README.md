@@ -8,7 +8,8 @@ Scope per `docs/ROADMAP.md` §2.1/§6: stills only, **space-preserving output**
 (the render is written back in the document's input colour space instead of
 being forced to sRGB), 16-bit primary / 8-bit secondary / 32-bit stretch,
 float maths + dither at quantise, the whole selection processed as one
-full-frame tile (the renderer tiles internally to fit VRAM).
+full-frame tile (the renderer tiles internally, and a working set that
+exceeds the card's device-local memory spills to host memory).
 
 ## Status
 
@@ -453,32 +454,38 @@ smaller older one).
 The renderer's pass order, in pipeline order:
 
 ```
-film exposure -> [film body in-camera: F1 light leaks]
+film exposure -> [E2 distortion warp] -> [E3 bokeh gather, incl. E6 swirl] ->
+[E4 chromatic aberration] -> [E5 coma] -> E1 film gate + vignette
+-> [film body in-camera: F1 light leaks]
 -> halation -> camera diffusion -> curve develop (H&D)
 -> [DIR coupler blur] -> grain -> print exposure -> print diffusion -> print
 develop -> scan -> [scanner glare/blur/unsharp/finalise]
--> [E2 distortion warp] -> [E3 bokeh gather, incl. E6 swirl] -> [E4 chromatic
-aberration] -> [E5 coma] -> E1 film gate + vignette
 -> format convert to the output space
 ```
 
-The bracketed stages run only when enabled. The lens passes (E2-E5) are not
-point-wise: each reads the destination through its map into a tile-local
-scratch buffer and a copy-back dispatch returns it, joining the renderer's
-spatial-radius estimate for tiling. The in-camera film-body pass (F1 light
-leaks) is point-wise and acts on the film raw buffer in the exposure domain,
-between the exposure pass and halation/develop. Process negative
-(`finalProcessNegative`) skips the exposure block and renders through the
-generated neutral paper weighting.
+The bracketed stages run only when enabled. The lens passes (E2-E5, then E1)
+sit between the exposure pass and the film body, in place on the film raw
+buffer: the lens acts on the camera light, and everything the film stage adds
+afterwards is left unwarped. E2-E5 are not point-wise: each reads the
+destination through its map into a tile-local scratch buffer and a copy-back
+dispatch returns it, joining the renderer's spatial-radius estimate for
+tiling. The in-camera film-body pass (F1 light leaks) is point-wise and acts
+on the film raw buffer in the exposure domain, after the lens passes and
+before halation/develop. Process negative
+(`finalProcessNegative`) skips the exposure and film stages: the lens group
+keeps the destination buffer after the print/scan chain and E1 works in the
+display-encoded domain. It renders through the generated neutral paper
+weighting.
 
 ## Parameter surface
 
-One flat block (`params.h`, magic `'SFP1'`, version 30) is the single source of
+One flat block (`params.h`, magic `'SFP1'`, version 36) is the single source of
 truth shared by the GUI, the host-persisted Handle, presets and the clipboard.
 `sf_params_validate()` rejects anything out of range with a distinct code (see
 `docs/PARAMETERS.md`); `sf_gpu_params.cpp` maps it onto the renderer's
-`RenderParams`. The Effects fields live in `effectsParams` (float buffer slots
-68-87, `kCoreEffectsParamCount` 88); seeds are unvalidated.
+`RenderParams`. The film-body fields and the later additions (k3, the fitted
+gate extents, the astigmatic stretch) live in `effectsParams` (float buffer
+slots 66-77, `kCoreEffectsParamCount` 78); seeds are unvalidated.
 
 ### Processing mode
 

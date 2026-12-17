@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **current-state, 2026-12-13.** Describes the tree as it ships at
+Status: **current-state, 2026-12-17.** Describes the tree as it ships at
 0.3.0. Historical design records live in the dated roadmaps in this folder.
 
 spektrafilm is a Photoshop-compatible `.8bf` stills filter for Windows x64
@@ -17,10 +17,11 @@ spektra-core/gpu/     the Vulkan renderer: dynamic loader, device framework,
 The CPU render path is retired: the GPU renderer is the source of truth, and
 the parameter bridge (`hosts/ps8bf/src/sf_gpu_params.cpp`) is the only path
 from the settings block to the engine. The film data is vendored under
-`spektra-core/gpu/data/spektrafilm/`, the ten OFX compute shaders under
-`spektra-core/gpu/shaders/`, and the GPU asset tables are generated at build
-time from that data. `spektra-core/sim_port/` keeps only `sp_color.c` (the
-colour-space maths both sides share); the vendored darktable tree is gone.
+`spektra-core/gpu/data/spektrafilm/`, the ten vendored OFX compute shaders
+plus the own Effects and film-body passes under `spektra-core/gpu/shaders/`,
+and the GPU asset tables are generated at build time from that data.
+`spektra-core/sim_port/` keeps only `sp_color.c` (the colour-space maths both
+sides share); the vendored darktable tree is gone.
 
 ## The .8bf contract
 
@@ -44,11 +45,12 @@ Start/Continue loop.
 `filter_loop.c` owns Start/Continue/Finish. The whole selection is requested
 as **one tile** - the DIR-coupler blur and the other spatial passes are
 full-frame, and tiling them without radius padding would seam. The GPU
-renderer does its own internal tiling (with overlap margins), shrinking the
-tiles until the estimated working set fits a VRAM budget derived from the
-card's device-local heap, so a 48-megapixel
-frame fits in VRAM; the host still sees a single tile. The sequence in
-Continue:
+renderer does its own internal tiling (with overlap margins); tiles keep
+their halo-amortised size, and a working set that exceeds the card's
+device-local memory spills to host memory instead (the budget-aware tile
+shrink measured slower on Windows and was removed before release, see the
+0.3.0 entry in `CHANGELOG.md`); the host still sees a single tile. The
+sequence in Continue:
 
 1. pull the tile (`planeProc`/`pixelData`, 32-bit coordinates when offered;
    the pull model via `AdvanceStateProc` is the fallback for hosts that hand
@@ -77,25 +79,36 @@ Inside `SpektraVulkanRenderer.cpp`, in pipeline order (bracketed stages run
 only when enabled):
 
 ```
-film exposure -> [film body in-camera: F1 light leaks]
+film exposure -> [E2 distortion warp] -> [E3 bokeh gather, incl. E6 swirl] ->
+[E4 chromatic aberration] -> [E5 coma] -> E1 film gate + vignette
+-> [film body in-camera: F1 light leaks]
 -> halation -> camera diffusion -> curve develop (H&D)
 -> [DIR coupler blur] -> grain -> print exposure -> print diffusion -> print
 develop -> scan -> [scanner glare/blur/unsharp/finalise]
--> [E2 distortion warp] -> [E3 bokeh gather, incl. E6 swirl] -> [E4 chromatic
-aberration] -> [E5 coma] -> E1 film gate + vignette
 -> format convert to the output space
 ```
 
-- The in-camera film-body pass (F1 light leaks) acts on the film raw buffer in
-  the exposure domain, between the exposure pass and halation/develop: the
-  leak adds light, so the H&D curve responds to it as scene light. It is
+- The lens passes (E2-E5, then E1) sit between the exposure pass and the
+  film body, in place on the film raw buffer: the lens acts on the camera
+  light, and everything the film stage adds afterwards (leaks, halation,
+  grain, develop and print) is left unwarped. E2-E5 are not point-wise:
+  each reads the destination through its map into a tile-local scratch
+  buffer, and a copy-back dispatch returns it. Their displacement joins the
+  renderer's spatial-radius estimate, so the internal tiling pads for them.
+- E1 (gate + vignette) is point-wise and domain-aware: a push constant
+  selects the pixel domain (0 display-encoded, 1 linear raw, 2 log10
+  exposure). In the log domain the vignette darkens additively and the gate
+  black-out falls to the exposure pass's black floor, so the gate margin
+  matches the film's own unexposed black exactly.
+- The in-camera film-body pass (F1 light leaks) acts on the film raw buffer
+  after the lens passes and before halation/develop: the leak adds light in
+  the exposure domain, so the H&D curve responds to it as scene light, and
+  the lens warps have already run, so the leak is not distorted. It is
   point-wise.
-- The lens passes (E2-E5) are not point-wise: each reads the destination
-  through its map into a tile-local scratch buffer, and a copy-back dispatch
-  returns it. Their displacement joins the renderer's spatial-radius estimate,
-  so the internal tiling pads for them.
-- Process negative (`finalProcessNegative`) skips the exposure block and
-  renders through the generated neutral paper weighting
+- Process negative (`finalProcessNegative`) skips the exposure and film
+  stages: there is no film stage, so the lens group keeps the destination
+  buffer after the print/scan chain and E1 works in the display-encoded
+  domain. It renders through the generated neutral paper weighting
   (`makeProcessNegativePaperWeights`), forcing Hanatos 2026 RGB→raw.
 - The output-gamut compression LUT and the spectra LUTs are served from
   embedded RCDATA; the renderer reads them through the resource-provider seam
@@ -125,15 +138,17 @@ static GPU import appears.
 
 ## Parameter surface
 
-One flat block (`params.h`, magic `'SFP1'`, version 30) is the single source
+One flat block (`params.h`, magic `'SFP1'`, version 36) is the single source
 of truth shared by the GUI, the host-persisted Handle, presets and the
 clipboard. `sf_params_validate()` rejects anything out of range with a distinct
 code (see `docs/PARAMETERS.md`); `sf_gpu_params.cpp` maps it onto the
-renderer's `RenderParams` by stock name, enum and field. The Effects fields
-travel in `effectsParams` (float buffer slots 68-87, `kCoreEffectsParamCount`
-88); seeds are unvalidated. Presets (`preset.c`) are hand-editable JSON
+renderer's `RenderParams` by stock name, enum and field. The film-body fields
+and the later additions (k3, the fitted gate extents, the astigmatic stretch)
+travel in `effectsParams` (float buffer slots 66-77, `kCoreEffectsParamCount`
+78); seeds are unvalidated. Presets (`preset.c`) are hand-editable JSON
 written field-by-field through an offset table, in the shortest decimal form
-that reads back bit-exact, always dot-separated regardless of locale.
+that reads back bit-exact, always dot-separated regardless of locale, and they
+never carry the input colour space or transfer curve (the session owns those).
 
 ## Data and asset pipeline
 
@@ -206,7 +221,7 @@ CPU render path and its range splitter are retired with it.
 | Vulkan device framework, dynamic loading | `spektra-core/gpu/sf_vulkan.c`, `sf_vulkan_device.c` |
 | Vulkan GUI framework + ImGui integration | `spektra-core/gpu/sf_vulkan_gui.c`, `hosts/ps8bf/src/sf_vulkan_imgui.cpp` |
 | The renderer itself | `spektra-core/gpu/SpektraVulkanRenderer.cpp` |
-| Compute shaders (10 vendored + 7 own) | `spektra-core/gpu/shaders/` |
+| Compute shaders (10 vendored + 6 own) | `spektra-core/gpu/shaders/` |
 | Vendored film data | `spektra-core/gpu/data/spektrafilm/` |
 | Build-time generators | `spektra-core/gpu/tools/` |
 | Headless render test (all modes, all devices) | `spektra-core/gpu/test/run_render_test.sh` |

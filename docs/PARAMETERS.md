@@ -1,13 +1,13 @@
 # Parameters: from slider to engine, safely
 
-Status: **current-state, 2026-12-13.** The parameter surface, its lifecycle, the
+Status: **current-state, 2026-12-17.** The parameter surface, its lifecycle, the
 factory default state, and the guardrail layers a number passes through.
 
 ## One block, four faces
 
 `sf_params_block` (`hosts/ps8bf/src/params.h`) is the single source of truth
 for every setting. It is a flat struct (magic `'SFP1'`,
-`SF_PARAMS_BLOCK_VERSION` 30) that lives in four places at once:
+`SF_PARAMS_BLOCK_VERSION` 36) that lives in four places at once:
 
 - **the GUI**, which edits it in place while the dialog is open;
 - **the host's parameters Handle** (`FilterRecord::parameters`), so Affinity
@@ -32,9 +32,11 @@ Rules that keep the four faces consistent:
   policy).
 - Any field that is part of a *look* must also be added to `sf_pfields[]` in
   `preset.c`; one left out silently keeps the engine default when a preset
-  loads (the harness round trip catches most such slips). Derived fields are
-  deliberately absent: `input_custom_*` (comes from the document ICC) and
-  `auto_exposure_ev` (metered every invocation).
+  loads (the harness round trip catches most such slips). Deliberately absent:
+  `input_custom_*` (comes from the document ICC), `auto_exposure_ev` (metered
+  every invocation), and `input_space`/`input_transfer` (the user owns them
+  and auto-detect refills them at dialog open; loading, pasting or **Defaults**
+  keeps the session values).
 - Preset JSON is `{"format": "spektrafilm-preset", "version": 1, "params":
   {...}}`, written field-by-field through the offset table, hand-editable,
   in the **shortest decimal form that reads back bit-exact** (a load never
@@ -147,11 +149,11 @@ three never pass a slider, which is why one clamp is not enough.
    | 52-62 | E1 film gate: flags 0/1, ratio 0..9, orientation, black-outside, the four affect flags, corner radius/softness 0..1, padding 0..0.95 |
    | 63-72 | E1 vignette: flag 0/1; amount/roundness/midpoint/softness 0..1; fstop and focal length >= 0; mechanical/cat's eye/edge darkening 0..1 |
    | 73-85 | E2 lens distortion: flag; k1/k2/k3 -10..10; centre -1..1; squeeze 0.001..100; twist -360..360; scales 0.01..100; asymmetric -10..10. Codes 74 and 85 (the removed type and focal-length checks) are unused: codes are stable identifiers, not unique per check |
-   | 86-99 | E3 bokeh: flag; radius 0..128; field power 0..8; blades 3..16; curvature/rotation/cat's eye/rim bias/highlight response/obstruction/softness 0..1 |
-   | 100-107 | E4 chromatic aberration: flag; lateral/axial amounts, radii, field powers, edge bias, tangential, purple fringe, colour blur, mix finite |
-   | 108-117 | E5 coma: flags 0/1 (on, shared pupil); amount/field power/onset/orientation/tangential spread/rgb scale/radius/mix finite |
-   | 118-119 | E6 Petzval swirl: flag 0/1; strength finite |
-   | 120-125 | F1 light leaks: flag; amount finite; type 0..6; colour r/g/b finite (the tint over the seed-driven palette) |
+   | 86-99 | E3 bokeh: flag; radius 0..2400 um; field power 0..4; blades 0..20; rotation -360..360; curvature/cat's eye/rim bias/highlight response/obstruction/softness 0..1 |
+   | 100-107 | E4 chromatic aberration: flag; lateral r/b -0.1..0.1; edge bias 0.5..4; tangential -0.01..0.01; axial amount 0..1; axial radius 0..1200 um; axial field power 0..4; purple fringe/colour blur/mix 0..1 |
+   | 108-117 | E5 coma: flags 0/1 (on, shared pupil); amount 0..1; field power 0..4; onset 0..1; orientation -180..180; tangential spread 0..2; rgb scale -1..1; radius 0..1200 um; mix 0..1 |
+   | 118-119 | E6 Petzval swirl: flag 0/1; strength -180..180 (degrees at the field edge) |
+   | 120-125 | F1 light leaks: flag; amount 0..1; type 0..6; colour r/g/b 0..1 (the tint over the seed-driven palette) |
    | 137 | E2 `distortion_k3` -10..10, finite (the r^6 radial term; the same envelope as k1/k2) |
    | 138 | E6 astigmatism: `astig_strength` 0..1, finite (the tangential stretch of the off-axis blur) |
 
@@ -169,9 +171,10 @@ three never pass a slider, which is why one clamp is not enough.
    (`sf_gpu_params.h`), maps stock indices by name with a fallback to the
    renderer default on an out-of-range index, and starts `RenderParams` from
    the renderer's own defaults so every unexposed field keeps its default.
-   The renderer caps what it must (the bokeh radius at 128 px, the diffusion
-   component count at 32) and the sigma maths floors at `1e-6` so a zero
-   pixel size cannot divide by zero.
+   The renderer caps what it must (the diffusion component count at 32),
+   converts the lens gather radii from micrometres to pixels through the live
+   film pitch, and the sigma maths floors at `1e-6` so a zero pixel size
+   cannot divide by zero.
 4. **Slow-preview note** - *not* a guardrail, and deliberately so: when a
    blur's preview sigma exceeds `SF_PREVIEW_SLOW_SIGMA_PX` (1200 px) the
    dialog draws one grey line ("Wide ... makes the preview slow to update")
@@ -209,6 +212,8 @@ it is *measured* from the still-encoded frame at the start of every
 invocation (`filter_loop.c`), stored on the block for display (validator code
 42 only checks finiteness), and the render chain is rebuilt with it before
 the dialog runs, so preview and final render share one measured value.
-Distinct from it: `print_auto_exposure` is an engine-side look flag
-(re-normalise mid-grey through the print stage, also off by default,
-matching the upstream engine's choice).
+Distinct from it: `print_auto_exposure` is an engine-side look flag, on by
+default (the reference's default branch): on, the print stage re-normalises
+mid-grey so film exposure shifts the balance of highlights and shadows more
+than overall brightness; off, the print keeps the full effect of the
+exposure decisions (`comp/base`).

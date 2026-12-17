@@ -1,6 +1,6 @@
 # docs/ - index
 
-Status: **current-state, 2026-12-13.** If you are an agent (or human)
+Status: **current-state, 2026-12-17.** If you are an agent (or human)
 catching yourself up on this project: start here, then read
 `ARCHITECTURE.md` and `CONVENTIONS.md`. That trio is the whole current
 truth; everything else is detail or history.

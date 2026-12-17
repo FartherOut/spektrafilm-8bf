@@ -24,7 +24,8 @@ not an OFX-parity port.
   compute renderer (`spektra-core/gpu/SpektraVulkanRenderer.cpp`), a parameter
   bridge from the plug-in's settings block to the renderer's parameter set, a
   resource-provider seam, and the committed SPIR-V and LUT artefacts the build
-  embeds. The render is tiled by default, so a 48-megapixel image fits in VRAM.
+  embeds. The render is tiled by default, and a working set that exceeds the
+  card's device-local memory spills to host memory.
 - **The Vulkan GUI** (phase 3-4): the Dear ImGui dialog on ImGui's Vulkan
   backend, Windows surface glue, and a preview texture that uploads through the
   same Vulkan device; the preview moved onto the GPU renderer, so the preview
@@ -78,6 +79,17 @@ not an OFX-parity port.
   the Arctic 2026 spectral upsampler (beta) in the RGB-to-raw combo, grain
   particle area, DIR diffusion tail and colour adaptation exposed, and the Scan
   negative checkbox mapped to the renderer's process mode.
+- **A Reset lens effects button** at the top of the Lens effects group: the six
+  lens enables are independent, and a profile switch or a saved look can leave
+  any of them on, so unchecking one checkbox does not clear the rest. The
+  button switches all six off, puts every lens slider back to the factory
+  default and sets the Lens profile combo back to Custom; the per-effect
+  enables stay for picking individual effects, and the camera-body sections
+  are untouched.
+- **The camera UV and IR filters gain amplitude knobs** (0..1, default 1, so
+  enabled behaviour is unchanged): the band-pass transmittance is
+  `1 - amp + amp * erf` sigmoid per filter, so a lower amplitude softens the
+  cut towards identity.
 - **Test and validation**: a space-preserving render case, a process-negative
   (mode 2) case, k3 warp and k3-versus-k1 distinctness cases, and the render
   test run against every usable Vulkan device (NVIDIA and AMD on Linux), plus
@@ -156,9 +168,57 @@ not an OFX-parity port.
   `SPEKTRAFILM_VULKAN_TILE_WIDTH/HEIGHT` still pin the cut pattern. The
   adaptation is a candidate for a later release. `SPEKTRAFILM_VULKAN_TILE_BUDGET_MB`
   no longer applies; the `tiledWorkingBudgetBytes` diagnostic is now always 0.
+- **The light leak slider is compressed into the window the effect develops
+  in**: every archetype except the cassette burn drove its dye layers into the
+  H&D shoulder inside the first quarter of the amount range, so the slider was
+  spent by about 0.23 and the rest of its travel blew the image out. The soft
+  archetypes now scale their amount by a quarter and cover the development
+  window in fine steps; the cassette burn, whose narrow torn band uses the
+  whole range, keeps it.
+- **The final grain blur is resolution invariant**: its sigma is converted at
+  the canonical 18.15 µm pitch instead of the live pixel pitch, where the
+  11.8 µm default equals the reference's fixed 0.65 px exactly. The
+  supersampled preview no longer erases the grain, which had lost 72 % of its
+  rms and 90 % of its high-frequency energy at preview resolution.
+- **Print auto exposure is wired**: the checkbox was decorative (the bridge
+  never projected it and the re-normalisation was always on). On (the default)
+  selects the reference's normalise branch, so film exposure shifts the
+  balance of highlights and shadows more than overall brightness; off keeps
+  the full effect of the exposure decisions. The exposure EV tooltip describes
+  the multiplier semantics accordingly.
+- The Petzval preset keeps its blade scallops and cat's-eye tips sharp: the
+  aperture softness drops to 0.05 and the astigmatic stretch to 0.45 (the
+  cat's-eye rises to 0.85), so the off-axis bokeh shows the diaphragm's
+  jaggedness and the mechanical clip instead of smooth dashes. A bokeh probe
+  renders the highlight field at both resolutions for comparison.
 
 ### Fixed
 
+- **Bleach bypass keeps its silver overlay neutral**: mixing the bypass toward
+  `vec3(max(densityCmy))` made equal dye densities scan as a hue shift, the
+  81-wavelength spectral reconstruction turning the density diagonal into a
+  colour cast (magenta patches rotated +52.9 degrees at full amount, cyan
+  -66.9) and multiplying near-neutral greys' chroma roughly ninefold. The
+  stage's neutral density axis is now solved renderer-side from the
+  density-curve locus and the mix preserves `max(densityCmy)`, so the overlay
+  stays a neutral silver.
+- **Light leaks no longer paint over the blacked-out surround**: the leak pass
+  runs after the E1 gate, so a full-frame leak ignored the gate edges. The
+  leak field is now clipped by the gate's rounded rectangle before it adds
+  any light, with the corner radius and feather from the same effects indices
+  the E1 mask uses, so the leak fades across the same edge the gate mask
+  uses. With the gate off or at Original the leak spans the full frame. The
+  film-mode render test asserts the masked rows stay untouched at
+  full-strength burn.
+- **The scanner's black and white correction no longer washes the image
+  out**: the correction levels are display-referred (the dialog's 0.01/0.98
+  defaults) and the reference decodes them from the output transfer before
+  use, but the bridge passed them through as linear, putting the black target
+  13× too high. Both levels now decode with the sRGB inverse in the bridge,
+  and the tooltips say the levels are display-referred.
+- **Every GUI tooltip now fits in around 20 words**, and the ported OFX
+  tooltip table spells in British English: colour, centre, normalise,
+  micrometre and mid-grey, matching the dialog's existing copy.
 - Presets no longer store the input colour space and transfer curve: the two
   describe the image in front of the plug-in, not the look. Auto-detect fills
   them when the dialog opens and the user owns them from then on, and loading,
@@ -566,9 +626,6 @@ sign-off is folded into the sections below.
   imports. `build.ps1` gets its counts from a complete MSBuild log
   (`build\msbuild.log`, written by MSBuild's own file logger) rather than piping the
   build through PowerShell, which would strip MSBuild's console output.
-- **Every GUI tooltip now fits in around 20 words**, and the ported OFX tooltip
-  table spells in British English: colour, centre, normalise, micrometre and
-  mid-grey, matching the dialog's existing copy.
 
 ### Fixed
 

@@ -97,9 +97,9 @@ in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 ## Performance
 
 The renderer is GPU-resident: a 48-megapixel image renders in about ten seconds
-on the project's test machine, and the whole image plus its working buffers
-stay well inside 8 GB of VRAM. Very large images are bounded by VRAM, not by
-the CPU.
+on the project's test machine. The render is tiled; where the working set
+exceeds the card's device-local memory it spills to host memory rather than
+shrinking the tiles, so very large images are bounded by VRAM, not by the CPU.
 
 ## Original projects used and referenced
 

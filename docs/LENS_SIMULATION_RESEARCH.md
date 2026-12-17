@@ -1,9 +1,10 @@
 # Lens simulation: research and replan
 
-Status: **proposal, 2026-12-14.** Research record for the replan of the lens
-distortion section (E2) into a real-lens simulation, with the proposed shape of
-the work. Nothing here is implemented yet; the plan item is item 15 of
-`docs/DEVELOPMENT_PLAN.md`.
+Status: **implemented in 0.3.0, 2026-12-17.** Research record for the replan of
+the lens distortion section (E2) into a real-lens simulation: the
+lens-profile library and the k3 term shipped in 0.3.0 (fitted profiles
+2026-12-14, Petzval 2026-12-15, gather radii in micrometres 2026-12-17). The
+plan item is item 15 of `docs/DEVELOPMENT_PLAN.md`.
 
 ## The ask
 

@@ -1,6 +1,6 @@
 # spektra-core — the engine layer
 
-Status: **current-state, 2026-12-13.** This directory holds the shipping
+Status: **current-state, 2026-12-17.** This directory holds the shipping
 engine of the `.8bf`: the Vulkan GPU renderer (`gpu/`), the one host-side
 colour-management translation unit that survives from the CPU era
 (`sim_port/sp_color.c`), the small portability headers the host still
@@ -27,8 +27,8 @@ spektra-core/
                                     framework and the GUI framework; the
                                     .8bf imports only KERNEL32/USER32/GDI32,
                                     so Vulkan is resolved at runtime
-    shaders/                        17 GLSL compute sources (the render path)
-    resources/                      committed build output: 17 SPIR-V
+    shaders/                        16 GLSL compute sources (the render path)
+    resources/                      committed build output: 16 SPIR-V
                                     modules + the output-gamut compression
                                     LUT (see resources/README.md)
     data/                           the single source of truth for the data:
