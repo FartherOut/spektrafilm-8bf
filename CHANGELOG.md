@@ -159,6 +159,12 @@ not an OFX-parity port.
 
 ### Fixed
 
+- Presets no longer store the input colour space and transfer curve: the two
+  describe the image in front of the plug-in, not the look. Auto-detect fills
+  them when the dialog opens and the user owns them from then on, and loading,
+  pasting or **Defaults** now keeps them, so a look saved on an sRGB image can
+  never decode a ProPhoto one with the sRGB curve. Old presets still load; the
+  two keys they carry are skipped.
 - The Vulkan preview no longer freezes or renders blank: the preview upload
   path was fixed and the context flag made the single source of truth; the
   freeze-on-maximise and the preview and resize failures are logged rather

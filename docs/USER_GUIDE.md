@@ -105,13 +105,23 @@ something different:
 
 ### Presets
 
-Save, load and delete named looks, and get the factory look back with
-**Defaults**. Saved looks are plain text files in
+Save, load and delete named looks, get the factory look back with
+**Defaults**, and carry a look across machines with **Copy** and **Paste**:
+Copy puts the current settings on the clipboard as text, Paste applies
+whatever is there. Saved looks are plain text files in
 `%APPDATA%\spektrafilm\presets`, so you can share them or edit them by hand.
 
 A preset stores your settings, not measurements. The exposure value that auto
-exposure metered from your frame, and the colour information read from your
+exposure metered from your frame, and the colour matrix read from your
 document's profile, are left out so a look behaves the same on the next image.
+
+One pair of settings is deliberately not part of a preset: the *Input colour
+space* and the *Input transfer* curve. They describe the image in front of the
+plug-in, not the look. Auto-detect fills them when the dialog opens, and from
+then on they are yours; loading, pasting or pressing **Defaults** never
+touches them. A preset saved on an sRGB image therefore decodes a ProPhoto one
+with whatever the new image's profile declared, and you can check both rows at
+any time to see what is being used.
 
 ### Colour Management
 
@@ -147,6 +157,10 @@ those readings mean and what to do when one of them is not what you expect.
   **Arctic 2026 (beta)** a reflectance-based upsampler with warmer skintones.
 - *Detected profile*: what the plug-in read from your document, and the curve it
   declares.
+- *Colour adaptation*: experimental compression of the input and output colour
+  gamut for display output, with four sub-switches that appear once it is on.
+  Off by default; off is the plain SDR pipeline the rest of this guide
+  describes.
 
 ### Engine
 
@@ -175,8 +189,9 @@ The camera and the negative.
   65mm negative has finer grain than from 35mm. **Custom**, the default, means you
   set *Pixel size um* yourself instead.
 - *Exposure EV*: how much light the film gets, before anything else happens. One
-  step up doubles it. With *Print auto exposure* off, which is the default, it
-  changes overall brightness as well as the balance of highlights and shadows.
+  step up doubles it. With *Print auto exposure* on, the default, the print
+  stage re-normalises mid-grey, so this shifts the balance of highlights and
+  shadows more than the overall brightness.
 - *Auto exposure*, with *Auto exposure meter*: measures your image and sets the
   film exposure for you. Handy to start an image from, less handy once you have a
   look you want to repeat, because the correction differs per image and is not
@@ -235,8 +250,8 @@ here.
   Not the same as brightness; it changes how the paper is exposed before it is
   developed.
 - *Print auto exposure*: evens out mid-grey so your film exposure has less effect
-  on overall brightness. Off by default, which keeps the full effect of your
-  exposure decisions.
+  on overall brightness, the way a reference print would. On by default; switch
+  it off to keep the full effect of your exposure decisions.
 - *Print push / pull stops*: how the paper is developed, the plainest way to
   change print contrast.
 - *Shadow shape* and *Highlight shape*: how deep shadows go and how highlights
@@ -361,9 +376,9 @@ neutral by default, which is the right place to start.
   wide way. *Glare roughness* and *Glare blur* shape it. A small amount can look
   good on a harsh image.
 - *Black correction*, *White correction*, *Black level*, *White level*: how the
-  scan is levelled to full range. On by default with sensible values. Leave them
-  alone unless the result has a crushed black or a clipped white you did not ask
-  for.
+  scan is levelled to full range. The corrections are off by default; the levels
+  hold sensible values, 0,0100 and 0,9800, for when you turn them on, to lift a
+  crushed black or pull in a clipped white.
 
 ### Camera Filters
 
@@ -385,6 +400,9 @@ steps. The group is a hierarchy: *Lens effects* and *Camera body effects*,
 each effect a collapsible section with its own switch; the rows under a switch
 stay greyed out until you turn it on. Every effect is off by default, and
 every effect has its own controls rather than a second strength multiplier.
+At the top of *Lens effects*, **Reset lens effects** switches every lens
+effect off and restores the neutral defaults and the *Custom* profile; the
+camera body effects are untouched.
 
 **Lens effects** sit in the optical path, after the scan:
 
@@ -411,8 +429,10 @@ every effect has its own controls rather than a second strength multiplier.
   *Squeeze*, *Twist*, *Scale X/Y* and the two *Asymmetric* rows re-centre and
   stretch it.
 - *Bokeh*: defocus with a chosen aperture shape. There is no depth map, so the
-  blur follows a field-curvature profile: *Radius* is the peak blur at the
-  corners and *Field power* how fast it grows towards them. *Blades*,
+  blur follows a field-curvature profile: *Radius um* is the peak defocus as a
+  physical distance on the film, in micrometres, so the blur keeps its size
+  relative to the frame whatever the resolution, and *Field power* how fast it
+  grows towards the corners. *Blades*,
   *Curvature* and *Rotation* shape the aperture; *Cat's eye*, *Rim bias*,
   *Highlight response*, *Obstruction* and *Softness* are the lens's own
   character. *Astigmatism* stretches the off-axis blur tangentially, the
@@ -422,16 +442,18 @@ every effect has its own controls rather than a second strength multiplier.
 - *Chromatic aberration*: colour fringing. *Lateral R* and *Lateral B* pull the
   red and blue channels apart radially (an asymmetric split is possible, as on
   real lenses); *Edge bias* and *Tangential* shape it. *Axial amount*, *Axial
-  radius* and *Axial field power* blur the channels out of focus at different
-  depths, with *Purple fringe* and *Colour blur* the fringes that leaves. *Mix*
+  radius um*, a physical defocus distance on the film like the Bokeh radius,
+  and *Axial field power* blur the channels out of focus at different depths,
+  with *Purple fringe* and *Colour blur* the fringes that leaves. *Mix*
   blends the whole effect back towards the unfringed image.
 - *Coma*: off-axis points smear into comet shapes, dense at the head and
   flaring radially. *Amount* and *Field power* set how much and how fast it
   grows from the centre, *Onset* where it starts, *Orientation* which way the
   tails point, *Tangential spread* how wide, *RGB scale* the chromatic
   difference, *Shared pupil* whether the channels share one pupil. The peak
-  displacement is *Amount* times *Radius* pixels at the frame edge, so raise
-  both together; *Mix* blends the pass back towards the uncomated image.
+  displacement at the frame edge is *Amount* times *Radius um*, a physical
+  distance on the film, so raise both together; *Mix* blends the pass back
+  towards the uncomated image.
 - *Petzval swirl*: the rotational swirl of a vintage Petzval portrait lens,
   where the out-of-focus highlights spiral. Its controls live in the Bokeh
   section and work through that pass; *Strength* is the rotation at the field
@@ -462,7 +484,9 @@ every effect has its own controls rather than a second strength multiplier.
   seal, the gate and transport, the whole roll), *Seed* a different shape,
   frame edge and colour scheme: each seed carries its own warm palette, amber
   and reds with a white-hot core and a crimson fringe at the torn edge, and
-  the three *Colour* rows tint that palette rather than replace it.
+  the three *Colour* rows tint that palette rather than replace it. Leaks are
+  clipped to the film gate, so they never spill over the blacked-out surround;
+  with the gate off or at Original they span the full frame.
 
 ## A sensible order of work
 
@@ -537,7 +561,9 @@ from your document's ICC profile. The *Input colour space* row then names that
 profile rather than showing a menu, because the menu is not what is being used.
 *Input transfer* is filled in from the profile when the dialog opens, and from
 that moment it is yours to change: whatever it says is what gets used, in the
-preview and in the final result. Untick auto-detect and both rows become normal
+preview and in the final result. Auto-detect fills it in only when the dialog
+opens; a preset never overrides it, so loading a look leaves the curve you are
+working with exactly as it was (see *Presets*). Untick auto-detect and both rows become normal
 menus that keep whatever you set, which is what you want if you always work in one
 space.
 

@@ -42,8 +42,10 @@ extern "C" {
  * buffer is too small.
  *
  * Deliberately not written: the block header (magic/version), the document-
- * derived input matrix, the host-metered auto-exposure EV and the trailing
- * padding. Those describe a document or a frame, not a look. */
+ * derived input matrix, the input colour space and transfer curve (properties
+ * of the image in front of the plug-in, not of the look: auto-detect fills them
+ * at open and the user owns them from then on, and the dialog keeps them across
+ * loads), the host-metered auto-exposure EV and the trailing padding. */
 int sf_preset_write(const sf_params_block *b, const char *name,
                     char *buf, size_t cap);
 
@@ -52,8 +54,10 @@ int sf_preset_write(const sf_params_block *b, const char *name,
  * `*b` is replaced wholesale: keys absent from the JSON take the engine
  * default, because the decode starts from sf_params_init. A partial or old
  * preset therefore always yields one deterministic look instead of a mix with
- * whatever was in the block before. `*b` is left untouched when the input is
- * rejected.
+ * whatever was in the block before. The one exception a caller has to make is
+ * the input colour space and transfer curve, which the table no longer carries:
+ * the dialog restores the session's values over the defaults after a decode
+ * (sf_preset_keep_input). `*b` is left untouched when the input is rejected.
  *
  * Returns 0 on success, or -1 if the input is not a preset this build accepts
  * (not JSON, missing/foreign "format", out-of-range "version", malformed

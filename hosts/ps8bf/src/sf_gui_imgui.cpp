@@ -1578,6 +1578,19 @@ static void sf_preset_status(const char *fmt, const char *arg, int err)
   g_preset_msg_err = err;
 }
 
+/* The colour space and transfer curve describe the image in front of the
+ * plug-in, not the look, so the preset codec leaves them out (see preset.c) and
+ * a decoded block carries the engine defaults for them. Auto-detect fills them
+ * when the dialog opens and the user owns them from then on, so every wholesale
+ * replace - Load, Paste, Defaults - has to keep the session's values rather than
+ * let the defaults overwrite them. Call with the block being written and the
+ * block whose input settings to preserve. */
+static void sf_preset_keep_input(sf_params_block *dst, const sf_params_block *keep)
+{
+  dst->input_space = keep->input_space;
+  dst->input_transfer = keep->input_transfer;
+}
+
 /* The Presets group: a combo of saved looks, the name the actions target, and
  * two rows of buttons. Load and Paste replace the whole block (a preset is a
  * complete look), so both raise the preview dirty flag through `changed`. */
@@ -1641,6 +1654,7 @@ static void sf_imgui_presets_group(sf_imgui_ctx *c, int *changed)
         sf_preset_status("\"%s\" holds values out of range.", name, 1);
       else
       {
+        sf_preset_keep_input(&t, b);
         *b = t;
         *changed = 1;
         sf_preset_status("Loaded \"%s\".", name, 0);
@@ -1709,6 +1723,7 @@ static void sf_imgui_presets_group(sf_imgui_ctx *c, int *changed)
           sf_preset_status("That preset holds values out of range.", NULL, 1);
         else
         {
+          sf_preset_keep_input(&t, b);
           *b = t;
           *changed = 1;
           sf_preset_status("Pasted preset settings from the clipboard.", NULL, 0);
@@ -1722,7 +1737,11 @@ static void sf_imgui_presets_group(sf_imgui_ctx *c, int *changed)
   ImGui::SameLine();
   if(ImGui::Button("Defaults", ImVec2(bw, 0.0f)))
   {
+    const int keep_space = b->input_space;
+    const int keep_transfer = b->input_transfer;
     sf_params_init(b);
+    b->input_space = keep_space;
+    b->input_transfer = keep_transfer;
     *changed = 1;
     sf_preset_status("Restored the factory defaults.", NULL, 0);
   }
@@ -2403,10 +2422,10 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
              "Blur radius of the viewing glare. Default 0,50.", &changed);
     sf_row_check("Black correction", &b->scan_black_correction,
                  "Normalise scanner output so the chosen black level maps to "
-                 "display black. Default on.", &changed);
+                 "display black. Default off.", &changed);
     sf_row_check("White correction", &b->scan_white_correction,
                  "Normalise scanner output so the chosen white level maps to "
-                 "display white. Default on.", &changed);
+                 "display white. Default off.", &changed);
     sf_row_d("Black level", &b->scan_black_level, 0.0f, 1.0f, 0.01f, "%.4f",
              "Display-referred (sRGB-encoded) level treated as scanner black "
              "when black correction is enabled. Default 0,0100.", &changed);

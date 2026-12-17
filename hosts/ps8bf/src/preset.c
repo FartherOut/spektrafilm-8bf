@@ -69,8 +69,12 @@ static const sf_pfield sf_pfields[] =
   PF(coupler_diffusion_um, PT_F64),
   PF(lut_steps, PT_I32),
   PF(pixel_um, PT_F64),
-  PF(input_space, PT_I32),
-  PF(input_transfer, PT_I32),
+  /* input_space and input_transfer are deliberately absent: the colour space
+   * and transfer curve describe the image in front of the plug-in, not the
+   * look. Auto-detect fills them when the dialog opens and the user owns them
+   * from then on; the dialog keeps them across loads, pastes and Defaults.
+   * Presets written before this change still carry the two keys, which the
+   * reader skips as unknown. */
   PF(output_space, PT_I32),
   PF(color_adaptation, PT_I32),
   PF(color_adaptation_input_compression, PT_I32),
