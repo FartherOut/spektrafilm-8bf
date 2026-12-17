@@ -1753,6 +1753,30 @@ static void sf_imgui_presets_group(sf_imgui_ctx *c, int *changed)
   ImGui::PopID();
 }
 
+/* Apply (or clear) the resolved document matrix on the work block; the render's
+ * start path does the same, so the live preview matches the final render. The
+ * open path calls it too: the preview pane renders before the settings pane in
+ * a frame, so without the open-path call the first frame reads the host block's
+ * stale matrix and stays wrong until the next re-render. It does not touch
+ * Input transfer, which is why that row stays live while the gamut row above
+ * is greyed. */
+static void sf_apply_detect_matrix(sf_imgui_ctx *c)
+{
+  sf_params_block *b = &c->work;
+  int i;
+  if(b->input_profile_auto && c->detect.ok)
+  {
+    b->input_custom_xyz_valid = 1;
+    for(i = 0; i < 9; i++) b->input_custom_rgb_to_xyz[i] = c->detect.matrix[i];
+    b->input_custom_white_xy[0] = c->detect.white_xy[0];
+    b->input_custom_white_xy[1] = c->detect.white_xy[1];
+  }
+  else
+  {
+    b->input_custom_xyz_valid = 0;
+  }
+}
+
 static void sf_imgui_settings_pane(sf_imgui_ctx *c)
 {
   sf_params_block *b = &c->work;
@@ -1841,21 +1865,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "Read the document ICC profile for input and Input transfer. "
                  "Default on; otherwise the menus above decide.", &changed);
 
-    /* Apply (or clear) the resolved document matrix; the render's start path
-     * does the same, so the live preview matches the final render. It does not
-     * touch Input transfer, which is why that row stays live while the gamut row
-     * above is greyed. */
-    if(b->input_profile_auto && c->detect.ok)
-    {
-      b->input_custom_xyz_valid = 1;
-      for(i = 0; i < 9; i++) b->input_custom_rgb_to_xyz[i] = c->detect.matrix[i];
-      b->input_custom_white_xy[0] = c->detect.white_xy[0];
-      b->input_custom_white_xy[1] = c->detect.white_xy[1];
-    }
-    else
-    {
-      b->input_custom_xyz_valid = 0;
-    }
+    /* Apply (or clear) the resolved document matrix; shared with the open path
+     * so the opening frame renders with it too. */
+    sf_apply_detect_matrix(c);
 
     {
       char det[160];
@@ -3536,6 +3548,7 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
    * TRC (parity with the native sf_setup); the user can still override it. */
   if(g_ctx.work.input_profile_auto && g_ctx.detect.ok)
     g_ctx.work.input_transfer = g_ctx.detect.transfer;
+  sf_apply_detect_matrix(&g_ctx);
   g_ctx.view_fit = 1;
   g_ctx.preview_dirty = 1;
   g_ctx.preview_at = 0;

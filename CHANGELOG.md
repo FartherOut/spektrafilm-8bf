@@ -198,6 +198,12 @@ not an OFX-parity port.
 
 ### Fixed
 
+- **The opening preview no longer renders against a stale input matrix**: the
+  settings pane applied the auto-detected document matrix after the preview pane
+  had already rendered the first frame, so the dialog opened showing the image
+  decoded with the host block's old primaries until a resize forced a re-render.
+  The open path now applies the detected matrix before the first frame, sharing
+  one helper with the pane.
 - **Bleach bypass keeps its silver overlay neutral**: mixing the bypass toward
   `vec3(max(densityCmy))` made equal dye densities scan as a hue shift, the
   81-wavelength spectral reconstruction turning the density diagonal into a
