@@ -58,6 +58,10 @@ struct ProfileCurveSet {
   const float *dirGammaBToRg = nullptr;
   const float *scanIlluminant = nullptr;
   const float *scanToOutputRgb = nullptr;
+  /* Monochrome stock: the grain synthesiser shares one seed across R, G and B
+   * so silver grain stays neutral; halation strengths and DIR couplers are
+   * emitted neutral/zero by the generator. */
+  bool monochrome = false;
 };
 
 struct HanatosSpectraLutInfo {

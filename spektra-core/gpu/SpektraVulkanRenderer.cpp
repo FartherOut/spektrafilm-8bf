@@ -1965,7 +1965,7 @@ static_assert(sizeof(VulkanDiffusionInfo) == 16u);
 static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kCoreFrameFloatCount = 110u;
-constexpr uint32_t kCoreFrameIntCount = 26u;
+constexpr uint32_t kCoreFrameIntCount = 27u;
 constexpr uint32_t kCoreEffectsParamCount = 78u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
@@ -6320,6 +6320,9 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     frameInts[23] = grainBlurRecurrence ? 1u : 0u;
     frameInts[24] = colorAdaptationFlags(params);
     frameInts[25] = params.scanNegativeInvert ? 1u : 0u;
+    /* Monochrome stocks share one grain field across R, G and B; the flag
+     * comes from the selected film profile's data, never from user params. */
+    frameInts[26] = staticFilm.curves && staticFilm.curves->monochrome ? 1u : 0u;
 
     if (!coreFrame.frameFloats.mapped || !coreFrame.frameInts.mapped) {
       lastError = "Vulkan frame parameter buffers are not mapped.";

@@ -814,15 +814,36 @@ def _density_curve_layer_maxima(profile: dict) -> list[list[float]]:
     return [[float(value) for value in row] for row in maxima]
 
 
+def _is_monochrome(info: dict) -> bool:
+    """A B&W stock declares channel_model "monochrome"; anything else is colour.
+    The flag drives the shared grain seed in the renderer and the neutral
+    halation / zero DIR coupler values below."""
+    return str(info.get("channel_model", "color")).lower() == "monochrome"
+
+
 def _halation_preset(info: dict) -> dict[str, tuple[float, float, float]]:
-    return HALATION_PRESETS.get(
+    preset = HALATION_PRESETS.get(
         (info.get("use", "still"), info.get("antihalation", "weak")),
         {"sigma_h": (65.0, 65.0, 65.0), "strength": (0.05, 0.015, 0.0)},
     )
+    if _is_monochrome(info):
+        # A B&W stock has no dye couplers: halation is neutral silver scatter,
+        # so every channel carries the red channel's strength.
+        strength = preset["strength"][0]
+        preset = {**preset, "strength": (strength, strength, strength)}
+    return preset
 
 
 def _dir_coupler_defaults(info: dict) -> dict[str, tuple[float, ...]]:
     """Mirror the Python runtime's film-specific DIR defaults for native OFX data."""
+    if _is_monochrome(info):
+        # A B&W stock has no interimage (DIR) couplers at all.
+        return {
+            "same_layer_rgb": (0.0, 0.0, 0.0),
+            "r_to_gb": (0.0, 0.0),
+            "g_to_rb": (0.0, 0.0),
+            "b_to_rg": (0.0, 0.0),
+        }
     if info["type"] == "positive":
         defaults = {
             "same_layer_rgb": (0.12, 0.08, 0.06),
@@ -883,6 +904,7 @@ def _emit_group(group_name: str, stocks: list[str]) -> str:
         density_curve_layers = _numeric_layers(profile, "density_curves_layers")
         density_curve_layer_maxima = _density_curve_layer_maxima(profile)
         halation_preset = _halation_preset(info)
+        monochrome = _is_monochrome(info)
         dir_couplers = _dir_coupler_defaults(info)
         channel_density = _numeric_matrix(profile, "channel_density")
         base_density = _numeric_vector(profile, "base_density")
@@ -943,7 +965,8 @@ def _emit_group(group_name: str, stocks: list[str]) -> str:
             f"{prefix}_dir_gamma_g_to_rb, "
             f"{prefix}_dir_gamma_b_to_rg, "
             f"{prefix}_scan_illuminant, "
-            f"{prefix}_scan_to_output_rgb"
+            f"{prefix}_scan_to_output_rgb, "
+            f"{json.dumps(monochrome)}"
             "},"
         )
     chunks.append(f"constexpr ProfileCurveSet {group_name}_profiles[] = {{")

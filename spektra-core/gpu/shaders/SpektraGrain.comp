@@ -67,6 +67,7 @@ const uint kFrameIntGrainSynthesisMaxGrainsPerCell = 20u;
 const uint kFrameIntGrainSynthesisLayered = 21u;
 const uint kFrameIntGrainSynthesisActive = 22u;
 const uint kFrameIntGrainBlurRecurrence = 23u;
+const uint kFrameIntGrainMonochrome = 26u;
 
 layout(std430, binding = 0) readonly buffer SourcePixels {
   vec4 sourcePixels[];
@@ -164,6 +165,12 @@ float f(uint index) {
 
 uint u(uint index) {
   return frameInts[index];
+}
+
+/* Monochrome stocks carry one silver-grain field shared by R, G and B; colour
+ * stocks mix the channel into every grain seed. */
+uint grainSeedChannel(uint channel) {
+  return u(kFrameIntGrainMonochrome) != 0u ? 0u : channel;
 }
 
 uint spektraHash(uint x) {
@@ -408,7 +415,7 @@ vec3 previewGrainDensity(vec3 densityCmy, vec2 filmUm, uint baseSeed) {
       const uint particleSeed = filmCellSeed(
         filmUm,
         sqrt(particleArea),
-        baseSeed ^ (channel * 0x85ebca6bu) ^ (layer * 0xc2b2ae35u)
+        baseSeed ^ (grainSeedChannel(channel) * 0x85ebca6bu) ^ (layer * 0xc2b2ae35u)
       );
       accumulated += particleDevelopedDensity(
         sourceDensity,
@@ -554,7 +561,7 @@ uint mixSeed(uint seed, uint value) {
 uint grainSynthesisCellSeed(ivec2 cell, uint channel, uint layer) {
   uint seed = mixSeed(u(kFrameIntGrainSeed), uint(cell.x));
   seed = mixSeed(seed, uint(cell.y));
-  seed = mixSeed(seed, channel * 0x85ebca6bu);
+  seed = mixSeed(seed, grainSeedChannel(channel) * 0x85ebca6bu);
   seed = mixSeed(seed, layer * 0xc2b2ae35u);
   return mixSeed(seed, u(kFrameIntGrainFrameSeed));
 }
@@ -714,7 +721,7 @@ float grainSynthesisLayerFromDensity(uvec3 gid, uint baseSeed) {
   const bool fixedRadius = f(kFrameGrainSynthesisRadiusStdDevRatio) <= 1.0e-6;
   const uint sampleCount = grainSynthesisAdaptiveSampleCount(targetCenterDensity, requestedSamples);
   GrainSynthesisEval eval = makeGrainSynthesisEval(layer, channel, fixedRadius);
-  const uint sampleSeedBase = spektraHash(baseSeed ^ (channel * 0x85ebca6bu) ^ (layer * 0xc2b2ae35u));
+  const uint sampleSeedBase = spektraHash(baseSeed ^ (grainSeedChannel(channel) * 0x85ebca6bu) ^ (layer * 0xc2b2ae35u));
 
   float covered = 0.0;
   for (uint sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex) {
@@ -773,7 +780,7 @@ float productionLayerParticleDensity(vec3 filmDensityCmy, uint layer, uint chann
       const uint particleSeed = filmCellSeed(
         filmUm,
         sqrt(particleArea),
-        baseSeed ^ (channel * 0x85ebca6bu) ^ (subLayer * 0x9e3779b9u)
+        baseSeed ^ (grainSeedChannel(channel) * 0x85ebca6bu) ^ (subLayer * 0x9e3779b9u)
       );
       accumulated += particleDevelopedDensity(sourceDensity, densityMax, particles, uniformity, 1.0, particleSeed);
     }
@@ -794,7 +801,7 @@ float productionLayerParticleDensity(vec3 filmDensityCmy, uint layer, uint chann
   const uint particleSeed = filmCellSeed(
     filmUm,
     sqrt(particleArea),
-    baseSeed ^ (channel * 0x85ebca6bu) ^ (layer * 0xc2b2ae35u)
+    baseSeed ^ (grainSeedChannel(channel) * 0x85ebca6bu) ^ (layer * 0xc2b2ae35u)
   );
   return particleDevelopedDensity(max(layerDensity, 0.0), layerDensityMax, particles, uniformity, 1.0, particleSeed);
 }
