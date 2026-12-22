@@ -157,6 +157,10 @@ The film data is **vendored, never hand-edited**:
 ```
 spektra-core/gpu/data/spektrafilm/   profiles, filters, spectral LUT (vendored)
         |
+        +-- data_stock_lists.py ----> the stock set + order: one scan of
+        |                             profiles/*.json, shared by all three
+        |                             tools below, so they cannot drift apart
+        |
         +-- generate_profile_curves.py --> profile-curve tables + .f32 LUTs
         |                                 (build tree, never committed)
         +-- gen_stock_lists.py ----------> stock_lists.h (host film/paper lists)

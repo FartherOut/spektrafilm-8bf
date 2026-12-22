@@ -5,58 +5,31 @@
 # The host's parameter surface (params.c, preset.c), the GUI's stock combo boxes
 # (sf_gui_imgui.cpp) and the parameter bridge (sf_gpu_params.cpp) all index the
 # host's film and paper lists by integer. This script generates those lists from
-# the vendored spektrafilm data under spektra-core/gpu/data/spektrafilm, so the
-# dropdown offers exactly the stocks the GPU renderer can actually render: the
-# same 20 films / 8 papers the renderer's profile-curve tables are generated
-# from. The three pack-only stocks the old data pack carried (kodak_doublex,
-# kodak_trix, kodak_2302) have no OFX counterpart and silently fell back to the
-# renderer default; they are gone with the pack.
+# the vendored spektrafilm data under spektra-core/gpu/data/spektrafilm, via
+# the shared data_stock_lists.py scan, so the dropdown offers exactly the stocks
+# the GPU renderer can actually render: the same set the renderer's profile-curve
+# tables are generated from, from the same directory, in the same order. The
+# three pack-only stocks the old data pack carried (kodak_doublex, kodak_trix,
+# kodak_2302) have no profile in the vendored tree and are gone with the pack.
 #
-# Classification mirrors the renderer's: a profile whose info.stage contains
-# "print" is a paper, anything else is a film. The display label is the
-# profile's own info.name (e.g. "Kodak Portra 400"), falling back to a
-# title-cased stem when a profile ships no name. Lists are sorted alphabetically
-# by stem, the order the GUI has always shown.
+# The display label is the profile's own info.name (e.g. "Kodak Portra 400"),
+# falling back to a title-cased stem when a profile ships no name.
 #
 # Pure standard library: no numpy/scipy/colour-science needed, so the host build
 # can call this without the profile-curve generator's dependencies.
 import argparse
-import json
 import os
-
-
-def pretty_label(stem):
-    """Fallback display name for a profile that ships no info.name:
-    'kodak_portra_160' -> 'Kodak Portra 160'."""
-    return " ".join(w[:1].upper() + w[1:] for w in stem.split("_") if w)
-
-
-def classify(data_dir):
-    """Returns (films, papers) as lists of (stem, display_label), each sorted
-    alphabetically by stem. The label is the profile's own info.name when
-    present, so the host UI shows a human name rather than the on-disk stem."""
-    profiles_dir = os.path.join(data_dir, "profiles")
-    films, papers = [], []
-    for f in sorted(os.listdir(profiles_dir)):
-        if not f.endswith(".json"):
-            continue
-        with open(os.path.join(profiles_dir, f), encoding="utf-8") as fh:
-            info = (json.load(fh) or {}).get("info", {})
-        # "use" is still/cine; the stage field distinguishes film from paper
-        stage = (info.get("stage") or "").lower()
-        stem = os.path.splitext(f)[0]
-        label = (info.get("name") or "").strip() or pretty_label(stem)
-        if "print" in stage:
-            papers.append((stem, label))
-        else:
-            films.append((stem, label))
-    films.sort(key=lambda p: p[0])
-    papers.sort(key=lambda p: p[0])
-    return films, papers
+import sys
 
 
 def emit(out_path, data_dir):
-    films, papers = classify(data_dir)
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import data_stock_lists
+
+    films, papers = data_stock_lists.scan_detailed(
+        os.path.join(data_dir, "profiles"))
     film_stems = [s for s, _ in films]
     paper_stems = [s for s, _ in papers]
     film_labels = [l for _, l in films]

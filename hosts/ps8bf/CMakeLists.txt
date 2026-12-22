@@ -61,9 +61,10 @@ endif()
 # The host's parameter surface (params.c, preset.c), the GUI's stock combo boxes
 # and the parameter bridge (sf_gpu_params.cpp) index the host's film and paper
 # lists by integer. gen_stock_lists.py generates them from the vendored
-# spektrafilm data, so the dropdown offers exactly the stocks the GPU renderer
-# can render (the same 20 films / 8 papers the profile-curve tables are built
-# from). Pure standard library, so it needs no numpy/scipy/colour-science.
+# spektrafilm data via the shared data_stock_lists.py scan, so the dropdown
+# offers exactly the stocks the GPU renderer can render (the same set the
+# profile-curve tables are built from). Pure standard library, so it needs no
+# numpy/scipy/colour-science.
 file(GLOB SF_STOCK_PROFILE_DATA CONFIGURE_DEPENDS
      "${CORE}/gpu/data/spektrafilm/profiles/*.json")
 add_custom_command(
@@ -71,7 +72,8 @@ add_custom_command(
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${GEN}"
   COMMAND ${Python3_EXECUTABLE} "${CORE}/gpu/tools/gen_stock_lists.py"
           "${GEN}/stock_lists.h"
-  DEPENDS "${CORE}/gpu/tools/gen_stock_lists.py" ${SF_STOCK_PROFILE_DATA}
+  DEPENDS "${CORE}/gpu/tools/gen_stock_lists.py"
+          "${CORE}/gpu/tools/data_stock_lists.py" ${SF_STOCK_PROFILE_DATA}
   COMMENT "gen_stock_lists: host film/paper stock lists")
 add_custom_target(sf_stock_lists DEPENDS "${GEN}/stock_lists.h")
 
@@ -85,20 +87,20 @@ add_custom_target(sf_pipl DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/pipl.bin")
 
 # --- generated: renderer stock indexing order (parameter bridge) --------------
 # The Vulkan renderer indexes its generated profile tables by an integer film
-# and paper in the OFX legacy order (ofx_stock_lists.py, 20 films / 8 papers);
-# the host's parameter surface indexes the alphabetical SF_FILMS / SF_PAPERS
-# lists (stock_lists.h, 20 films / 8 papers). The parameter bridge
-# (sf_gpu_params.cpp) maps a host index to a renderer index by stock *name*,
-# and this header is its single source of truth for the renderer's order. Pure
-# standard library, so it needs no numpy/scipy/colour-science (unlike the
-# profile-curve generator).
+# and paper; the host's parameter surface indexes the SF_FILMS / SF_PAPERS
+# lists (stock_lists.h). Both are derived from the same data-directory scan
+# (data_stock_lists.py), so they hold the same stocks in the same order. The
+# parameter bridge (sf_gpu_params.cpp) maps a host index to a renderer index by
+# stock *name*, and this header is its single source of truth for the
+# renderer's order. Pure standard library, so it needs no
+# numpy/scipy/colour-science (unlike the profile-curve generator).
 add_custom_command(
   OUTPUT "${GEN}/sf_ofx_stock_order.h"
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${GEN}"
   COMMAND ${Python3_EXECUTABLE} "${CORE}/gpu/tools/gen_ofx_stock_order.py"
           "${GEN}/sf_ofx_stock_order.h"
   DEPENDS "${CORE}/gpu/tools/gen_ofx_stock_order.py"
-          "${CORE}/gpu/tools/ofx_stock_lists.py"
+          "${CORE}/gpu/tools/data_stock_lists.py"
   COMMENT "gen_ofx_stock_order: renderer stock indexing order")
 add_custom_target(sf_ofx_stock_order DEPENDS "${GEN}/sf_ofx_stock_order.h")
 
@@ -146,7 +148,7 @@ add_custom_command(
           --arctic-output "${SF_GPU_GEN}/SpektraArctic2026Spectra.f32"
           --hanatos-output "${SF_GPU_GEN}/SpektraHanatos2025Spectra.f32"
   DEPENDS "${CORE}/gpu/tools/generate_profile_curves.py"
-          "${CORE}/gpu/tools/ofx_stock_lists.py"
+          "${CORE}/gpu/tools/data_stock_lists.py"
           "${ARCTIC_DATA}"
           ${SF_OFX_PROFILE_DATA} ${SF_OFX_FILTER_DATA}
           ${SF_OFX_STANDARD_DATA} ${SF_OFX_LUT_DATA}

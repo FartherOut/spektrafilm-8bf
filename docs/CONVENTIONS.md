@@ -87,10 +87,13 @@ the disable covers that declaration only and cannot leak.
   profiles at `spektra-core/gpu/data/spektrafilm/` and the Arctic2026 LUT at
   `spektra-core/gpu/data/arctic2026beta04/`, both committed as-is with a
   provenance README. Never hand-edit them; a new stock is picked up
-  automatically once its profile JSON is in the tree. The build generates the
-  GPU assets from the data at configure time
-  (`generate_profile_curves.py`, `gen_gpu_assets.py`, `gen_stock_lists.py`);
-  the generated files land in the build tree and are never committed.
+  automatically once its profile JSON is in the tree: the dropdowns, the
+  renderer's profile tables and the parameter bridge all derive from the one
+  `tools/data_stock_lists.py` scan of that directory, so there is no list
+  anywhere to edit. The build generates the GPU assets from the data at
+  configure time (`generate_profile_curves.py`, `gen_gpu_assets.py`,
+  `gen_stock_lists.py`); the generated files land in the build tree and are
+  never committed.
 - The darktable `spektra` tree (`spektra-core/third_party/darktable/`) and the
   CPU render path it powered are removed (restructuring,
   `docs/DEVELOPMENT_PLAN.md` item 16); the Vulkan GPU renderer is the only

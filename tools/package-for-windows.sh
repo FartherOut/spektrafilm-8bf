@@ -126,6 +126,7 @@ for f in hosts/ps8bf/build.ps1 \
          spektra-core/gpu/tools/generate_profile_curves.py \
          spektra-core/gpu/tools/gen_stock_lists.py \
          spektra-core/gpu/tools/gen_ofx_stock_order.py \
+         spektra-core/gpu/tools/data_stock_lists.py \
          spektra-core/gpu/tools/ofx_stock_lists.py \
          spektra-core/gpu/tools/gen_gpu_assets.py \
          spektra-core/gpu/resources/SpektraOutputGamutCompression.f32 \

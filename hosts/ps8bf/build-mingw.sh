@@ -32,8 +32,9 @@ RC=x86_64-w64-mingw32-windres
 # dropdown offers exactly the stocks the GPU renderer can render. Pure stdlib.
 python3 "$core/gpu/tools/gen_stock_lists.py" "$gen/stock_lists.h"
 python3 "$here/tools/gen_pipl.py" "$here/res/pipl.bin"
-# The renderer's film/paper indexing order (OFX legacy order), the single source
-# of truth for the parameter bridge's name-based stock mapping. Pure stdlib.
+# The renderer's film/paper indexing order, from the same data-directory scan
+# (data_stock_lists.py) as the host lists: the single source of truth for the
+# parameter bridge's name-based stock mapping. Pure stdlib.
 python3 "$core/gpu/tools/gen_ofx_stock_order.py" "$gen/sf_ofx_stock_order.h"
 # The Vulkan renderer's profile-curve tables are generated at build time from
 # the vendored spektrafilm data (phase 4 cutover), the same model the OFX

@@ -210,6 +210,12 @@ the reference for our own dialog. The GPU simulation path (phase 2 of
 near-verbatim port of its compute renderer. Both are compiled into the `.8bf` and
 are GPL-3.0-or-later derivative works of this section's upstream.
 
+The profile-curve generator (`spektra-core/gpu/tools/generate_profile_curves.py`)
+has diverged further since 2026-12-22: its stock set and order now come from a
+scan of the vendored profiles directory (our `tools/data_stock_lists.py`) rather
+than the legacy hardcoded list `tools/ofx_stock_lists.py`, which stays in the
+tree as provenance only. The divergence is tracked in `SOURCES.md`.
+
 The Windows source bundle (`tools/package-for-windows.sh`) conveys the vendored
 spektrafilm data — this section's upstream data, now vendored into the tree
 instead of read from a submodule — because the build reads it to generate the

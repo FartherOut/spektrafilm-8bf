@@ -12,11 +12,12 @@
 #include <cmath>
 #include <cstring>
 
-/* The host's alphabetical stock lists (SF_FILMS / SF_PAPERS) and the renderer's
- * OFX legacy-order lists (kSpektraOfxFilmStocks / kSpektraOfxPaperStocks). The
- * bridge maps a host index to a renderer index by stock name; both tables are
- * generated (spektra-core/gpu/tools/gen_stock_lists.py and
- * gen_ofx_stock_order.py) so neither is a hardcoded copy that could drift. */
+/* The host's stock lists (SF_FILMS / SF_PAPERS) and the renderer's stock
+ * lists (kSpektraOfxFilmStocks / kSpektraOfxPaperStocks). Both are generated
+ * from the same data-directory scan (spektra-core/gpu/tools/
+ * data_stock_lists.py), so they hold the same stocks in the same order; the
+ * bridge still maps a host index to a renderer index by stock name, and
+ * neither table is a hardcoded copy that could drift. */
 #include "stock_lists.h"
 #include "sf_ofx_stock_order.h"
 

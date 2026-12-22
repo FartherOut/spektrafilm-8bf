@@ -451,20 +451,21 @@ before any code is written.
   the one place our pack data is reused (D4: bit-identical to the submodule's
   `.npy`), so the generator's `--hanatos-output` and our pack's
   `spectra_lut.f32` float32 conversion are interchangeable for that file.
-- **Stock-list mismatch (phase 2 discovery, 2026-12-07).** The host's parameter
-  surface offers 22 films and 9 papers (`SF_FILMS`/`SF_PAPERS` in the generated
-  `pack_list.h`, alphabetical, derived from our pack), but the GPU path's profile
-  tables cover only the 20 films and 8 papers of `ofx_stock_lists.py` (legacy
-  order; `kSpektraFilmCount`/`kSpektraPaperCount` in the generated counts
-  header). Three host stocks have no OFX counterpart: `kodak_doublex`,
-  `kodak_trix` and `kodak_2302`. The two lists are also in different orders, so
-  the parameter bridge cannot copy `film_index`/`paper_index` across; it maps by
-  stock name (host index -> `SF_FILMS[i]` -> position in the OFX list). The three
-  host-only stocks fall back to the OFX default until a profile for them exists.
-  This matches the OFX plug-in's own feature surface (OFX does not ship these
-  three stocks either); the CPU path keeps rendering them from our pack, so the
-  divergence is a GPU-path limitation to revisit at the phase 4 cutover, not a
-  regression against OFX.
+- **Stock-list mismatch (phase 2 discovery, 2026-12-07; resolved 2026-12-22).**
+  The host's parameter surface used to offer 22 films and 9 papers
+  (`SF_FILMS`/`SF_PAPERS`, derived from our data pack) while the GPU path's
+  profile tables covered only the 20 films and 8 papers of `ofx_stock_lists.py`
+  (legacy order), and the two lists were in different orders, so the parameter
+  bridge mapped by stock *name*. Three host-only stocks (`kodak_doublex`,
+  `kodak_trix`, `kodak_2302`) had no OFX counterpart and fell back to the
+  renderer default. The mismatch is now structurally impossible: since
+  2026-12-22 the stock set and its order come from one scan of the vendored
+  profiles directory (`tools/data_stock_lists.py`), shared by the dropdown
+  generator, the profile-curve generator and the bridge's order header, and the
+  pack-only stocks are gone with the CPU pack. All three lists hold the same
+  stocks in the same alphabetical order; the bridge still maps by name as a
+  safeguard. `ofx_stock_lists.py` remains in the tree as provenance only;
+  nothing in the build imports it.
 - **D5 - Vulkan headers: decided.** Vendor the **Khronos Vulkan-Headers** (the
   `include/vulkan/` tree only, Apache-2.0 permissive) into the repository, with
   an attribution row in `THIRD-PARTY-NOTICES.md`. This is a deliberate

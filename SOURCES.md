@@ -65,6 +65,18 @@ the OFX archive's per-stock `bandpass_hanatos2025`. The bandpass data now ships
 as the vendored archive profiles and is read directly, so there is no separate
 derivation step and no `pack.stamp`.
 
+Divergence note (2026-12-22): the generator no longer takes its stock set and
+order from the hardcoded legacy list `tools/ofx_stock_lists.py`. Both now come
+from a scan of the vendored profiles directory (`tools/data_stock_lists.py`, our
+own module), shared by the generator, `gen_stock_lists.py` and
+`gen_ofx_stock_order.py`, so the dropdowns, the profile tables and the bridge
+cannot drift apart and a new profile JSON is picked up at the next build with no
+list to edit. `ofx_stock_lists.py` stays in the tree as provenance only; nothing
+in the build imports it. The generator's own header records the divergence; it
+was already diverged in behaviour before this change (the `bw` channel model,
+the monochrome grain flag and the Academy Printer Density removal each modified
+it), with the changes tracked here and in the commit log.
+
 ## Build-time colour-science dependency
 
 `generate_profile_curves.py` — the generator that produces the profile-curve

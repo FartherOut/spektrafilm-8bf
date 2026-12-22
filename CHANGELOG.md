@@ -5,6 +5,21 @@ plug-in) are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Changed
+
+- **The stock set is now data-driven.** The dropdown lists, the renderer's
+  profile-curve tables and the parameter bridge's order header all derive from
+  one scan of the vendored profiles directory (`spektra-core/gpu/tools/data_stock_lists.py`,
+  new), so they can no longer drift apart and a new profile JSON dropped into
+  `spektra-core/gpu/data/spektrafilm/profiles/` is picked up by the whole build
+  with no list to edit. The renderer's internal indices are renumbered from the
+  legacy OFX order to alphabetical; nothing user-visible or persisted depends on
+  them (the host default, the presets and the bridge all resolve stocks by
+  name). `ofx_stock_lists.py` stays in the tree as provenance only; nothing in
+  the build imports it.
+
 ## 0.3.0 — 2026-12-17
 
 The GPU release. The render path and the dialog both moved to Vulkan: the
