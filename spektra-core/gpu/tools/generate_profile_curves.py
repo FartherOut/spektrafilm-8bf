@@ -815,10 +815,11 @@ def _density_curve_layer_maxima(profile: dict) -> list[list[float]]:
 
 
 def _is_monochrome(info: dict) -> bool:
-    """A B&W stock declares channel_model "monochrome"; anything else is colour.
+    """A B&W stock declares channel_model "bw", the upstream spektrafilm value;
+    "monochrome" is also accepted as an alias. Anything else is colour.
     The flag drives the shared grain seed in the renderer and the neutral
     halation / zero DIR coupler values below."""
-    return str(info.get("channel_model", "color")).lower() == "monochrome"
+    return str(info.get("channel_model", "color")).lower() in ("bw", "monochrome")
 
 
 def _halation_preset(info: dict) -> dict[str, tuple[float, float, float]]:
