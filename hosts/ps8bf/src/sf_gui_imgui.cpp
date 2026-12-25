@@ -3068,7 +3068,7 @@ static void sf_imgui_about_modal(bool *p_open)
     ImGui::PushStyleColor(ImGuiCol_Text, sf_accent(g_theme == 1));
     ImGui::TextWrapped("Spectral film modelling powered by spektrafilm.");
     ImGui::PopStyleColor();
-    ImGui::TextWrapped("A derivative of Andrea Volpato's spektrafilm project.");
+    ImGui::TextWrapped("Film simulation and data derive from Andrea Volpato's spektrafilm project.");
     ImGui::TextDisabled(SF_ABOUT_REPO);
     /* Bullet() + TextWrapped(), not BulletText(): the latter never wraps, so a
      * long credit would be clipped at the fixed width instead of breaking. */

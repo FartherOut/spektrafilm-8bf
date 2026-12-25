@@ -47,14 +47,18 @@ are used by the plug-in.
 - Leica Camera AG, *LEICA SUMMICRON-M 35 mm f/2 ASPH. Technical Data*, January
   2016. The manufacturer datasheet and its graphics remain Leica's property;
   the published measurements are cited for provenance.
-- Andrea Volpato / spektrafilm, <https://github.com/andreavolpato/spektrafilm>,
-  is credited only for the profile/preset compatibility structure identified in
-  lenswright's data notice, not for the plug-in's lens-effect shaders or for
-  lenswright itself.
 - FartherOut / lenswright, 2026, is credited for the vector traces, fits and
   generated profile data. The lenswright profile data is offered under
   CC BY-SA 4.0; retain the notices in lenswright's `LICENSE-DATA.md` and
   `CREDITS.md` when redistributing it.
+- FartherOut / stockwright is credited for the vector extraction and provenance
+  approach adapted by lenswright; stockwright itself is not vendored. Its separate
+  film/paper profile schema and Andrea Volpato's film/paper data notices are not
+  reused by this lens profile schema.
+- The preset compatibility contract was inspected from spektrafilm-8bf's C/C++
+  sources at `a3c4890`; OFX/Aedan Diez is the parameter/GPU lineage where
+  applicable. Andrea Volpato's spektrafilm credit in `THIRD-PARTY-NOTICES.md` §3
+  concerns film/paper data and film modeling, not this lens profile schema.
 
 This is a development integration, not a claim of measurement-grade optical
 simulation or visual validation. The generated values are bounded approximations
