@@ -1,0 +1,1398 @@
+{
+  "schema": "lenswright-profile",
+  "version": 1,
+  "id": "zeiss_planar_t_1_4_50_zf",
+  "name": "Zeiss Planar T* 1.4/50 ZF",
+  "manufacturer": "Carl Zeiss AG",
+  "lens": {
+    "focal_length_mm": 51.7,
+    "maximum_aperture": 1.4,
+    "minimum_aperture": 16.0,
+    "optical_elements": 7,
+    "optical_groups": 6,
+    "format": "35 mm (24 x 36 mm)",
+    "angle_of_view_diagonal_deg": 45.4,
+    "angle_of_view_horizontal_deg": 38.4,
+    "focus_range_m": {
+      "minimum": 0.45,
+      "maximum": null
+    }
+  },
+  "sources": [
+    {
+      "id": "zeiss-planar-14-50-zf-performance",
+      "document": "Planar T* 1.4/50 ZF — Performance data",
+      "publisher": "Carl Zeiss AG",
+      "filename": "planar_14_50_en.pdf",
+      "pages": [
+        1,
+        2
+      ],
+      "notes": "Two-page manufacturer sheet. PDF page 2 is rotated 270 degrees; rotation was normalised in a temporary tracing copy without changing the original. Chart page numbers are 1-based; page_index values are zero-based. Relative illuminance 100 percent means no vignetting."
+    }
+  ],
+  "charts": {
+    "distortion": {
+      "title": "V [%], Distortion",
+      "source": "zeiss-planar-14-50-zf-performance",
+      "page": 2,
+      "page_index": 1,
+      "drawing_index": 74,
+      "style": "solid",
+      "origin": "sheet",
+      "x_axis": {
+        "label": "u [mm]",
+        "units": "mm",
+        "calibration": {
+          "origin": 573.1180114746093,
+          "scale": 6.803139648437507
+        }
+      },
+      "y_axis": {
+        "label": "V [%]",
+        "units": "percent",
+        "calibration": {
+          "origin": 324.21730346679715,
+          "scale": -21.15690917968746
+        }
+      },
+      "points": [
+        [
+          1e-05,
+          0.063019
+        ],
+        [
+          0.485116,
+          0.039456
+        ],
+        [
+          0.970222,
+          0.015473
+        ],
+        [
+          1.455329,
+          -0.00885
+        ],
+        [
+          1.940435,
+          -0.033507
+        ],
+        [
+          2.425541,
+          -0.058501
+        ],
+        [
+          2.910647,
+          -0.083845
+        ],
+        [
+          3.395753,
+          -0.109564
+        ],
+        [
+          3.880859,
+          -0.135698
+        ],
+        [
+          4.365966,
+          -0.162288
+        ],
+        [
+          4.851072,
+          -0.189392
+        ],
+        [
+          5.336178,
+          -0.217084
+        ],
+        [
+          5.821284,
+          -0.245467
+        ],
+        [
+          6.30639,
+          -0.274676
+        ],
+        [
+          6.791496,
+          -0.304903
+        ],
+        [
+          7.276603,
+          -0.336467
+        ],
+        [
+          7.761709,
+          -0.369471
+        ],
+        [
+          8.246815,
+          -0.402726
+        ],
+        [
+          8.731921,
+          -0.43626
+        ],
+        [
+          9.217027,
+          -0.470543
+        ],
+        [
+          9.702133,
+          -0.506331
+        ],
+        [
+          10.18724,
+          -0.544703
+        ],
+        [
+          10.672346,
+          -0.586703
+        ],
+        [
+          11.157452,
+          -0.632676
+        ],
+        [
+          11.642558,
+          -0.682077
+        ],
+        [
+          12.127664,
+          -0.73391
+        ],
+        [
+          12.61277,
+          -0.787294
+        ],
+        [
+          13.097877,
+          -0.841602
+        ],
+        [
+          13.582983,
+          -0.897142
+        ],
+        [
+          14.068089,
+          -0.95422
+        ],
+        [
+          14.553195,
+          -1.012522
+        ],
+        [
+          15.038301,
+          -1.071835
+        ],
+        [
+          15.523407,
+          -1.132037
+        ],
+        [
+          16.008514,
+          -1.192992
+        ],
+        [
+          16.49362,
+          -1.254639
+        ],
+        [
+          16.978726,
+          -1.316905
+        ],
+        [
+          17.463832,
+          -1.379754
+        ],
+        [
+          17.948938,
+          -1.443161
+        ],
+        [
+          18.434044,
+          -1.50711
+        ],
+        [
+          18.919151,
+          -1.571613
+        ],
+        [
+          19.404257,
+          -1.636708
+        ],
+        [
+          19.889363,
+          -1.702497
+        ],
+        [
+          20.374469,
+          -1.769246
+        ],
+        [
+          20.859575,
+          -1.836486
+        ],
+        [
+          21.344681,
+          -1.901145
+        ],
+        [
+          21.829788,
+          -1.963352
+        ],
+        [
+          22.314894,
+          -2.023309
+        ],
+        [
+          22.8,
+          -2.080937
+        ]
+      ],
+      "notes": "Single solid curve, traced over 0–22.8 mm. Positive V means actual image height farther from the centre (pincushion); negative V means barrel. Calibration uses explicit grid/tick positions after rotation normalisation."
+    },
+    "vignetting": {
+      "title": "E [%], Relative illuminance",
+      "source": "zeiss-planar-14-50-zf-performance",
+      "page": 2,
+      "page_index": 1,
+      "origin": "sheet",
+      "x_axis": {
+        "label": "u [mm]",
+        "units": "mm",
+        "calibration": {
+          "origin": 574.0015258789059,
+          "scale": 7.0548974609375135
+        }
+      },
+      "y_axis": {
+        "label": "E [%]",
+        "units": "percent",
+        "calibration": {
+          "origin": 220.16585431780132,
+          "scale": -1.0484870692661834
+        }
+      },
+      "curves": {
+        "1.4": {
+          "source": "zeiss-planar-14-50-zf-performance",
+          "page": 2,
+          "page_index": 1,
+          "drawing_index": 45,
+          "style": "solid",
+          "origin": "sheet",
+          "points": [
+            [
+              0.0,
+              99.574862
+            ],
+            [
+              0.468085,
+              98.766864
+            ],
+            [
+              0.93617,
+              97.922113
+            ],
+            [
+              1.404255,
+              97.036696
+            ],
+            [
+              1.87234,
+              96.097266
+            ],
+            [
+              2.340426,
+              95.069323
+            ],
+            [
+              2.808511,
+              93.888717
+            ],
+            [
+              3.276596,
+              92.557959
+            ],
+            [
+              3.744681,
+              91.163546
+            ],
+            [
+              4.212766,
+              89.764332
+            ],
+            [
+              4.680851,
+              88.356558
+            ],
+            [
+              5.148936,
+              86.827504
+            ],
+            [
+              5.617021,
+              85.176985
+            ],
+            [
+              6.085106,
+              83.432545
+            ],
+            [
+              6.553191,
+              81.629866
+            ],
+            [
+              7.021277,
+              79.808878
+            ],
+            [
+              7.489362,
+              78.008945
+            ],
+            [
+              7.957447,
+              76.264331
+            ],
+            [
+              8.425532,
+              74.588963
+            ],
+            [
+              8.893617,
+              72.921472
+            ],
+            [
+              9.361702,
+              71.24542
+            ],
+            [
+              9.829787,
+              69.555621
+            ],
+            [
+              10.297872,
+              67.847026
+            ],
+            [
+              10.765957,
+              66.114451
+            ],
+            [
+              11.234043,
+              64.352383
+            ],
+            [
+              11.702128,
+              62.554688
+            ],
+            [
+              12.170213,
+              60.714315
+            ],
+            [
+              12.638298,
+              58.822589
+            ],
+            [
+              13.106383,
+              56.871177
+            ],
+            [
+              13.574468,
+              54.870312
+            ],
+            [
+              14.042553,
+              52.863556
+            ],
+            [
+              14.510638,
+              50.913137
+            ],
+            [
+              14.978723,
+              49.053654
+            ],
+            [
+              15.446809,
+              47.282233
+            ],
+            [
+              15.914894,
+              45.57082
+            ],
+            [
+              16.382979,
+              43.809978
+            ],
+            [
+              16.851064,
+              41.984478
+            ],
+            [
+              17.319149,
+              40.107689
+            ],
+            [
+              17.787234,
+              38.192048
+            ],
+            [
+              18.255319,
+              36.251336
+            ],
+            [
+              18.723404,
+              34.3018
+            ],
+            [
+              19.191489,
+              32.365185
+            ],
+            [
+              19.659574,
+              30.475061
+            ],
+            [
+              20.12766,
+              28.671406
+            ],
+            [
+              20.595745,
+              26.923741
+            ],
+            [
+              21.06383,
+              25.214656
+            ],
+            [
+              21.531915,
+              23.536615
+            ],
+            [
+              22.0,
+              21.888004
+            ]
+          ]
+        },
+        "4.0": {
+          "source": "zeiss-planar-14-50-zf-performance",
+          "page": 2,
+          "page_index": 1,
+          "drawing_index": 46,
+          "style": "dashed",
+          "origin": "sheet",
+          "points": [
+            [
+              0.0,
+              99.70591
+            ],
+            [
+              0.468085,
+              99.235893
+            ],
+            [
+              0.93617,
+              98.79472
+            ],
+            [
+              1.404255,
+              98.378761
+            ],
+            [
+              1.87234,
+              97.987697
+            ],
+            [
+              2.340426,
+              97.62267
+            ],
+            [
+              2.808511,
+              97.285405
+            ],
+            [
+              3.276596,
+              96.978793
+            ],
+            [
+              3.744681,
+              96.705064
+            ],
+            [
+              4.212766,
+              96.397408
+            ],
+            [
+              4.680851,
+              96.018928
+            ],
+            [
+              5.148936,
+              95.582951
+            ],
+            [
+              5.617021,
+              95.101191
+            ],
+            [
+              6.085106,
+              94.583968
+            ],
+            [
+              6.553191,
+              94.040419
+            ],
+            [
+              7.021277,
+              93.479353
+            ],
+            [
+              7.489362,
+              92.908399
+            ],
+            [
+              7.957447,
+              92.334883
+            ],
+            [
+              8.425532,
+              91.76563
+            ],
+            [
+              8.893617,
+              91.20704
+            ],
+            [
+              9.361702,
+              90.665546
+            ],
+            [
+              9.829787,
+              90.146854
+            ],
+            [
+              10.297872,
+              89.653569
+            ],
+            [
+              10.765957,
+              89.16812
+            ],
+            [
+              11.234043,
+              88.684834
+            ],
+            [
+              11.702128,
+              88.201411
+            ],
+            [
+              12.170213,
+              87.715561
+            ],
+            [
+              12.638298,
+              87.225013
+            ],
+            [
+              13.106383,
+              86.727463
+            ],
+            [
+              13.574468,
+              86.220476
+            ],
+            [
+              14.042553,
+              85.701231
+            ],
+            [
+              14.510638,
+              85.166857
+            ],
+            [
+              14.978723,
+              84.614034
+            ],
+            [
+              15.446809,
+              84.038483
+            ],
+            [
+              15.914894,
+              83.4357
+            ],
+            [
+              16.382979,
+              82.799714
+            ],
+            [
+              16.851064,
+              82.124341
+            ],
+            [
+              17.319149,
+              81.450573
+            ],
+            [
+              17.787234,
+              80.800025
+            ],
+            [
+              18.255319,
+              80.1688
+            ],
+            [
+              18.723404,
+              79.542287
+            ],
+            [
+              19.191489,
+              78.8841
+            ],
+            [
+              19.659574,
+              78.131686
+            ],
+            [
+              20.12766,
+              77.22936
+            ],
+            [
+              20.595745,
+              76.204556
+            ],
+            [
+              21.06383,
+              75.240454
+            ],
+            [
+              21.531915,
+              74.373343
+            ],
+            [
+              22.0,
+              73.632712
+            ]
+          ]
+        }
+      },
+      "notes": "Solid k=1.4 and dashed k=4.0 curves, each traced over 0–22 mm. The sheet has MTF charts at f/1.4 and f/5.6 but no relative-illuminance curve at f/5.6; MTF is not used as a vignetting measurement."
+    }
+  },
+  "unmapped": [
+    {
+      "data": "MTF graphs at f/1.4 and f/5.6",
+      "page": 2,
+      "reason": "The plug-in has scanner MTF/USM controls, not a lens-MTF preset field; no lens MTF mapping is claimed."
+    },
+    {
+      "data": "Aperture range f/1.4–f/16 and other lens metadata",
+      "page": 1,
+      "reason": "Only f/1.4 and f/4.0 have relative-illuminance curves. No aperture packages are invented for the other stops."
+    },
+    {
+      "data": "Bokeh, coma, chromatic aberration and Petzval swirl",
+      "page": 2,
+      "reason": "The sheet does not provide calibrated measurements for these effects; they remain neutral."
+    }
+  ],
+  "fits": {
+    "distortion": {
+      "method": "linear least squares for the shader inverse radial map",
+      "convention": "real_image_height",
+      "normalisation_mm": 18.0,
+      "domain_mm": [
+        1e-05,
+        22.8
+      ],
+      "coefficients": {
+        "k1": -0.019383534,
+        "k2": 0.006744199,
+        "k3": -0.001787252
+      },
+      "design_rank": 3,
+      "error_kind": "source_radius_mm",
+      "rmse_mm": 0.002385458226898765,
+      "max_error_mm": 0.0073975424169709925,
+      "edge_error_mm": 0.0073975424169709925,
+      "residuals_mm": [
+        6.297931106856233e-09,
+        0.0001981603109676433,
+        0.00020468592517508544,
+        5.5201050131126195e-05,
+        -0.00021495928264503306,
+        -0.0005711504543328694,
+        -0.000979854134096847,
+        -0.0014091708246160017,
+        -0.0018294037386610285,
+        -0.0022129765433138715,
+        -0.0025353998749881868,
+        -0.002775770326576499,
+        -0.0029180613853911908,
+        -0.0029521432817185556,
+        -0.0028763824587167974,
+        -0.0027042570326187843,
+        -0.0024407649028734824,
+        -0.001987663264756634,
+        -0.0013325379518551728,
+        -0.0005067537554825918,
+        0.0004189006416250862,
+        0.0013233226631150785,
+        0.0020656649933368243,
+        0.002561274961133009,
+        0.0028217602968059197,
+        0.002923560594181751,
+        0.0029471662345077476,
+        0.0029561379729390325,
+        0.0028968632040218267,
+        0.002709628479156123,
+        0.002420785831430905,
+        0.0020483325288243037,
+        0.0016014824011865159,
+        0.0010961769929132004,
+        0.000540984285080981,
+        -4.8834721436463724e-05,
+        -0.0006591057119536003,
+        -0.0012720353377844162,
+        -0.0018652082137542436,
+        -0.0024145288909238616,
+        -0.0028936059269213388,
+        -0.0032809907361972535,
+        -0.0035818878059394876,
+        -0.0036366143948747265,
+        -0.0026853135051432275,
+        -0.0006152324323984715,
+        0.0026826144882505787,
+        0.0073975424169709925
+      ],
+      "measured_mm": [
+        9.993702068893204e-06,
+        0.48492466812294543,
+        0.9700719007747931,
+        1.4554578080160097,
+        1.9410853994848052,
+        2.426960796335464,
+        2.913089479874401,
+        3.3994776036416536,
+        3.886132403949511,
+        4.3730629564107,
+        4.860276975769951,
+        5.347787190344287,
+        5.835608493099757,
+        6.323759850607254,
+        6.8122668058590685,
+        7.301169024381264,
+        7.79049261095462,
+        8.280161362649343,
+        8.7701817950993,
+        9.260602115010032,
+        9.75150790750314,
+        10.243034114110584,
+        10.735330506139434,
+        11.228491973880669,
+        11.722514575742789,
+        12.21732819334377,
+        12.712857564836504,
+        13.209044583394741,
+        13.705944787182625,
+        14.203622809573512,
+        14.70205655709301,
+        15.201233137196066,
+        15.701149825449525,
+        16.201800180003428,
+        16.70318466910056,
+        17.205303502084124,
+        17.70816106055951,
+        18.211763061922063,
+        18.71611646282285,
+        19.221234418887715,
+        19.72713255672655,
+        20.23384357993305,
+        20.741436027254764,
+        21.24982506229351,
+        21.75833856572536,
+        22.266966940770967,
+        22.775717134598878,
+        23.284536536057338
+      ],
+      "predicted_mm": [
+        1.000000000000006e-05,
+        0.4851228284339131,
+        0.9702765866999682,
+        1.4555130090661408,
+        1.9408704402021602,
+        2.426389645881131,
+        2.912109625740304,
+        3.3980684328170376,
+        3.88430300021085,
+        4.370849979867386,
+        4.857741575894963,
+        5.345011420017711,
+        5.832690431714366,
+        6.320807707325535,
+        6.809390423400352,
+        7.298464767348645,
+        7.788051846051746,
+        8.278173699384586,
+        8.768849257147444,
+        9.26009536125455,
+        9.751926808144765,
+        10.244357436773699,
+        10.73739617113277,
+        11.231053248841802,
+        11.725336336039595,
+        12.220251753937951,
+        12.715804731071012,
+        13.21200072136768,
+        13.708841650386647,
+        14.206332438052668,
+        14.704477342924442,
+        15.20328146972489,
+        15.702751307850711,
+        16.20289635699634,
+        16.70372565338564,
+        17.205254667362688,
+        17.707501954847558,
+        18.21049102658428,
+        18.714251254609096,
+        19.21881988999679,
+        19.724238950799627,
+        20.230562589196854,
+        20.737854139448824,
+        21.246188447898636,
+        21.755653252220217,
+        22.26635170833857,
+        22.77839974908713,
+        23.29193407847431
+      ],
+      "sample_count": 48,
+      "interpretation": "Zeiss V is the deviation of actual from ideal image height: positive V is pincushion and negative V is barrel. u is interpreted as real image height, so D=(real-ideal)/ideal and the shader inverse denominator is 1+D at the plotted radius. The single chart is treated as lens-level data and shared by both aperture packages; no aperture-specific distortion measurement is claimed."
+    },
+    "vignetting": {
+      "1.4": {
+        "method": "bounded fit to the plugin E1 radial falloff equations",
+        "coordinate_model": "full-frame diagonal; roundness=1; cat's-eye=0",
+        "natural_falloff": true,
+        "focal_length_mm": 51.7,
+        "aperture": 1.4,
+        "domain_mm": [
+          0.0,
+          22.0
+        ],
+        "parameters": {
+          "vignette_on": 1,
+          "vignette_amount": 0.754324283,
+          "vignette_roundness": 1.0,
+          "vignette_midpoint": 0.421630215,
+          "vignette_softness": 1.0,
+          "vignette_fstop": 1.4,
+          "vignette_focal_length": 51.7,
+          "vignette_mechanical": 0.622999603,
+          "vignette_cat_eye": 0.0,
+          "vignette_edge_darkening": 1.0
+        },
+        "rmse_percent": 5.283151506298421,
+        "max_error_percent": 12.245197220840264,
+        "edge_measured_percent": 21.888004,
+        "edge_fitted_percent": 24.567571700000002,
+        "residuals_percent": [
+          0.4251380000000027,
+          1.1978207988782574,
+          1.936626195513047,
+          2.645467189904338,
+          3.3376907820521606,
+          4.04779621749507,
+          4.839934854263673,
+          5.711595088788801,
+          6.57627992107046,
+          7.375135351108641,
+          8.111920378903314,
+          8.899355004454545,
+          9.737624227762275,
+          10.599184048826537,
+          11.448352467647304,
+          12.245197220840264,
+          11.333122869591527,
+          9.773774215612285,
+          7.900928995349532,
+          5.866845205118587,
+          3.7827782633171103,
+          1.7502312217768212,
+          -0.13039743663531,
+          -1.761984215724166,
+          -3.052847807780401,
+          -3.9186390504204804,
+          -4.284087490568977,
+          -4.08401507040489,
+          -3.2667563613395623,
+          -1.8134925426729231,
+          0.14207111577403397,
+          2.092490115774037,
+          3.9519731157740323,
+          4.6886843516088845,
+          2.9655306265129076,
+          1.4187523450022554,
+          0.0941217047456755,
+          -0.9926413860270822,
+          -1.8266079210620179,
+          -2.3961684990111753,
+          -2.694389783250367,
+          -2.7222605535364264,
+          -2.495210372910867,
+          -2.0378626284031864,
+          -1.307300513614218,
+          -0.2767251256833081,
+          1.0676650227906896,
+          2.6795677000000016
+        ],
+        "measured_percent": [
+          99.574862,
+          98.766864,
+          97.922113,
+          97.036696,
+          96.097266,
+          95.069323,
+          93.888717,
+          92.557959,
+          91.163546,
+          89.764332,
+          88.356558,
+          86.827504,
+          85.176985,
+          83.432545,
+          81.629866,
+          79.808878,
+          78.008945,
+          76.264331,
+          74.588963,
+          72.921472,
+          71.24542,
+          69.555621,
+          67.847026,
+          66.114451,
+          64.352383,
+          62.554688,
+          60.714315,
+          58.822589,
+          56.871177,
+          54.870312,
+          52.863556,
+          50.913137,
+          49.053654,
+          47.282233,
+          45.57082,
+          43.809978,
+          41.984478,
+          40.107689,
+          38.192048,
+          36.251336,
+          34.3018,
+          32.365185,
+          30.475061,
+          28.671406,
+          26.923741,
+          25.214656,
+          23.536615,
+          21.888004
+        ],
+        "predicted_percent": [
+          100.0,
+          99.96468479887825,
+          99.85873919551305,
+          99.68216318990434,
+          99.43495678205217,
+          99.11711921749506,
+          98.72865185426367,
+          98.26955408878881,
+          97.73982592107046,
+          97.13946735110864,
+          96.46847837890333,
+          95.72685900445454,
+          94.91460922776228,
+          94.03172904882653,
+          93.07821846764732,
+          92.05407522084028,
+          89.34206786959152,
+          86.03810521561228,
+          82.48989199534954,
+          78.78831720511859,
+          75.02819826331711,
+          71.30585222177682,
+          67.7166285633647,
+          64.35246678427585,
+          61.2995351922196,
+          58.636048949579525,
+          56.43022750943102,
+          54.73857392959511,
+          53.60442063866044,
+          53.05681945732707,
+          53.00562711577403,
+          53.00562711577403,
+          53.00562711577403,
+          51.97091735160888,
+          48.536350626512906,
+          45.228730345002255,
+          42.07859970474568,
+          39.11504761397292,
+          36.36544007893798,
+          33.85516750098883,
+          31.60741021674963,
+          29.64292444646357,
+          27.97985062708913,
+          26.63354337159681,
+          25.616440486385784,
+          24.937930874316695,
+          24.604280022790693,
+          24.567571700000002
+        ],
+        "sample_count": 48,
+        "interpretation": "The bounded plug-in E1 fit assumes u is radial image height along the full-frame diagonal and uses the datasheet focal length 51.7 mm. The raw relative-illuminance trace remains authoritative; the fit is an approximation, especially at wide aperture. No relative-illuminance curve at f/5.6 is present or inferred."
+      },
+      "4.0": {
+        "method": "bounded fit to the plugin E1 radial falloff equations",
+        "coordinate_model": "full-frame diagonal; roundness=1; cat's-eye=0",
+        "natural_falloff": true,
+        "focal_length_mm": 51.7,
+        "aperture": 4.0,
+        "domain_mm": [
+          0.0,
+          22.0
+        ],
+        "parameters": {
+          "vignette_on": 1,
+          "vignette_amount": 0.584937693,
+          "vignette_roundness": 1.0,
+          "vignette_midpoint": 0.999993407,
+          "vignette_softness": 0.95323692,
+          "vignette_fstop": 4.0,
+          "vignette_focal_length": 51.7,
+          "vignette_mechanical": 0.426244242,
+          "vignette_cat_eye": 0.0,
+          "vignette_edge_darkening": 0.464790708
+        },
+        "rmse_percent": 1.837160551950945,
+        "max_error_percent": 3.7158696570049665,
+        "edge_measured_percent": 73.632712,
+        "edge_fitted_percent": 72.81263955346434,
+        "residuals_percent": [
+          0.2940900000000024,
+          0.7513786930400168,
+          1.154366772160098,
+          1.5066842373602451,
+          1.8086500886404178,
+          2.059122054077611,
+          2.2563756231333,
+          2.3975195782690473,
+          2.480323919484839,
+          2.5715986467806817,
+          2.708240760156577,
+          2.8769232596125294,
+          3.065932145148531,
+          3.2649474167645853,
+          3.4648320744606886,
+          3.6567763024677236,
+          3.7158696570049665,
+          3.2429077708021725,
+          2.6883203829378255,
+          2.074495144697419,
+          1.4250309728947141,
+          0.7647287695023319,
+          0.12118397433485972,
+          -0.4589120321091711,
+          -0.9425938019563596,
+          -1.302787920258619,
+          -1.515596954811349,
+          -1.5608534561975862,
+          -1.4225285633875262,
+          -1.0889855719127817,
+          -0.5859549359927496,
+          -0.05158093599273439,
+          0.5012420640072568,
+          1.0767930640072643,
+          1.67957606400726,
+          1.6081023601874023,
+          1.3797653484908468,
+          1.1243667228743481,
+          0.8202914833379094,
+          0.47143662988153867,
+          0.09241316250521159,
+          -0.28039291879107253,
+          -0.584428614007293,
+          -0.7640112616816519,
+          -0.8465702391223795,
+          -1.015287830483047,
+          -1.3064530357636661,
+          -0.820072446535669
+        ],
+        "measured_percent": [
+          99.70591,
+          99.235893,
+          98.79472,
+          98.378761,
+          97.987697,
+          97.62267,
+          97.285405,
+          96.978793,
+          96.705064,
+          96.397408,
+          96.018928,
+          95.582951,
+          95.101191,
+          94.583968,
+          94.040419,
+          93.479353,
+          92.908399,
+          92.334883,
+          91.76563,
+          91.20704,
+          90.665546,
+          90.146854,
+          89.653569,
+          89.16812,
+          88.684834,
+          88.201411,
+          87.715561,
+          87.225013,
+          86.727463,
+          86.220476,
+          85.701231,
+          85.166857,
+          84.614034,
+          84.038483,
+          83.4357,
+          82.799714,
+          82.124341,
+          81.450573,
+          80.800025,
+          80.1688,
+          79.542287,
+          78.8841,
+          78.131686,
+          77.22936,
+          76.204556,
+          75.240454,
+          74.373343,
+          73.632712
+        ],
+        "predicted_percent": [
+          100.0,
+          99.98727169304003,
+          99.9490867721601,
+          99.88544523736024,
+          99.79634708864042,
+          99.68179205407762,
+          99.5417806231333,
+          99.37631257826905,
+          99.18538791948484,
+          98.96900664678068,
+          98.72716876015659,
+          98.45987425961252,
+          98.16712314514852,
+          97.84891541676458,
+          97.50525107446069,
+          97.13612930246772,
+          96.62426865700498,
+          95.57779077080217,
+          94.45395038293782,
+          93.28153514469743,
+          92.09057697289472,
+          90.91158276950235,
+          89.77475297433486,
+          88.70920796789083,
+          87.74224019804363,
+          86.89862307974138,
+          86.19996404518865,
+          85.66415954380243,
+          85.30493443661248,
+          85.13149042808722,
+          85.11527606400726,
+          85.11527606400726,
+          85.11527606400726,
+          85.11527606400726,
+          85.11527606400726,
+          84.4078163601874,
+          83.50410634849085,
+          82.57493972287435,
+          81.62031648333792,
+          80.64023662988154,
+          79.63470016250521,
+          78.60370708120892,
+          77.54725738599271,
+          76.46534873831835,
+          75.35798576087763,
+          74.22516616951695,
+          73.06688996423634,
+          72.81263955346434
+        ],
+        "sample_count": 48,
+        "interpretation": "The bounded plug-in E1 fit assumes u is radial image height along the full-frame diagonal and uses the datasheet focal length 51.7 mm. The raw relative-illuminance trace remains authoritative; the fit is an approximation, especially at wide aperture. No relative-illuminance curve at f/5.6 is present or inferred."
+      }
+    }
+  },
+  "apertures": {
+    "1.4": {
+      "parameters": {
+        "film_gate_on": 0,
+        "film_gate_ratio": 0,
+        "film_gate_orientation": 0,
+        "film_gate_corner_radius": 0.0,
+        "film_gate_softness": 0.0,
+        "film_gate_padding": 0.0,
+        "film_gate_black_outside": 1,
+        "film_gate_affect_distortion": 1,
+        "film_gate_affect_vignette": 1,
+        "film_gate_affect_bokeh": 1,
+        "film_gate_affect_coma": 1,
+        "vignette_on": 1,
+        "vignette_amount": 0.754324283,
+        "vignette_roundness": 1.0,
+        "vignette_midpoint": 0.421630215,
+        "vignette_softness": 1.0,
+        "vignette_fstop": 1.4,
+        "vignette_focal_length": 51.7,
+        "vignette_mechanical": 0.622999603,
+        "vignette_cat_eye": 0.0,
+        "vignette_edge_darkening": 1.0,
+        "distortion_on": 1,
+        "distortion_k1": -0.019383534,
+        "distortion_k2": 0.006744199,
+        "distortion_k3": -0.001787252,
+        "distortion_cx": 0.0,
+        "distortion_cy": 0.0,
+        "distortion_squeeze": 1.0,
+        "distortion_twist": 0.0,
+        "distortion_scale_x": 1.0,
+        "distortion_scale_y": 1.0,
+        "distortion_ax": 0.0,
+        "distortion_ay": 0.0,
+        "bokeh_on": 0,
+        "bokeh_radius": 435.6,
+        "bokeh_field_power": 2.0,
+        "bokeh_blades": 0,
+        "bokeh_curvature": 0.0,
+        "bokeh_rotation": 0.0,
+        "bokeh_cat_eye": 0.0,
+        "bokeh_rim_bias": 0.0,
+        "bokeh_highlight_response": 0.0,
+        "bokeh_obstruction": 0.0,
+        "bokeh_softness": 0.1,
+        "chromatic_aberration_on": 0,
+        "chromatic_aberration_lateral_amount_r": 0.0,
+        "chromatic_aberration_lateral_amount_b": 0.0,
+        "chromatic_aberration_edge_bias": 2.0,
+        "chromatic_aberration_tangential": 0.0,
+        "chromatic_aberration_axial_amount": 0.0,
+        "chromatic_aberration_axial_radius": 0.0,
+        "chromatic_aberration_axial_field_power": 2.0,
+        "chromatic_aberration_purple_fringe": 0.0,
+        "chromatic_aberration_colour_blur": 0.0,
+        "chromatic_aberration_mix": 1.0,
+        "coma_on": 0,
+        "coma_amount": 0.0,
+        "coma_field_power": 1.0,
+        "coma_onset": 0.0,
+        "coma_orientation": 0.0,
+        "coma_tangential_spread": 1.0,
+        "coma_rgb_scale": 0.0,
+        "coma_shared_pupil": 1,
+        "coma_radius": 0.0,
+        "coma_mix": 1.0,
+        "swirl_on": 0,
+        "swirl_strength": 0.0,
+        "astig_strength": 0.0
+      },
+      "source_curves": {
+        "distortion": "charts.distortion.points",
+        "vignetting": "charts.vignetting.curves.1.4.points"
+      }
+    },
+    "4.0": {
+      "parameters": {
+        "film_gate_on": 0,
+        "film_gate_ratio": 0,
+        "film_gate_orientation": 0,
+        "film_gate_corner_radius": 0.0,
+        "film_gate_softness": 0.0,
+        "film_gate_padding": 0.0,
+        "film_gate_black_outside": 1,
+        "film_gate_affect_distortion": 1,
+        "film_gate_affect_vignette": 1,
+        "film_gate_affect_bokeh": 1,
+        "film_gate_affect_coma": 1,
+        "vignette_on": 1,
+        "vignette_amount": 0.584937693,
+        "vignette_roundness": 1.0,
+        "vignette_midpoint": 0.999993407,
+        "vignette_softness": 0.95323692,
+        "vignette_fstop": 4.0,
+        "vignette_focal_length": 51.7,
+        "vignette_mechanical": 0.426244242,
+        "vignette_cat_eye": 0.0,
+        "vignette_edge_darkening": 0.464790708,
+        "distortion_on": 1,
+        "distortion_k1": -0.019383534,
+        "distortion_k2": 0.006744199,
+        "distortion_k3": -0.001787252,
+        "distortion_cx": 0.0,
+        "distortion_cy": 0.0,
+        "distortion_squeeze": 1.0,
+        "distortion_twist": 0.0,
+        "distortion_scale_x": 1.0,
+        "distortion_scale_y": 1.0,
+        "distortion_ax": 0.0,
+        "distortion_ay": 0.0,
+        "bokeh_on": 0,
+        "bokeh_radius": 435.6,
+        "bokeh_field_power": 2.0,
+        "bokeh_blades": 0,
+        "bokeh_curvature": 0.0,
+        "bokeh_rotation": 0.0,
+        "bokeh_cat_eye": 0.0,
+        "bokeh_rim_bias": 0.0,
+        "bokeh_highlight_response": 0.0,
+        "bokeh_obstruction": 0.0,
+        "bokeh_softness": 0.1,
+        "chromatic_aberration_on": 0,
+        "chromatic_aberration_lateral_amount_r": 0.0,
+        "chromatic_aberration_lateral_amount_b": 0.0,
+        "chromatic_aberration_edge_bias": 2.0,
+        "chromatic_aberration_tangential": 0.0,
+        "chromatic_aberration_axial_amount": 0.0,
+        "chromatic_aberration_axial_radius": 0.0,
+        "chromatic_aberration_axial_field_power": 2.0,
+        "chromatic_aberration_purple_fringe": 0.0,
+        "chromatic_aberration_colour_blur": 0.0,
+        "chromatic_aberration_mix": 1.0,
+        "coma_on": 0,
+        "coma_amount": 0.0,
+        "coma_field_power": 1.0,
+        "coma_onset": 0.0,
+        "coma_orientation": 0.0,
+        "coma_tangential_spread": 1.0,
+        "coma_rgb_scale": 0.0,
+        "coma_shared_pupil": 1,
+        "coma_radius": 0.0,
+        "coma_mix": 1.0,
+        "swirl_on": 0,
+        "swirl_strength": 0.0,
+        "astig_strength": 0.0
+      },
+      "source_curves": {
+        "distortion": "charts.distortion.points",
+        "vignetting": "charts.vignetting.curves.4.0.points"
+      }
+    }
+  },
+  "provenance": {
+    "generated_by": "lenswright 0.1.0",
+    "plugin_revision": "a3c4890",
+    "plugin_branch": "dev",
+    "parameter_block_version": 36,
+    "trace_method": "PyMuPDF vector paths after temporary rotation normalisation, with explicit grid/tick calibration",
+    "fit_policy": "Raw sheet traces are authoritative; preset values are bounded approximations. The vignette fit assumes the full-frame diagonal radial convention and is not measurement-grade optical simulation."
+  }
+}

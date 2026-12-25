@@ -63,8 +63,11 @@ class LensProfileGeneratorTests(unittest.TestCase):
     def test_leica_profile_has_only_the_three_measured_stops(self) -> None:
         data_dir = HERE.parent / "data" / "lens_profiles"
         profiles = data.scan_profiles(data_dir)
-        self.assertEqual(len(profiles), 1)
-        path, record = profiles[0]
+        path, record = next(
+            (candidate_path, candidate)
+            for candidate_path, candidate in profiles
+            if candidate["id"] == "leica_summicron_m_35mm_f2_asph"
+        )
         self.assertEqual(record["id"], "leica_summicron_m_35mm_f2_asph")
         source = record["sources"][0]
         self.assertEqual(
@@ -76,8 +79,12 @@ class LensProfileGeneratorTests(unittest.TestCase):
             [item[0] for item in data.aperture_items(record)], [2.0, 2.8, 5.6]
         )
         with tempfile.TemporaryDirectory() as temporary:
-            output = Path(temporary) / "lens_profiles_generated.h"
-            generator.emit(output, data_dir)
+            root = Path(temporary)
+            isolated = root / "data"
+            isolated.mkdir()
+            (isolated / path.name).write_bytes(path.read_bytes())
+            output = root / "lens_profiles_generated.h"
+            generator.emit(output, isolated)
             generated = output.read_text(encoding="utf-8")
         self.assertIn("#define SF_LENSWRIGHT_PROFILE_COUNT 1", generated)
         self.assertIn('"f/2"', generated)
