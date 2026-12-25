@@ -41,6 +41,7 @@ def make_profile(lens_id: str = "test_lens") -> dict:
             {
                 "document": "Synthetic test datasheet",
                 "publisher": "Test publisher",
+                "filename": "synthetic-test-datasheet.pdf",
                 "pages": [1],
             }
         ],
@@ -65,6 +66,12 @@ class LensProfileGeneratorTests(unittest.TestCase):
         self.assertEqual(len(profiles), 1)
         path, record = profiles[0]
         self.assertEqual(record["id"], "leica_summicron_m_35mm_f2_asph")
+        source = record["sources"][0]
+        self.assertEqual(
+            source["filename"],
+            "Summicron-M 35 mm ASPH II Technical Data_en.pdf",
+        )
+        self.assertNotIn("path", source)
         self.assertEqual(
             [item[0] for item in data.aperture_items(record)], [2.0, 2.8, 5.6]
         )
@@ -79,6 +86,23 @@ class LensProfileGeneratorTests(unittest.TestCase):
         self.assertNotIn('"f/8"', generated)
         self.assertNotIn("b->film_gate_on", generated)
         self.assertEqual(path.stem, record["id"])
+
+    def test_local_source_paths_are_rejected(self) -> None:
+        record = make_profile()
+        source = record["sources"][0]
+        source["path"] = "private/datasheet.pdf"
+        errors = data.validate_profile(record)
+        self.assertTrue(any("local paths are not allowed" in error for error in errors))
+        del source["path"]
+
+        source["filename"] = "private/datasheet.pdf"
+        errors = data.validate_profile(record)
+        self.assertTrue(any("PDF basename" in error for error in errors))
+
+        source["filename"] = "synthetic-test-datasheet.pdf"
+        source["local_path"] = "private/datasheet.pdf"
+        errors = data.validate_profile(record)
+        self.assertTrue(any("local_path" in error for error in errors))
 
     def test_generation_is_sorted_and_deterministic(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

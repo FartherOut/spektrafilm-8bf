@@ -18,6 +18,9 @@ plug-in) are documented here. The format follows
 
 ### Changed
 
+- **Lens profile provenance no longer stores local paths.** JSON source records
+  use a basename-only `filename`; both validators reject path-like source fields,
+  and build cache locations are derived at runtime rather than embedded in source.
 - **The stock set is now data-driven.** The dropdown lists, the renderer's
   profile-curve tables and the parameter bridge's order header all derive from
   one scan of the vendored profiles directory (`spektra-core/gpu/tools/data_stock_lists.py`,

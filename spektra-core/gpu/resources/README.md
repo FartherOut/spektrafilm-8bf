@@ -52,10 +52,13 @@ done
 
 Output-gamut LUT (the vendored generator; needs numpy/scipy/colour-science):
 
+Set `PYTHON` to an interpreter with the required Python packages, then run:
+
 ```sh
-SPEKTRAFILM_GPU_PYTHON=/path/to/venv/bin/python \
-  spektra-core/gpu/tools/regenerate_profile_curves.sh /tmp/gpu_regen
-cp /tmp/gpu_regen/SpektraOutputGamutCompression.f32 \
+OUTPUT_DIR=build/gpu-regen
+SPEKTRAFILM_GPU_PYTHON="$PYTHON" \
+  spektra-core/gpu/tools/regenerate_profile_curves.sh "$OUTPUT_DIR"
+cp "$OUTPUT_DIR/SpektraOutputGamutCompression.f32" \
    spektra-core/gpu/resources/SpektraOutputGamutCompression.f32
 ```
 

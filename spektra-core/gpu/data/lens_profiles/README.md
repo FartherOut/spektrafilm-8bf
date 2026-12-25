@@ -10,10 +10,15 @@ profiles derived from manufacturer datasheets.
 Copy one complete lenswright `profile.json` into this directory, keeping its
 filename and contents unchanged:
 
+Set `LENSWRIGHT_PROFILE` to the desired profile file, then copy it without
+changing its contents:
+
 ```sh
-cp /home/master/Projects/lenswright/profiles/<lens-id>.json \
-  /home/master/Projects/spektrafilm-8bf/spektra-core/gpu/data/lens_profiles/
+cp "$LENSWRIGHT_PROFILE" spektra-core/gpu/data/lens_profiles/
 ```
+
+Source entries in the JSON use `filename` with only the PDF basename. Local
+input directories and paths are not stored in profile metadata.
 
 No second plugin-specific JSON file is needed. The build runs
 `spektra-core/gpu/tools/gen_lens_profiles.py` and emits

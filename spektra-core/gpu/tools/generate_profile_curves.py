@@ -18,6 +18,7 @@ import json
 import math
 import os
 import sys
+import tempfile
 import warnings
 from pathlib import Path
 
@@ -36,8 +37,14 @@ ARCTIC_LUT_PATH = OFX_ROOT / "data" / "arctic2026beta04" / "arctic2026beta04_ref
 TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
-os.environ.setdefault("MPLCONFIGDIR", "/private/tmp/spektrafilm-mpl-cache")
-os.environ.setdefault("XDG_CACHE_HOME", "/private/tmp/spektrafilm-xdg-cache")
+# Use the platform's temporary directory at runtime rather than embedding a
+# machine-specific cache location in the source tree.
+os.environ.setdefault(
+    "MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "spektrafilm-mpl-cache")
+)
+os.environ.setdefault(
+    "XDG_CACHE_HOME", str(Path(tempfile.gettempdir()) / "spektrafilm-xdg-cache")
+)
 
 import numpy as np
 import colour
