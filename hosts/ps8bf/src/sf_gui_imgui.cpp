@@ -53,6 +53,7 @@
 #include "version.h"
 #include "build_date.h"
 #include "params.h"
+#include "lens_profiles_generated.h"
 #include "stock_lists.h"
 #include "preset.h"
 #include "sf_tooltips.h" /* ported OFX tooltip table: group-header hover hints */
@@ -159,13 +160,22 @@ struct sf_imgui_ctx
   double pan_base_x, pan_base_y;
 
   int hal_profile; /* last halation-profile preset applied */
-  int lens_profile; /* last lens-profile preset applied */
+  int lens_profile; /* last lens-profile preset applied (unified combo index) */
+  int lens_aperture; /* exact aperture record within a JSON-driven lens */
 
   char err[160];
   int has_err;
   char ok_err[160];
   int has_ok_err;
 };
+
+/* Returning to Custom hides the aperture row.  Keep its state reset as well so
+ * a later lens selection always starts at the first measured stop. */
+static void sf_lens_profile_custom(sf_imgui_ctx *c)
+{
+  c->lens_profile = 0;
+  c->lens_aperture = 0;
+}
 
 static sf_imgui_ctx g_ctx;
 
@@ -1181,14 +1191,22 @@ static const sf_lens_profile SF_LENS_PROFILES[] = {
 };
 
 #define SF_LENS_PROFILE_COUNT ((int)(sizeof SF_LENS_PROFILES / sizeof SF_LENS_PROFILES[0]))
+#define SF_LENS_PROFILE_TOTAL_COUNT (SF_LENS_PROFILE_COUNT + SF_LENSWRIGHT_PROFILE_COUNT)
 static_assert(sizeof SF_LENS_PROFILE_LABELS / sizeof SF_LENS_PROFILE_LABELS[0] ==
               sizeof SF_LENS_PROFILES / sizeof SF_LENS_PROFILES[0],
               "the lens-profile label table must match the profile table");
 
-static void sf_apply_lens_profile(sf_params_block *b, int idx)
+static void sf_apply_lens_profile(sf_params_block *b, int idx, int aperture)
 {
   const sf_lens_profile *p;
-  if(idx <= 0 || idx >= SF_LENS_PROFILE_COUNT) return; /* Custom: no-op */
+  if(idx <= 0) return; /* Custom: no-op */
+  if(idx >= SF_LENS_PROFILE_COUNT)
+  {
+    /* JSON-driven lenses follow the unchanged legacy table.  Their aperture
+     * index is an exact record index, never an interpolated f-number. */
+    sf_apply_lenswright_profile(b, idx - SF_LENS_PROFILE_COUNT, aperture);
+    return;
+  }
   p = &SF_LENS_PROFILES[idx];
 
   /* E2: the fitted radial coefficients, the origin scale, and everything the
@@ -2488,7 +2506,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
       if(sf_accent_button("Reset lens effects", -1.0f))
       {
         sf_reset_lens_effects(b);
-        c->lens_profile = 0;
+        sf_lens_profile_custom(c);
         changed = 1;
       }
       if(ImGui::IsItemHovered())
@@ -2507,12 +2525,52 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         {
           int pchg = 0;
           int prof = c->lens_profile;
-          sf_row_combo("Lens profile", &prof, SF_LENS_PROFILE_LABELS,
-                       SF_LENS_PROFILE_COUNT,
-                       "Load a measured real-lens profile (lensfun data, "
-                       "CC BY-SA 3.0) into the lens fields below. Custom "
+          const int previous = c->lens_profile;
+          const char *items[SF_LENS_PROFILE_TOTAL_COUNT];
+          int i;
+          for(i = 0; i < SF_LENS_PROFILE_COUNT; ++i)
+            items[i] = SF_LENS_PROFILE_LABELS[i];
+          for(i = 0; i < SF_LENSWRIGHT_PROFILE_COUNT; ++i)
+            items[SF_LENS_PROFILE_COUNT + i] = SF_LENSWRIGHT_PROFILE_LABELS[i];
+          sf_row_combo("Lens profile", &prof, items, SF_LENS_PROFILE_TOTAL_COUNT,
+                       "Load a measured lens package. Legacy entries use lensfun "
+                       "data; JSON entries use lenswright datasheets. Custom "
                        "keeps current values.", &pchg);
-          if(pchg) { c->lens_profile = prof; sf_apply_lens_profile(b, prof); changed = 1; }
+          if(pchg)
+          {
+            /* A JSON package owns every lens field.  If the next selection is
+             * a legacy profile, clear those fields first so no JSON-only value
+             * leaks through a field the legacy table does not write.  Custom
+             * remains a no-op, and legacy-to-legacy behaviour is unchanged. */
+            if(previous >= SF_LENS_PROFILE_COUNT && prof > 0 &&
+               prof < SF_LENS_PROFILE_COUNT)
+              sf_reset_lens_effects(b);
+            c->lens_profile = prof;
+            c->lens_aperture = 0;
+            sf_apply_lens_profile(b, prof, c->lens_aperture);
+            changed = 1;
+          }
+        }
+        /* JSON-driven lenses have exact measured aperture records.  Legacy
+         * profiles deliberately have no invented aperture metadata. */
+        if(c->lens_profile >= SF_LENS_PROFILE_COUNT &&
+           c->lens_profile < SF_LENS_PROFILE_TOTAL_COUNT)
+        {
+          int lens = c->lens_profile - SF_LENS_PROFILE_COUNT;
+          const sf_lens_profile_entry *entry = &SF_LENSWRIGHT_PROFILES[lens];
+          int apchg = 0;
+          int ap = c->lens_aperture;
+          if(ap < 0 || ap >= entry->aperture_count) ap = 0;
+          sf_row_combo("Aperture", &ap, entry->aperture_labels,
+                       entry->aperture_count,
+                       "Apply exactly one measured aperture package; no "
+                       "interpolation or extrapolation.", &apchg);
+          if(apchg)
+          {
+            c->lens_aperture = ap;
+            sf_apply_lens_profile(b, c->lens_profile, ap);
+            changed = 1;
+          }
         }
         /* A real lens profile owns the distortion fields: every knob below
          * is greyed out while a profile is selected, and only Custom
@@ -2559,7 +2617,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
           int ch0 = changed;
           sf_row_f("Amount", &b->vignette_amount, 0.0f, 1.0f, 0.5f, "%.3f",
                    "Overall darkening strength; 0 is off. Default 0,500.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
+          if(changed != ch0) sf_lens_profile_custom(c);
         }
         sf_row_f("Roundness", &b->vignette_roundness, 0.0f, 1.0f, 1.0f, "%.3f",
                  "Superellipse roundness of the falloff; 1 is round, 0 is "
@@ -2569,13 +2627,13 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
           sf_row_f("Midpoint", &b->vignette_midpoint, 0.0f, 1.0f, 0.5f, "%.3f",
                    "Where the falloff begins; 0 at the centre, 1 at the edge. "
                    "Default 0,500.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
+          if(changed != ch0) sf_lens_profile_custom(c);
         }
         {
           int ch0 = changed;
           sf_row_f("Softness", &b->vignette_softness, 0.0f, 1.0f, 0.5f, "%.3f",
                    "Feather of the falloff edge. Default 0,500.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
+          if(changed != ch0) sf_lens_profile_custom(c);
         }
         sf_row_f("F-stop", &b->vignette_fstop, 0.0f, 128.0f, 0.0f, "%.2f",
                  "Aperture f-number. With focal length it sizes the entrance "
@@ -2590,7 +2648,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
           int ch0 = changed;
           sf_row_f("Mechanical", &b->vignette_mechanical, 0.0f, 1.0f, 0.0f, "%.3f",
                    "Mechanical vignetting from the barrel. Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
+          if(changed != ch0) sf_lens_profile_custom(c);
         }
         sf_row_f("Cat's eye", &b->vignette_cat_eye, 0.0f, 1.0f, 0.0f, "%.3f",
                  "Cat's-eye clipping of the falloff towards the corners. "
@@ -2601,7 +2659,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                    0.0f, "%.3f",
                    "Extra darkening on top of the falloff, at the corners. "
                    "Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
+          if(changed != ch0) sf_lens_profile_custom(c);
         }
         ImGui::EndDisabled();
         ImGui::PopID();
@@ -2616,7 +2674,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                        "Defocus blur with an aperture shape. With no depth map, "
                        "the circle of confusion follows a field-curvature "
                        "profile. Default off.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
+          if(changed != ch0) sf_lens_profile_custom(c);
         }
         ImGui::BeginDisabled(b->bokeh_on == 0);
         sf_row_f("Radius um", &b->bokeh_radius, 0.0f, 2400.0f, 435.6f, "%.1f",
@@ -2656,7 +2714,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                        "kernel; raise Blades or Cat's eye above 0 to see "
                        "it. Default off.",
                        &changed);
-          if(changed != ch0) c->lens_profile = 0;
+          if(changed != ch0) sf_lens_profile_custom(c);
         }
         ImGui::BeginDisabled(b->swirl_on == 0);
         {
@@ -2664,7 +2722,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
           sf_row_f("Strength", &b->swirl_strength, -180.0f, 180.0f, 0.0f, "%.1f",
                    "Rotation at the field edge in degrees; negative reverses "
                    "the swirl. Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
+          if(changed != ch0) sf_lens_profile_custom(c);
         }
         ImGui::EndDisabled();
         ImGui::EndDisabled();
@@ -2681,7 +2739,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                        "Chromatic aberration: a per-channel lateral split plus "
                        "a per-channel axial defocus. Runs before the gate. "
                        "Default off.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
+          if(changed != ch0) sf_lens_profile_custom(c);
         }
         ImGui::BeginDisabled(b->chromatic_aberration_on == 0);
         {
@@ -2690,7 +2748,7 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                    -0.1f, 0.1f, 0.0f, "%.4f",
                    "Red channel radial split amount; a real lens sits within "
                    "about +/-0,01. Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
+          if(changed != ch0) sf_lens_profile_custom(c);
         }
         {
           int ch0 = changed;
@@ -2698,14 +2756,14 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                    -0.1f, 0.1f, 0.0f, "%.4f",
                    "Blue channel radial split amount; a real lens sits within "
                    "about +/-0,01. Default 0.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
+          if(changed != ch0) sf_lens_profile_custom(c);
         }
         {
           int ch0 = changed;
           sf_row_f("Edge bias", &b->chromatic_aberration_edge_bias,
                    0.5f, 4.0f, 2.0f, "%.2f",
                    "Radial profile exponent of the lateral split. Default 2,00.", &changed);
-          if(changed != ch0) c->lens_profile = 0;
+          if(changed != ch0) sf_lens_profile_custom(c);
         }
         sf_row_f("Tangential", &b->chromatic_aberration_tangential,
                  -0.01f, 0.01f, 0.0f, "%.4f",
@@ -3028,6 +3086,9 @@ static void sf_imgui_about_modal(bool *p_open)
                        "(Andrea Volpato, via spektrafilm)");
     ImGui::Bullet();
     ImGui::TextWrapped("Measured lens coefficients (lensfun database)");
+    ImGui::Bullet();
+    ImGui::TextWrapped("Lenswright lens profiles (FartherOut; Leica Camera AG "
+                       "datasheet measurements)");
 
     ImGui::Spacing();
     ImGui::SeparatorText("Licence");
@@ -3045,6 +3106,9 @@ static void sf_imgui_about_modal(bool *p_open)
                        "unmodified. The profiles are CC BY-SA 4.0; the archive "
                        "profiles are a GPL v3.0-era snapshot and the spectral "
                        "LUT is CC BY-SA 4.0.");
+    ImGui::TextWrapped("Lens profiles: lenswright/FartherOut, CC BY-SA 4.0; "
+                       "Leica Camera AG technical data, January 2016. See "
+                       "THIRD-PARTY-NOTICES.md for attribution and fit limits.");
     ImGui::TextWrapped("Our own declaration of the documented .8bf binary "
                        "layout: no Adobe SDK, no Adobe code.");
     ImGui::PopTextWrapPos();
@@ -3539,6 +3603,7 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
   g_ctx.work = *block; /* edit a copy; commit on OK only */
   g_ctx.hal_profile = 0;
   g_ctx.lens_profile = 0;
+  g_ctx.lens_aperture = 0;
   g_ctx.src = src;
   g_ctx.sw = sw;
   g_ctx.sh = sh;

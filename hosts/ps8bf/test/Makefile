@@ -17,6 +17,11 @@ CORE    := $(REPO)/spektra-core
 PSRC    := $(CURDIR)/../src
 IMGUI   := $(CURDIR)/../third_party/imgui
 
+PYTHON  ?= python3
+LENS_DATA_DIR := $(CORE)/gpu/data/lens_profiles
+LENS_DATA := $(wildcard $(LENS_DATA_DIR)/*.json)
+LENS_GEN := build/gen/lens_profiles_generated.h
+
 CC      ?= cc
 CFLAGS  ?= -std=gnu11 -O2 -g -Wall -Wextra
 CXX     ?= c++
@@ -87,7 +92,17 @@ endif
 
 .PHONY: all clean
 
-all: build/vk_smoke $(WINDOWED_TARGETS)
+all: build/lens_profile_smoke build/vk_smoke $(WINDOWED_TARGETS)
+
+# The generated header is also the input to the small host-side lens apply test.
+# It is rebuilt whenever the generator, schema contract or any lens JSON changes.
+$(LENS_GEN): $(CORE)/gpu/tools/gen_lens_profiles.py \
+             $(CORE)/gpu/tools/data_lens_profiles.py $(LENS_DATA)
+	@mkdir -p $(dir $@)
+	$(PYTHON) $(CORE)/gpu/tools/gen_lens_profiles.py $@ --data-dir $(LENS_DATA_DIR)
+
+build/lens_profile_smoke: lens_profile_smoke.cpp $(LENS_GEN) $(PSRC)/params.h
+	$(CXX) $(CXXFLAGS) -I$(PSRC) -Ibuild/gen $< -o $@
 
 $(WL_GEN_H): $(XDG_XML)
 	@mkdir -p $(WL_GEN_DIR)

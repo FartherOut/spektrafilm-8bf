@@ -15,8 +15,8 @@
 #   cmake --build build
 # Or just run build.ps1, which does the above and stages dist/spektrafilm.8bf.
 #
-# Requires Python 3 (generates the stock lists, profile-curve tables, embedded
-# GPU resources and the PiPL).
+# Requires Python 3 (generates the stock lists, lens profiles, profile-curve
+# tables, embedded GPU resources and the PiPL).
 cmake_minimum_required(VERSION 3.20)
 # The project is spektrafilm-8bf (named after the repository, the way
 # spektrafilm-ofx and spektrafilm-rs are named after theirs). The build *target*
@@ -76,6 +76,24 @@ add_custom_command(
           "${CORE}/gpu/tools/data_stock_lists.py" ${SF_STOCK_PROFILE_DATA}
   COMMENT "gen_stock_lists: host film/paper stock lists")
 add_custom_target(sf_stock_lists DEPENDS "${GEN}/stock_lists.h")
+
+# --- generated: host lenswright lens/aperture profiles -----------------------
+# One JSON file is one lens; its apertures object contains the exact stops and
+# complete lens-effect packages.  The legacy built-in lens table stays separate
+# until its migration is deliberately tested.  This generator is pure stdlib,
+# like the stock-list generator, and emits a header rather than a runtime loader.
+file(GLOB SF_LENS_PROFILE_DATA CONFIGURE_DEPENDS
+     "${CORE}/gpu/data/lens_profiles/*.json")
+add_custom_command(
+  OUTPUT "${GEN}/lens_profiles_generated.h"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${GEN}"
+  COMMAND ${Python3_EXECUTABLE} "${CORE}/gpu/tools/gen_lens_profiles.py"
+          "${GEN}/lens_profiles_generated.h"
+          --data-dir "${CORE}/gpu/data/lens_profiles"
+  DEPENDS "${CORE}/gpu/tools/gen_lens_profiles.py"
+          "${CORE}/gpu/tools/data_lens_profiles.py" ${SF_LENS_PROFILE_DATA}
+  COMMENT "gen_lens_profiles: host lenswright lens/aperture profiles")
+add_custom_target(sf_lens_profiles DEPENDS "${GEN}/lens_profiles_generated.h")
 
 add_custom_command(
   OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/res/pipl.bin"
@@ -287,7 +305,8 @@ set(SF_RES
 # above. The counts header they need sits in ${SF_GPU_GEN}, on the include path
 # below so SpektraProfileCurves.h's __has_include picks it up.
 add_library(spektrafilm MODULE ${SF_HOST} ${SF_IMGUI} ${SF_GPU} ${SF_RES}
-  "${SF_GPU_GEN}/SpektraGeneratedProfileCurves.cpp" res/plugin.def)
+  "${SF_GPU_GEN}/SpektraGeneratedProfileCurves.cpp"
+  "${GEN}/lens_profiles_generated.h" res/plugin.def)
 
 target_include_directories(spektrafilm PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/pi"
@@ -302,8 +321,8 @@ target_include_directories(spektrafilm PRIVATE
   "${CORE}/third_party/vulkan-headers/include"
   "${CORE}/gpu")
 
-add_dependencies(spektrafilm sf_stock_lists sf_pipl sf_ofx_stock_order sf_gpu_assets
-  sf_gpu_profile_curves)
+add_dependencies(spektrafilm sf_stock_lists sf_lens_profiles sf_pipl sf_ofx_stock_order
+  sf_gpu_assets sf_gpu_profile_curves)
 
 set_target_properties(spektrafilm PROPERTIES
   PREFIX "" SUFFIX ".8bf" OUTPUT_NAME "spektrafilm")

@@ -12,6 +12,13 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 
 echo
+echo "== JSON lens-profile generation and application =="
+# This is a host-side, no-Vulkan test: it checks the generated table, exact
+# aperture selection and that no non-lens parameter bytes are changed.
+make -C "$here" build/lens_profile_smoke
+"$here/build/lens_profile_smoke"
+
+echo
 echo "== Vulkan compute smoke test (Phase 1 GPU framework) =="
 # Headless end-to-end check of the dynamic loader, device selection, compute
 # pipeline and dispatch against a real ICD. The test skips (exit 0) when no
