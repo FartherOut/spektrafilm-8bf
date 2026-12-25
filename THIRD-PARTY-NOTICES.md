@@ -37,7 +37,7 @@ maintenance time without being compiled or shipped.
 | spektrafilm film/paper data (vendored unmodified) | CC BY-SA 4.0 (refit profiles, neutral filters, LUT content); GPL v3.0-era archive profiles | `spektra-core/gpu/data/spektrafilm/`, embedded as build-generated resources | Author, source URL and licence notice on the About dialog; no modification note, the data is unmodified. [§2b](#2b-the-vendored-gpu-data--andrea-volpatos-spektrafilm-data) |
 | Arctic2026 spectral upsampling LUT | CC BY-SA 4.0 | `spektra-core/gpu/data/arctic2026beta04/` | Author, source URL and licence notice; the build-time conversion is a format change. [§2a](#2a-the-arctic2026-spectral-upsampling-lut--cc-by-sa-40) |
 | lensfun database data (measured lens coefficients, transcribed and fitted) | CC BY-SA 3.0 | the lens-profile table in `hosts/ps8bf/src/sf_gui_imgui.cpp` | Source, licence and the fit record in `docs/LENS_SIMULATION_RESEARCH.md`; the derived coefficients are shared under the same licence. [§13](#13-lensfun-database-data--cc-by-sa-30) |
-| lenswright-derived lens profiles (Leica datasheet traces and fits) | CC BY-SA 4.0 | `spektra-core/gpu/data/lens_profiles/`, compiled into `lens_profiles_generated.h` | Leica and FartherOut/lenswright attribution; stockwright is credited for the adapted vector approach and is not vendored. Source and fit limitations and compatibility notes are in §14. [§14](#14-lenswright-derived-lens-profiles--cc-by-sa-40) |
+| lenswright-derived lens profiles (datasheet traces and fits) | CC BY-SA 4.0 | `spektra-core/gpu/data/lens_profiles/`, compiled into `lens_profiles_generated.h` | Manufacturer-brand and FartherOut/lenswright attribution; stockwright reference. Per-profile details are in the data README and §14. [§14](#14-lenswright-derived-lens-profiles--cc-by-sa-40) |
 | Dear ImGui 1.93 (full release tree vendored, two backend files patched; built from core + Win32 / Vulkan backends) | MIT | `hosts/ps8bf/third_party/imgui/` | `LICENSE.txt` kept unmodified; full text reproduced here. [§6](#6-dear-imgui-193--mit) |
 | `imstb_rectpack.h`, `imstb_textedit.h`, `imstb_truetype.h` (inside ImGui) | public domain / MIT, dual | same tree | Header of each file states both grants; nothing further required. [§6](#6-dear-imgui-193--mit) |
 | Mallett 2019 sRGB reflectance basis | numbers are published data (Mallett & Yuksel 2019) | generated at build time from colour-science into the profile-curve tables; the retired `spektra_mallett_basis.h` has been removed | The published numbers are cited; colour-science is a build-time tool, not shipped. [§12](#12-colour-science--bsd-3-clause-build-time-only) |
@@ -498,15 +498,16 @@ lensfun code is copied or linked (the algorithm side is covered by §11).
 The JSON-driven lens library is separate from the legacy lensfun table. Its
 source records are vendored at `spektra-core/gpu/data/lens_profiles/`; the build
 compiles their aperture parameter packages into `lens_profiles_generated.h`.
-The current Leica Summicron-M 35 mm f/2 ASPH. record is copied unchanged from
-lenswright's `profiles/leica_summicron_m_35mm_f2_asph.json`.
+Per-profile source metadata is retained in the JSON records and the data README;
+this notice intentionally uses brand-level attribution so it remains concise as
+the library grows.
 
 Attribution and licence obligations:
 
-- **Leica Camera AG**, *LEICA SUMMICRON-M 35 mm f/2 ASPH. Technical Data*,
-  January 2016. The manufacturer datasheet and graphics remain Leica's property;
-  the published measurements are cited for provenance, not claimed as Leica's
-  endorsement of this plug-in.
+- **Manufacturer brands** (including Leica Camera AG) are credited as sources of
+  their published datasheet measurements. Each manufacturer's datasheets and
+  graphics remain their property; measurements are cited for provenance, not
+  endorsement.
 - **FartherOut / lenswright**, 2026, is credited for the vector traces, fitting,
   provenance and generated profile data. The lenswright profile data is offered
   under **CC BY-SA 4.0**; its `LICENSE-DATA.md` and `CREDITS.md` carry the full

@@ -3087,8 +3087,8 @@ static void sf_imgui_about_modal(bool *p_open)
     ImGui::Bullet();
     ImGui::TextWrapped("Measured lens coefficients (lensfun database)");
     ImGui::Bullet();
-    ImGui::TextWrapped("Lenswright lens profiles (FartherOut; Leica Camera AG "
-                       "datasheet measurements)");
+    ImGui::TextWrapped("Lenswright lens profiles (FartherOut; manufacturer "
+                       "brands)");
 
     ImGui::Spacing();
     ImGui::SeparatorText("Licence");
@@ -3107,8 +3107,8 @@ static void sf_imgui_about_modal(bool *p_open)
                        "profiles are a GPL v3.0-era snapshot and the spectral "
                        "LUT is CC BY-SA 4.0.");
     ImGui::TextWrapped("Lens profiles: lenswright/FartherOut, CC BY-SA 4.0; "
-                       "Leica Camera AG technical data, January 2016. See "
-                       "THIRD-PARTY-NOTICES.md for attribution and fit limits.");
+                       "manufacturer brands. See THIRD-PARTY-NOTICES.md for "
+                       "attribution and fit limits.");
     ImGui::TextWrapped("Our own declaration of the documented .8bf binary "
                        "layout: no Adobe SDK, no Adobe code.");
     ImGui::PopTextWrapPos();

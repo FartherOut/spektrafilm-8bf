@@ -18,6 +18,9 @@ plug-in) are documented here. The format follows
 
 ### Changed
 
+- **Lens notices are concise and brand-level.** The third-party notice and About
+  credits no longer repeat model-specific datasheet titles; exact per-profile
+  provenance remains in the JSON records and data README.
 - **Lens profile provenance no longer stores local paths.** JSON source records
   use a basename-only `filename`; both validators reject path-like source fields,
   build cache locations are derived at runtime, and MinGW builds map absolute
