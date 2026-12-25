@@ -48,7 +48,9 @@ are used by the plug-in.
   2016. The manufacturer datasheet and its graphics remain Leica's property;
   the published measurements are cited for provenance.
 - Andrea Volpato / spektrafilm, <https://github.com/andreavolpato/spektrafilm>,
-  is credited for the profile/preset structure and factory parameter contract.
+  is credited only for the profile/preset compatibility structure identified in
+  lenswright's data notice, not for the plug-in's lens-effect shaders or for
+  lenswright itself.
 - FartherOut / lenswright, 2026, is credited for the vector traces, fits and
   generated profile data. The lenswright profile data is offered under
   CC BY-SA 4.0; retain the notices in lenswright's `LICENSE-DATA.md` and

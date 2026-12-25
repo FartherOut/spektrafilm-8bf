@@ -86,9 +86,9 @@ copied manually into that folder and the build generates a compiled C++ table.
 The current Leica record cites Leica Camera AG's January 2016 technical data;
 the raw datasheet and lenswright's trace/fit reports remain outside this
 repository. The profile data carries the lenswright CC BY-SA 4.0 notice and the
-Leica, spektrafilm and FartherOut attributions recorded in
-[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) §14 and in the data folder's
-`README.md`.
+Leica, spektrafilm (profile/preset compatibility only) and FartherOut
+attributions recorded in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) §14
+and in the data folder's `README.md`.
 
 ## Build-time colour-science dependency
 

@@ -505,7 +505,9 @@ Attribution and licence obligations:
   the published measurements are cited for provenance, not claimed as Leica's
   endorsement of this plug-in.
 - **Andrea Volpato / spektrafilm**, <https://github.com/andreavolpato/spektrafilm>,
-  is credited for the profile/preset structure and factory parameter contract.
+  is credited because lenswright's current data notice attributes its
+  profile/preset compatibility structure to spektrafilm. This does not credit
+  Andrea Volpato for the plug-in's lens-effect shaders or for lenswright.
 - **FartherOut / lenswright**, 2026, is credited for the vector traces, fitting,
   provenance and generated profile data. The lenswright profile data is offered
   under **CC BY-SA 4.0**; its `LICENSE-DATA.md` and `CREDITS.md` carry the full
@@ -514,6 +516,11 @@ Attribution and licence obligations:
 The generated values are bounded approximations to the existing shader models,
 not measurement-grade optical simulation. The data README records the exact
 aperture scope and the unsupported phenomena that remain neutral.
+
+The lens-effect shaders are this project's independent GPU implementation,
+guided by the OFX/Vulkan parameter surface and published optics references;
+they are not part of Andrea Volpato's Python reference or of lenswright. The
+OFX code and parameter surface actually reused here are credited in §4.
 
 ## Keeping this file honest
 
