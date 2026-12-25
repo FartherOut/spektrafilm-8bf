@@ -6,6 +6,19 @@ lens-profile library and the k3 term shipped in 0.3.0 (fitted profiles
 2026-12-14, Petzval 2026-12-15, gather radii in micrometres 2026-12-17). The
 plan item is item 15 of `docs/DEVELOPMENT_PLAN.md`.
 
+## JSON-driven lenswright profiles (2026-12-25)
+
+The initial lenswright integration is separate from the legacy table above:
+one lenswright `profile.json` is copied into
+`spektra-core/gpu/data/lens_profiles/`, and the build generates a compiled
+lens/aperture table. The first Leica record offers exactly f/2, f/2.8 and f/5.6;
+there is no interpolation or extrapolation. Aperture selection applies the
+complete lens-effect package while leaving the film gate and other look
+settings untouched. The data README records the schema, manual copy workflow,
+provenance and CC BY-SA 4.0 attribution; raw traces and fit residuals remain
+available in lenswright. These are bounded fits to the existing shader models,
+not a new optical model or a visual-fidelity claim.
+
 ## The ask
 
 Replan the lens distortion section to simulate real camera lenses, both stills

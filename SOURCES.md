@@ -77,6 +77,19 @@ was already diverged in behaviour before this change (the `bw` channel model,
 the monochrome grain flag and the Academy Printer Density removal each modified
 it), with the changes tracked here and in the commit log.
 
+## Lenswright lens data is derived and vendored
+
+The JSON-driven lens library is a separate, lenswright-derived data set at
+`spektra-core/gpu/data/lens_profiles/`; it is not part of Andrea Volpato's
+upstream `data/spektrafilm/` film/paper pack. One lenswright `profile.json` is
+copied manually into that folder and the build generates a compiled C++ table.
+The current Leica record cites Leica Camera AG's January 2016 technical data;
+the raw datasheet and lenswright's trace/fit reports remain outside this
+repository. The profile data carries the lenswright CC BY-SA 4.0 notice and the
+Leica, spektrafilm and FartherOut attributions recorded in
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) §14 and in the data folder's
+`README.md`.
+
 ## Build-time colour-science dependency
 
 `generate_profile_curves.py` — the generator that produces the profile-curve

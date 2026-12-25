@@ -9,7 +9,10 @@ source of truth, so the GPU tests are the tests.
 
 Run all three before declaring a change done; all are fast and
 non-interactive. Point `SPEKTRAFILM_GPU_PYTHON` at a Python that has
-numpy/scipy/colour-science when the default interpreter does not.
+numpy/scipy/colour-science when the default interpreter does not. The
+`hosts/ps8bf/test/run.sh` gate also builds and runs the host-side JSON lens
+profile test before the Vulkan smokes; it checks exact aperture records and
+that applying a lens leaves every non-lens parameter byte unchanged.
 
 ### 1. `hosts/ps8bf/build-mingw.sh` - the Windows build compiles
 

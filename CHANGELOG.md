@@ -7,6 +7,15 @@ plug-in) are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- **JSON-driven lens profiles with exact aperture steps.** Lenswright profiles
+  can be copied into `spektra-core/gpu/data/lens_profiles/` and are compiled into
+  the host by a validated build-time generator. The first entry is the Leica
+  Summicron-M 35 mm f/2 ASPH., with one lens-list item and discrete f/2, f/2.8
+  and f/5.6 choices. Aperture selection changes lens-effect fields only; the
+  legacy built-in profiles and preset/parameter-block formats are unchanged.
+
 ### Changed
 
 - **The stock set is now data-driven.** The dropdown lists, the renderer's
