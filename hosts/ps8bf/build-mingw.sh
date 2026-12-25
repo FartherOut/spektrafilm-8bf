@@ -18,6 +18,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
+# Keep absolute checkout paths out of __FILE__ strings embedded by assertions.
+PREFIX_MAP="-ffile-prefix-map=$repo=."
 core="$repo/spektra-core"
 gen="$here/build/gen"
 out="$here/build"
@@ -195,7 +197,7 @@ for f in $SRC; do
     # GPU framework: the Vulkan loader backstop (sf_vulkan.h also defines it).
     "$core"/gpu/*) extra="-DVK_NO_PROTOTYPES" ;;
   esac
-  if ! $CC -m64 -O2 -std=gnu11 $WARNFLAGS $extra $INC -c "$f" -o "$o" 2>"$out/compile.log"; then
+  if ! $CC -m64 -O2 -std=gnu11 $WARNFLAGS $extra $INC $PREFIX_MAP -c "$f" -o "$o" 2>"$out/compile.log"; then
     echo "FAILED: $f"; cat "$out/compile.log"; exit 1
   fi
   show_diagnostics "$f" "$out/compile.log"
@@ -213,7 +215,7 @@ for f in $CXX_SRC; do
     # backstop. sf_vulkan.h also defines it, so this is belt-and-braces.
     "$core"/gpu/*) extra="-DVK_NO_PROTOTYPES" ;;
   esac
-  if ! $CXX $CXXFLAGS $extra $INC -c "$f" -o "$o" 2>"$out/compile.log"; then
+  if ! $CXX $CXXFLAGS $extra $INC $PREFIX_MAP -c "$f" -o "$o" 2>"$out/compile.log"; then
     echo "FAILED: $f"; cat "$out/compile.log"; exit 1
   fi
   show_diagnostics "$f" "$out/compile.log"
