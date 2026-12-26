@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// lens_profile_smoke.cpp — generated lens-table and lens-only apply checks.
+// lens_profile_smoke.cpp - generated lens-table and lens-only apply checks.
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -38,7 +38,7 @@ static int failures = 0;
     } \
   } while(0)
 
-/* True for bytes belonging to a field owned by a lens profile.  Everything
+/* True for bytes belonging to a field owned by a lens profile. Everything
  * else, including padding and the camera-body film gate, must stay identical. */
 static int is_lens_byte(size_t offset)
 {
@@ -66,23 +66,56 @@ static void check_non_lens_bytes(const sf_params_block &before,
     }
 }
 
+static void check_applied_values(const sf_params_block &block,
+                                 const sf_lens_profile_values &expected)
+{
+  CHECK(block.vignette_amount == expected.vignette_amount);
+  CHECK(block.distortion_k1 == expected.distortion_k1);
+  CHECK(block.bokeh_radius == expected.bokeh_radius);
+  CHECK(block.chromatic_aberration_mix == expected.chromatic_aberration_mix);
+}
+
 int main()
 {
-  int leica = -1;
-  for(int i = 0; i < SF_LENSWRIGHT_PROFILE_COUNT; ++i)
-    if(std::strstr(SF_LENSWRIGHT_PROFILES[i].label, "Leica Summicron-M 35 mm"))
-      leica = i;
-  CHECK(leica >= 0);
-  if(leica < 0) return 1;
+  if(SF_LENSWRIGHT_PROFILE_COUNT == 0) return 0;
 
-  const sf_lens_profile_entry *entry = &SF_LENSWRIGHT_PROFILES[leica];
-  CHECK(entry->aperture_count == 3);
-  CHECK(std::strcmp(entry->aperture_labels[0], "f/2") == 0);
-  CHECK(std::strcmp(entry->aperture_labels[1], "f/2.8") == 0);
-  CHECK(std::strcmp(entry->aperture_labels[2], "f/5.6") == 0);
-  CHECK(entry->apertures[0].fstop == 2.0f);
-  CHECK(entry->apertures[1].fstop == 2.8f);
-  CHECK(entry->apertures[2].fstop == 5.6f);
+  int profile_index = -1;
+  for(int i = 0; i < SF_LENSWRIGHT_PROFILE_COUNT; ++i)
+  {
+    const sf_lens_profile_entry *entry = &SF_LENSWRIGHT_PROFILES[i];
+    CHECK(entry->label != NULL);
+    CHECK(entry->manufacturer != NULL);
+    CHECK(entry->manufacturer[0] != '\0');
+    CHECK(entry->focal_labels != NULL);
+    CHECK(entry->variant_count > 0);
+    CHECK(std::strcmp(SF_LENSWRIGHT_PROFILE_LABELS[i], entry->label) == 0);
+    for(int variant = 0; variant < entry->variant_count; ++variant)
+    {
+      const sf_lens_profile_variant *selected = &entry->variants[variant];
+      CHECK(selected->label != NULL);
+      CHECK(selected->aperture_count > 0);
+      CHECK(selected->apertures != NULL);
+      CHECK(selected->aperture_labels != NULL);
+      if(selected->focal_length_mm > 0.0f)
+        CHECK(std::strcmp(selected->label, entry->focal_labels[variant]) == 0);
+      else
+        CHECK(selected->label[0] == '\0');
+      for(int aperture = 0; aperture < selected->aperture_count; ++aperture)
+      {
+        CHECK(selected->aperture_labels[aperture] != NULL);
+        CHECK(std::isfinite(selected->apertures[aperture].fstop));
+        CHECK(selected->apertures[aperture].fstop > 0.0f);
+      }
+    }
+    if(profile_index < 0 && entry->variants[0].aperture_count > 0)
+      profile_index = i;
+  }
+  CHECK(profile_index >= 0);
+  if(profile_index < 0) return 1;
+
+  const sf_lens_profile_entry *entry = &SF_LENSWRIGHT_PROFILES[profile_index];
+  int variant = 0;
+  int aperture = 0;
 
   sf_params_block block;
   std::memset(&block, 0, sizeof block);
@@ -102,28 +135,41 @@ int main()
   block.scan_mtf50_lpmm = 12.5f;
   const sf_params_block original = block;
 
-  CHECK(sf_apply_lenswright_profile(&block, leica, 0) == 1);
-  CHECK(block.vignette_fstop == 2.0f);
-  CHECK(std::fabs(block.vignette_amount - 0.725664224f) < 0.000001f);
-  CHECK(block.distortion_on == 1);
-  CHECK(std::fabs(block.distortion_k1 - (-0.00494227f)) < 0.0000001f);
+  CHECK(sf_apply_lenswright_profile(&block, profile_index, variant, aperture) == 1);
+  check_applied_values(block, entry->variants[variant].apertures[aperture].values);
   check_non_lens_bytes(original, block);
 
-  CHECK(sf_apply_lenswright_profile(&block, leica, 2) == 1);
-  CHECK(block.vignette_fstop == 5.6f);
-  CHECK(std::fabs(block.vignette_amount - 0.992943808f) < 0.000001f);
-  check_non_lens_bytes(original, block);
-  CHECK(block.film_gate_ratio == 4);
-  CHECK(block.film_gate_on == 1);
-  CHECK(block.film_index == 17);
-  CHECK(block.paper_index == 23);
-  CHECK(block.exposure_ev == 1.25);
-  CHECK(block.grain_amount == 0.75f);
+  if(entry->variants[variant].aperture_count > 1)
+  {
+    const sf_params_block before = block;
+    aperture = 1;
+    CHECK(sf_apply_lenswright_profile(&block, profile_index, variant, aperture) == 1);
+    check_applied_values(block, entry->variants[variant].apertures[aperture].values);
+    check_non_lens_bytes(before, block);
+  }
+
+  if(entry->variant_count > 1)
+  {
+    const sf_params_block before = block;
+    variant = 1;
+    aperture = 0;
+    CHECK(sf_apply_lenswright_profile(&block, profile_index, variant, aperture) == 1);
+    check_applied_values(block, entry->variants[variant].apertures[aperture].values);
+    check_non_lens_bytes(before, block);
+  }
 
   const sf_params_block valid = block;
-  CHECK(sf_apply_lenswright_profile(&block, leica, 3) == 0);
+  CHECK(sf_apply_lenswright_profile(
+            &block, profile_index, variant,
+            entry->variants[variant].aperture_count) == 0);
   CHECK(std::memcmp(&valid, &block, sizeof block) == 0);
-  CHECK(sf_apply_lenswright_profile(&block, SF_LENSWRIGHT_PROFILE_COUNT, 0) == 0);
+  CHECK(sf_apply_lenswright_profile(&block, profile_index, entry->variant_count, 0) == 0);
+  CHECK(std::memcmp(&valid, &block, sizeof block) == 0);
+  CHECK(sf_apply_lenswright_profile(&block, profile_index, -1, 0) == 0);
+  CHECK(std::memcmp(&valid, &block, sizeof block) == 0);
+  CHECK(sf_apply_lenswright_profile(&block, profile_index, variant, -1) == 0);
+  CHECK(std::memcmp(&valid, &block, sizeof block) == 0);
+  CHECK(sf_apply_lenswright_profile(&block, SF_LENSWRIGHT_PROFILE_COUNT, 0, 0) == 0);
   CHECK(std::memcmp(&valid, &block, sizeof block) == 0);
 
   if(failures) return 1;

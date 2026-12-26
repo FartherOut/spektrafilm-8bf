@@ -160,8 +160,9 @@ struct sf_imgui_ctx
   double pan_base_x, pan_base_y;
 
   int hal_profile; /* last halation-profile preset applied */
-  int lens_profile; /* last lens-profile preset applied (unified combo index) */
-  int lens_aperture; /* exact aperture record within a JSON-driven lens */
+  int lens_profile; /* last lens family or legacy profile (unified combo index) */
+  int lens_variant; /* exact focal-length variant within a JSON-driven family */
+  int lens_aperture; /* exact aperture record within the selected variant */
 
   char err[160];
   int has_err;
@@ -169,11 +170,13 @@ struct sf_imgui_ctx
   int has_ok_err;
 };
 
-/* Returning to Custom hides the aperture row.  Keep its state reset as well so
- * a later lens selection always starts at the first measured stop. */
+/* Returning to Custom hides the variant and aperture rows. Keep their state
+ * reset as well so a later lens selection always starts at the first exact
+ * focal variant and measured stop. */
 static void sf_lens_profile_custom(sf_imgui_ctx *c)
 {
   c->lens_profile = 0;
+  c->lens_variant = 0;
   c->lens_aperture = 0;
 }
 
@@ -1197,15 +1200,16 @@ static_assert(sizeof SF_LENS_PROFILE_LABELS / sizeof SF_LENS_PROFILE_LABELS[0] =
               sizeof SF_LENS_PROFILES / sizeof SF_LENS_PROFILES[0],
               "the lens-profile label table must match the profile table");
 
-static void sf_apply_lens_profile(sf_params_block *b, int idx, int aperture)
+static void sf_apply_lens_profile(sf_params_block *b, int idx, int variant, int aperture)
 {
   const sf_lens_profile *p;
   if(idx <= 0) return; /* Custom: no-op */
   if(idx >= SF_LENS_PROFILE_COUNT)
   {
-    /* JSON-driven lenses follow the unchanged legacy table.  Their aperture
-     * index is an exact record index, never an interpolated f-number. */
-    sf_apply_lenswright_profile(b, idx - SF_LENS_PROFILE_COUNT, aperture);
+    /* JSON-driven families and single lenses follow the unchanged legacy table.
+     * Variant and aperture indices are exact record indices, never interpolated
+     * focal lengths or f-numbers. */
+    sf_apply_lenswright_profile(b, idx - SF_LENS_PROFILE_COUNT, variant, aperture);
     return;
   }
   p = &SF_LENS_PROFILES[idx];
@@ -1261,6 +1265,104 @@ static void sf_apply_lens_profile(sf_params_block *b, int idx, int aperture)
   b->swirl_on = p->swirl;
   b->swirl_strength = p->swirl ? p->swirl_strength : 0.0f;
   b->astig_strength = p->astig;
+}
+
+static const char *sf_lens_profile_label(int idx)
+{
+  if(idx >= 0 && idx < SF_LENS_PROFILE_COUNT)
+    return SF_LENS_PROFILE_LABELS[idx];
+  if(idx >= SF_LENS_PROFILE_COUNT)
+  {
+    int lens = idx - SF_LENS_PROFILE_COUNT;
+    if(lens < SF_LENSWRIGHT_PROFILE_COUNT)
+      return SF_LENSWRIGHT_PROFILE_LABELS[lens];
+  }
+  return "?";
+}
+
+/* A searchable lens-family combo. The generated records are sorted by
+ * manufacturer and family, so section headings stay deterministic. The filter
+ * follows the same pattern as the Dear ImGui combo demo: it is cleared and
+ * focused whenever the popup appears. */
+static void sf_row_lens_profile_combo(const char *label, int *v, int *changed)
+{
+  ImGui::PushID(label);
+  sf_lab(label);
+  ImGui::SetNextItemWidth(g_sl_w + g_num_w + 4.0f);
+  if(ImGui::BeginCombo("##c", sf_lens_profile_label(*v), ImGuiComboFlags_HeightLarge))
+  {
+    static ImGuiTextFilter filter;
+    int shown = 0;
+    if(ImGui::IsWindowAppearing())
+    {
+      filter.Clear();
+      ImGui::SetKeyboardFocusHere();
+    }
+    ImGui::SetNextItemShortcut(ImGuiMod_Ctrl | ImGuiKey_F);
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    filter.DrawWithHint("##Filter", "Filter manufacturer or lens family");
+
+    if(filter.PassFilter(SF_LENS_PROFILE_LABELS[0]))
+    {
+      const int sel = (*v == 0);
+      if(ImGui::Selectable(SF_LENS_PROFILE_LABELS[0], sel))
+      {
+        *v = 0;
+        *changed = 1;
+      }
+      if(sel) ImGui::SetItemDefaultFocus();
+      ++shown;
+    }
+
+    int builtin_header = 0;
+    for(int i = 1; i < SF_LENS_PROFILE_COUNT; ++i)
+    {
+      const char *item = SF_LENS_PROFILE_LABELS[i];
+      if(!filter.PassFilter(item)) continue;
+      if(!builtin_header)
+      {
+        ImGui::TextDisabled("Built-in lenses");
+        builtin_header = 1;
+      }
+      const int sel = (*v == i);
+      if(ImGui::Selectable(item, sel))
+      {
+        *v = i;
+        *changed = 1;
+      }
+      if(sel) ImGui::SetItemDefaultFocus();
+      ++shown;
+    }
+
+    const char *previous_manufacturer = NULL;
+    for(int i = 0; i < SF_LENSWRIGHT_PROFILE_COUNT; ++i)
+    {
+      const sf_lens_profile_entry *entry = &SF_LENSWRIGHT_PROFILES[i];
+      char search[1024];
+      snprintf(search, sizeof search, "%s / %s", entry->manufacturer, entry->label);
+      if(!filter.PassFilter(search)) continue;
+      if(previous_manufacturer == NULL ||
+         strcmp(previous_manufacturer, entry->manufacturer) != 0)
+      {
+        ImGui::TextDisabled("%s", entry->manufacturer);
+        previous_manufacturer = entry->manufacturer;
+      }
+      const int index = SF_LENS_PROFILE_COUNT + i;
+      const int sel = (*v == index);
+      if(ImGui::Selectable(entry->label, sel))
+      {
+        *v = index;
+        *changed = 1;
+      }
+      if(sel) ImGui::SetItemDefaultFocus();
+      ++shown;
+    }
+    if(shown == 0) ImGui::TextDisabled("No matching lenses");
+    ImGui::EndCombo();
+  }
+  ImGui::PopID();
+  sf_tip("Load a measured lens family or legacy profile. JSON entries use exact "
+         "focal-length and aperture packages; Custom keeps current values.");
 }
 
 /* The "Reset lens effects" button: switch all six lens enables off (the
@@ -2528,49 +2630,69 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
           int pchg = 0;
           int prof = c->lens_profile;
           const int previous = c->lens_profile;
-          const char *items[SF_LENS_PROFILE_TOTAL_COUNT];
-          int i;
-          for(i = 0; i < SF_LENS_PROFILE_COUNT; ++i)
-            items[i] = SF_LENS_PROFILE_LABELS[i];
-          for(i = 0; i < SF_LENSWRIGHT_PROFILE_COUNT; ++i)
-            items[SF_LENS_PROFILE_COUNT + i] = SF_LENSWRIGHT_PROFILE_LABELS[i];
-          sf_row_combo("Lens profile", &prof, items, SF_LENS_PROFILE_TOTAL_COUNT,
-                       "Load a measured lens package. Legacy entries use lensfun "
-                       "data; JSON entries use lenswright datasheets. Custom "
-                       "keeps current values.", &pchg);
+          sf_row_lens_profile_combo("Lens profile", &prof, &pchg);
           if(pchg)
           {
-            /* A JSON package owns every lens field.  If the next selection is
-             * a legacy profile, clear those fields first so no JSON-only value
-             * leaks through a field the legacy table does not write.  Custom
+            /* A JSON package owns every lens field. If the next selection is a
+             * legacy profile, clear those fields first so no JSON-only value
+             * leaks through a field the legacy table does not write. Custom
              * remains a no-op, and legacy-to-legacy behaviour is unchanged. */
             if(previous >= SF_LENS_PROFILE_COUNT && prof > 0 &&
                prof < SF_LENS_PROFILE_COUNT)
               sf_reset_lens_effects(b);
             c->lens_profile = prof;
+            c->lens_variant = 0;
             c->lens_aperture = 0;
-            sf_apply_lens_profile(b, prof, c->lens_aperture);
+            sf_apply_lens_profile(b, prof, 0, 0);
             changed = 1;
           }
         }
-        /* JSON-driven lenses have exact measured aperture records.  Legacy
-         * profiles deliberately have no invented aperture metadata. */
+        /* JSON-driven families have exact focal variants and aperture records.
+         * Legacy profiles deliberately have no invented variant metadata. */
         if(c->lens_profile >= SF_LENS_PROFILE_COUNT &&
            c->lens_profile < SF_LENS_PROFILE_TOTAL_COUNT)
         {
           int lens = c->lens_profile - SF_LENS_PROFILE_COUNT;
           const sf_lens_profile_entry *entry = &SF_LENSWRIGHT_PROFILES[lens];
+          int variant = c->lens_variant;
+          if(variant < 0 || variant >= entry->variant_count)
+          {
+            variant = 0;
+            c->lens_variant = 0;
+          }
+          if(entry->variant_count > 1)
+          {
+            int vchg = 0;
+            int next_variant = variant;
+            sf_row_combo("Focal length", &next_variant, entry->focal_labels,
+                         entry->variant_count,
+                         "Apply exactly one measured focal-length package; no "
+                         "interpolation or extrapolation.", &vchg);
+            if(vchg)
+            {
+              c->lens_variant = next_variant;
+              c->lens_aperture = 0;
+              sf_apply_lens_profile(b, c->lens_profile, next_variant, 0);
+              changed = 1;
+              variant = next_variant;
+            }
+          }
+          const sf_lens_profile_variant *selected = &entry->variants[variant];
           int apchg = 0;
           int ap = c->lens_aperture;
-          if(ap < 0 || ap >= entry->aperture_count) ap = 0;
-          sf_row_combo("Aperture", &ap, entry->aperture_labels,
-                       entry->aperture_count,
+          if(ap < 0 || ap >= selected->aperture_count)
+          {
+            ap = 0;
+            c->lens_aperture = 0;
+          }
+          sf_row_combo("Aperture", &ap, selected->aperture_labels,
+                       selected->aperture_count,
                        "Apply exactly one measured aperture package; no "
                        "interpolation or extrapolation.", &apchg);
           if(apchg)
           {
             c->lens_aperture = ap;
-            sf_apply_lens_profile(b, c->lens_profile, ap);
+            sf_apply_lens_profile(b, c->lens_profile, variant, ap);
             changed = 1;
           }
         }
@@ -3612,6 +3734,7 @@ extern "C" short sf_run_dialog_imgui(void *owner, FilterRecordPtr fr,
   g_ctx.work = *block; /* edit a copy; commit on OK only */
   g_ctx.hal_profile = 0;
   g_ctx.lens_profile = 0;
+  g_ctx.lens_variant = 0;
   g_ctx.lens_aperture = 0;
   g_ctx.src = src;
   g_ctx.sw = sw;

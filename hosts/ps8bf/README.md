@@ -89,11 +89,13 @@ build/gen/        generated: stock_lists.h, lens_profiles_generated.h,
                   sf_ofx_stock_order.h, gpu_asset_ids.h, gpu_assets.rc, pipl.bin
 ```
 
-Lens profiles are source data, not runtime files: one lenswright JSON per lens
-lives in `spektra-core/gpu/data/lens_profiles/`, and the build generates
+Lens profiles are source data, not runtime files: one lenswright JSON per single
+lens or discrete focal-length family lives in
+`spektra-core/gpu/data/lens_profiles/`, and the build generates
 `build/gen/lens_profiles_generated.h`. The existing built-in lens table remains
-unchanged during the initial JSON integration; see the data folder's README for
-the schema, exact-aperture behaviour and attribution.
+unchanged during the initial JSON integration. The data folder's README records
+the schema, searchable family behaviour, exact focal/aperture behaviour and
+attribution.
 
 ## Building on Linux (cross build, validation)
 

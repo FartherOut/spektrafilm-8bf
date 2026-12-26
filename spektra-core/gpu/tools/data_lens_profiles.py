@@ -5,8 +5,9 @@
 The plug-in deliberately has no runtime JSON dependency.  This module is the
 build-time contract shared by the generator and its tests.  It accepts the
 lenswright ``lenswright-profile`` version 1 record directly, including its
-complete per-aperture parameter packages.  The film-gate keys are part of that
-upstream package, but are camera-body controls and are not applied by the
+complete per-aperture parameter packages, and ``lenswright-family`` version 1
+records containing discrete focal-length variants.  The film-gate keys are part
+of the upstream package, but are camera-body controls and are not applied by the
 plug-in's lens-profile selector.
 
 Pure standard library.
@@ -22,6 +23,8 @@ from typing import Any
 
 PROFILE_SCHEMA = "lenswright-profile"
 PROFILE_VERSION = 1
+FAMILY_SCHEMA = "lenswright-family"
+FAMILY_VERSION = 1
 ID_PATTERN = re.compile(r"^[a-z0-9_]+$")
 
 # (minimum, maximum); None means that the plug-in validator has no bound.
@@ -250,6 +253,93 @@ def validate_profile(record: Any, *, where: str = "profile") -> list[str]:
     return errors
 
 
+def validate_family_profile(record: Any, *, where: str = "family") -> list[str]:
+    """Validate a family and each complete version 1 variant profile."""
+    if not isinstance(record, dict):
+        return [f"{where}: must be a JSON object"]
+    errors: list[str] = []
+    if record.get("schema") != FAMILY_SCHEMA:
+        errors.append(f"{where}.schema: must be {FAMILY_SCHEMA!r}")
+    if record.get("version") != FAMILY_VERSION:
+        errors.append(f"{where}.version: must be {FAMILY_VERSION}")
+    lens_id = record.get("id")
+    if not isinstance(lens_id, str) or not ID_PATTERN.fullmatch(lens_id):
+        errors.append(f"{where}.id: must be a non-empty lowercase slug ([a-z0-9_]+)")
+    if not isinstance(record.get("name"), str) or not record["name"].strip():
+        errors.append(f"{where}.name: must be a non-empty string")
+    manufacturer = record.get("manufacturer")
+    if not isinstance(manufacturer, str) or not manufacturer.strip():
+        errors.append(f"{where}.manufacturer: must be a non-empty string")
+
+    variants = record.get("variants")
+    if not isinstance(variants, list) or not variants:
+        errors.append(f"{where}.variants: must be a non-empty list")
+        return errors
+
+    seen_focal_lengths: dict[float, int] = {}
+    for index, variant in enumerate(variants):
+        variant_where = f"{where}.variants[{index}]"
+        if not isinstance(variant, dict):
+            errors.append(f"{variant_where}: must be a JSON object")
+            continue
+        focal_length = variant.get("focal_length_mm")
+        if (
+            isinstance(focal_length, bool)
+            or not isinstance(focal_length, (int, float))
+            or not math.isfinite(focal_length)
+            or focal_length <= 0
+        ):
+            errors.append(f"{variant_where}.focal_length_mm: must be a finite positive number")
+        else:
+            value = float(focal_length)
+            if value in seen_focal_lengths:
+                errors.append(
+                    f"{variant_where}.focal_length_mm: duplicates focal length "
+                    f"of variant {seen_focal_lengths[value]}"
+                )
+            else:
+                seen_focal_lengths[value] = index
+        nested = variant.get("profile")
+        if not isinstance(nested, dict):
+            errors.append(f"{variant_where}.profile: must be a JSON object")
+        else:
+            errors.extend(
+                validate_profile(nested, where=f"{variant_where}.profile")
+            )
+    return errors
+
+
+def validate_record(record: Any, *, where: str = "profile") -> list[str]:
+    """Validate either a single lens profile or a discrete focal-length family."""
+    if isinstance(record, dict) and record.get("schema") == FAMILY_SCHEMA:
+        return validate_family_profile(record, where=where)
+    return validate_profile(record, where=where)
+
+
+def profile_manufacturer(record: dict[str, Any]) -> str:
+    """Return explicit menu metadata, with a safe fallback for old records."""
+    if record.get("schema") == FAMILY_SCHEMA:
+        return record["manufacturer"].strip()
+    manufacturer = record.get("manufacturer")
+    if isinstance(manufacturer, str) and manufacturer.strip():
+        return manufacturer.strip()
+    return "Other"
+
+
+def profile_variants(
+    record: dict[str, Any],
+) -> list[tuple[float | None, dict[str, Any]]]:
+    """Return numeric focal variants, or one legacy variant with no focal key."""
+    if record.get("schema") == FAMILY_SCHEMA:
+        variants = [
+            (float(variant["focal_length_mm"]), variant["profile"])
+            for variant in record["variants"]
+        ]
+        variants.sort(key=lambda item: item[0])
+        return variants
+    return [(None, record)]
+
+
 def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in pairs:
@@ -275,9 +365,9 @@ def load_profile(path: str | Path) -> dict[str, Any]:
 def scan_profiles(data_dir: str | Path) -> list[tuple[Path, dict[str, Any]]]:
     """Return validated ``(path, record)`` pairs sorted by lens id.
 
-    A malformed profile fails the build loudly.  Lens ids must be unique across
-    the directory, and numerically duplicate aperture keys are rejected by
-    ``validate_profile``.
+    A malformed profile or family fails the build loudly.  Record ids must be
+    unique across the directory.  Numerically duplicate aperture keys and family
+    focal lengths are rejected by the validators.
     """
     directory = Path(data_dir)
     if not directory.is_dir():
@@ -286,7 +376,7 @@ def scan_profiles(data_dir: str | Path) -> list[tuple[Path, dict[str, Any]]]:
     seen_ids: dict[str, Path] = {}
     for path in sorted(directory.glob("*.json")):
         record = load_profile(path)
-        errors = validate_profile(record, where=str(path))
+        errors = validate_record(record, where=str(path))
         if errors:
             raise ValueError("\n".join(errors))
         lens_id = record["id"]

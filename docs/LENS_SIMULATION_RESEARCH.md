@@ -8,16 +8,18 @@ plan item is item 15 of `docs/DEVELOPMENT_PLAN.md`.
 
 ## JSON-driven lenswright profiles (2026-12-25)
 
-The initial lenswright integration is separate from the legacy table above:
-one lenswright `profile.json` is copied into
+The lenswright integration is separate from the legacy table above: one
+lenswright single-lens or family JSON record is copied into
 `spektra-core/gpu/data/lens_profiles/`, and the build generates a compiled
-lens/aperture table. The first Leica record offers exactly f/2, f/2.8 and f/5.6;
-there is no interpolation or extrapolation. Aperture selection applies the
-complete lens-effect package while leaving the film gate and other look
-settings untouched. The data README records the schema, manual copy workflow,
-provenance and CC BY-SA 4.0 attribution; raw traces and fit residuals remain
-available in lenswright. These are bounded fits to the existing shader models,
-not a new optical model or a visual-fidelity claim.
+lens/family/aperture table. Single-lens records offer exact aperture stops.
+Family records offer exact focal-length variants and per-variant aperture stops,
+with no interpolation or extrapolation. The lens selector provides a searchable,
+manufacturer-grouped family list and separate focal-length and aperture choices.
+Applying a selection uses the complete lens-effect package while leaving the film
+gate and other look settings untouched. The data README records the schema,
+manual copy workflow, provenance and CC BY-SA 4.0 attribution; raw traces and fit
+residuals remain available in lenswright. These are bounded fits to the existing
+shader models, not a new optical model or a visual-fidelity claim.
 
 ## The ask
 

@@ -77,11 +77,12 @@ add_custom_command(
   COMMENT "gen_stock_lists: host film/paper stock lists")
 add_custom_target(sf_stock_lists DEPENDS "${GEN}/stock_lists.h")
 
-# --- generated: host lenswright lens/aperture profiles -----------------------
-# One JSON file is one lens; its apertures object contains the exact stops and
-# complete lens-effect packages.  The legacy built-in lens table stays separate
-# until its migration is deliberately tested.  This generator is pure stdlib,
-# like the stock-list generator, and emits a header rather than a runtime loader.
+# --- generated: host lenswright lens/family/aperture profiles ----------------
+# One JSON file is one single lens or one discrete focal-length family. Variant
+# apertures objects contain the exact stops and complete lens-effect packages.
+# The legacy built-in lens table stays separate until its migration is
+# deliberately tested. This generator is pure stdlib, like the stock-list
+# generator, and emits a header rather than a runtime loader.
 file(GLOB SF_LENS_PROFILE_DATA CONFIGURE_DEPENDS
      "${CORE}/gpu/data/lens_profiles/*.json")
 add_custom_command(
@@ -92,7 +93,7 @@ add_custom_command(
           --data-dir "${CORE}/gpu/data/lens_profiles"
   DEPENDS "${CORE}/gpu/tools/gen_lens_profiles.py"
           "${CORE}/gpu/tools/data_lens_profiles.py" ${SF_LENS_PROFILE_DATA}
-  COMMENT "gen_lens_profiles: host lenswright lens/aperture profiles")
+  COMMENT "gen_lens_profiles: host lenswright lens/family/aperture profiles")
 add_custom_target(sf_lens_profiles DEPENDS "${GEN}/lens_profiles_generated.h")
 
 add_custom_command(

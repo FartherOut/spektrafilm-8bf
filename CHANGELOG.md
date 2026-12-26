@@ -20,6 +20,13 @@ plug-in) are documented here. The format follows
   Summicron-M 35 mm f/2 ASPH., with one lens-list item and discrete f/2, f/2.8
   and f/5.6 choices. Aperture selection changes lens-effect fields only; the
   legacy built-in profiles and preset/parameter-block formats are unchanged.
+- **Lenswright family profiles and a searchable lens menu.** Family JSON records
+  contain discrete focal-length variants with complete per-variant charts,
+  provenance and aperture packages. Existing version 1 records remain supported.
+  The lens selector now filters and groups lenswright families by manufacturer,
+  with separate focal-length and aperture dropdowns. The G-CLARON WA 210, 240
+  and 270 mm records are included as one family. No interpolation or
+  extrapolation is performed, and continuous zoom ranges are not covered.
 
 ### Changed
 

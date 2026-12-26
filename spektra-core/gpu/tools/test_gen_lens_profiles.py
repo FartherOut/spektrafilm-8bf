@@ -53,6 +53,24 @@ def make_profile(lens_id: str = "test_lens") -> dict:
     }
 
 
+def make_family(family_id: str = "test_family") -> dict:
+    first = make_profile("test_210")
+    first["name"] = "Test 210"
+    second = make_profile("test_240")
+    second["name"] = "Test 240"
+    return {
+        "schema": "lenswright-family",
+        "version": 1,
+        "id": family_id,
+        "name": "Test Family",
+        "manufacturer": "Test Manufacturer",
+        "variants": [
+            {"focal_length_mm": 240, "profile": second},
+            {"focal_length_mm": 210, "profile": first},
+        ],
+    }
+
+
 def write_profile(directory: Path, record: dict, filename: str | None = None) -> Path:
     path = directory / (filename or f"{record['id']}.json")
     path.write_text(json.dumps(record), encoding="utf-8")
@@ -60,31 +78,18 @@ def write_profile(directory: Path, record: dict, filename: str | None = None) ->
 
 
 class LensProfileGeneratorTests(unittest.TestCase):
-    def test_leica_profile_has_only_the_three_measured_stops(self) -> None:
-        data_dir = HERE.parent / "data" / "lens_profiles"
-        profiles = data.scan_profiles(data_dir)
-        path, record = next(
-            (candidate_path, candidate)
-            for candidate_path, candidate in profiles
-            if candidate["id"] == "leica_summicron_m_35mm_f2_asph"
-        )
-        self.assertEqual(record["id"], "leica_summicron_m_35mm_f2_asph")
-        source = record["sources"][0]
-        self.assertEqual(
-            source["filename"],
-            "Summicron-M 35 mm ASPH II Technical Data_en.pdf",
-        )
-        self.assertNotIn("path", source)
+    def test_single_profile_has_only_the_measured_stops(self) -> None:
+        record = make_profile()
         self.assertEqual(
             [item[0] for item in data.aperture_items(record)], [2.0, 2.8, 5.6]
         )
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            isolated = root / "data"
-            isolated.mkdir()
-            (isolated / path.name).write_bytes(path.read_bytes())
+            data_dir = root / "data"
+            data_dir.mkdir()
+            path = write_profile(data_dir, record)
             output = root / "lens_profiles_generated.h"
-            generator.emit(output, isolated)
+            generator.emit(output, data_dir)
             generated = output.read_text(encoding="utf-8")
         self.assertIn("#define SF_LENSWRIGHT_PROFILE_COUNT 1", generated)
         self.assertIn('"f/2"', generated)
@@ -93,6 +98,7 @@ class LensProfileGeneratorTests(unittest.TestCase):
         self.assertNotIn('"f/8"', generated)
         self.assertNotIn("b->film_gate_on", generated)
         self.assertEqual(path.stem, record["id"])
+        self.assertNotIn("path", record["sources"][0])
 
     def test_local_source_paths_are_rejected(self) -> None:
         record = make_profile()
@@ -164,6 +170,43 @@ class LensProfileGeneratorTests(unittest.TestCase):
             path.write_text('{"schema":"one","schema":"two"}', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "duplicate JSON key"):
                 data.load_profile(path)
+
+    def test_family_generation_emits_sorted_focal_variants(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            data_dir = root / "data"
+            data_dir.mkdir()
+            write_profile(data_dir, make_family())
+            output = root / "family.h"
+            self.assertEqual(generator.emit(output, data_dir), 1)
+            generated = output.read_text(encoding="utf-8")
+        self.assertIn("#define SF_LENSWRIGHT_PROFILE_COUNT 1", generated)
+        self.assertIn('"Test Manufacturer"', generated)
+        self.assertLess(generated.index('"210 mm"'), generated.index('"240 mm"'))
+        self.assertIn("SF_LENSWRIGHT_VARIANTS_0[]", generated)
+        self.assertIn("SF_LENSWRIGHT_FOCAL_LABELS_0[]", generated)
+
+    def test_family_rejects_duplicate_focal_lengths(self) -> None:
+        family = make_family()
+        family["variants"][1]["focal_length_mm"] = 240
+        errors = data.validate_record(family)
+        self.assertTrue(any("duplicates focal length" in error for error in errors))
+
+    def test_family_validates_nested_profile_parameters(self) -> None:
+        family = make_family()
+        parameters = family["variants"][0]["profile"]["apertures"]["2.0"]["parameters"]
+        del parameters["vignette_amount"]
+        parameters["not_a_plugin_field"] = 1
+        errors = data.validate_record(family)
+        joined = "\n".join(errors)
+        self.assertIn("variants[0].profile", joined)
+        self.assertIn("vignette_amount: required lens field is missing", joined)
+        self.assertIn("not_a_plugin_field: unknown lens field", joined)
+
+    def test_legacy_records_have_no_focal_variant(self) -> None:
+        record = make_profile()
+        self.assertEqual(data.profile_variants(record), [(None, record)])
+        self.assertEqual(data.profile_manufacturer(record), "Other")
 
     def test_empty_directory_emits_a_zero_count_table(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

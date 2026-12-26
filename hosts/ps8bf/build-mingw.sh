@@ -33,8 +33,9 @@ RC=x86_64-w64-mingw32-windres
 # data (the same profiles the GPU profile-curve tables are built from), so the
 # dropdown offers exactly the stocks the GPU renderer can render. Pure stdlib.
 python3 "$core/gpu/tools/gen_stock_lists.py" "$gen/stock_lists.h"
-# Lenswright's one-JSON-per-lens records become the host's compiled
-# lens/aperture tables. Pure stdlib; the legacy built-in lens table is unchanged.
+# Lenswright's single-lens and discrete-family records become the host's compiled
+# lens/family/aperture tables. Pure stdlib; the legacy built-in lens table is
+# unchanged.
 python3 "$core/gpu/tools/gen_lens_profiles.py" "$gen/lens_profiles_generated.h" \
   --data-dir "$core/gpu/data/lens_profiles"
 python3 "$here/tools/gen_pipl.py" "$here/res/pipl.bin"
