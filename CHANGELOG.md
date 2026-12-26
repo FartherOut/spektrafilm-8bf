@@ -9,6 +9,11 @@ plug-in) are documented here. The format follows
 
 ### Added
 
+- **Athanor 2027 as an RGB-to-raw choice.** The dropdown now offers Athanor
+  2027 (Paulo Cunha Martins / Alchemy Color) alongside Hanatos, Mallett and
+  Arctic. It uses the shared D65 reflectance response path with its own
+  build-generated, embedded LUT; Hanatos 2026 remains the default. The table is
+  vendored under CC BY-SA 4.0 with attribution and provenance notices.
 - **JSON-driven lens profiles with exact aperture steps.** Lenswright profiles
   can be copied into `spektra-core/gpu/data/lens_profiles/` and are compiled into
   the host by a validated build-time generator. The first entry is the Leica

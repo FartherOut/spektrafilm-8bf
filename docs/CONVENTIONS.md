@@ -84,9 +84,10 @@ the disable covers that declaration only and cannot leak.
 ## Data
 
 - Anything the **build reads** is vendored into the tree: the film and paper
-  profiles at `spektra-core/gpu/data/spektrafilm/` and the Arctic2026 LUT at
-  `spektra-core/gpu/data/arctic2026beta04/`, both committed as-is with a
-  provenance README. Never hand-edit them; a new stock is picked up
+  profiles at `spektra-core/gpu/data/spektrafilm/`, the Arctic2026 LUT at
+  `spektra-core/gpu/data/arctic2026beta04/`, and the Athanor2027 LUT at
+  `spektra-core/gpu/data/athanor2027/`, each committed as-is with a provenance
+  README. Never hand-edit them; a new stock is picked up
   automatically once its profile JSON is in the tree: the dropdowns, the
   renderer's profile tables and the parameter bridge all derive from the one
   `tools/data_stock_lists.py` scan of that directory, so there is no list

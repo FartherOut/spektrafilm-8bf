@@ -15,7 +15,7 @@ shader compiler and no scientific Python stack.
 | `SpektraOutputGamutCompression.f32` | `SpektraOutputGamutCompression.f32` | `spektra-core/gpu/tools/generate_profile_curves.py` |
 
 The spectra LUTs (`SpektraArctic2026Spectra.f32`,
-`SpektraHanatos2025Spectra.f32`) are deliberately **not** here: they are
+`SpektraAthanor2027Spectra.f32`, `SpektraHanatos2025Spectra.f32`) are deliberately **not** here: they are
 generated at build time by `generate_profile_curves.py` from the vendored data
 (into the build tree, never committed), and `gen_gpu_assets.py` embeds them
 directly as their own assets. The earlier scheme that served the Hanatos LUT

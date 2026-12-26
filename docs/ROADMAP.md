@@ -251,8 +251,8 @@ Affinity*.
 - Output: **none in the plugin** — process in the document working space; Affinity handles
   sRGB / Adobe RGB / Display P3 delivery (Display P3 is wide-gamut *SDR*, not HDR).
 - Film: stock, film format, push/pull (Standard; Experimental disabled), exposure EV,
-  film gamma, **auto exposure + meter**, RGB→raw (Hanatos 2026 / 2025 / Mallett 2019 —
-  all three are available from the OFX data pack; 2026 is the OFX default),
+  film gamma, **auto exposure + meter**, RGB→raw (Hanatos 2026 / 2025 / Mallett 2019 /
+  Arctic 2026 / Athanor 2027 — Hanatos 2026 is the default),
   **negative bleach bypass**, **leuco-cyan coupling**.
 - Print: paper, print timing (Filtered Enlarger), print push/pull, **print bleach
   bypass**, exposure EV, print gamma, **shadow/highlight shape**, **C/M/Y filtration**,
@@ -295,7 +295,7 @@ not the video/delivery surface.
   - `SpektraAppRenderParams` (the full ~200-field parameter struct),
   - `SpektraRendererCreate/Destroy/Render`.
   This is the **ideal host seam** and should be reused verbatim as our core's ABI.
-- **Parameter surface is large** (`src/SpektraParameters.h`): process modes, RGB→raw methods (Hanatos 2026/2025, Mallett 2019), ~26 color spaces, HDR output (PQ/HLG, nits), print timing (filtered enlarger vs APD printer density), camera UV/IR filters, push/pull, bleach bypass, leuco cyan, enlarger filters C/M/Y, enlarger scale/offset, preflash, printer lights, **DIR couplers** (14 params), **grain** (3 models: Preview/Production/Synthesis, ~40 params), **halation** (scatter + halation + highlight boost), **camera & print diffusion** (4 filter families), **scanner** (MTF, unsharp, glare) and **scanner color correction**, **color adaptation** flags.
+- **Parameter surface is large** (`src/SpektraParameters.h`): process modes, RGB→raw methods (Hanatos 2026/2025, Mallett 2019, Arctic 2026, Athanor 2027), ~26 color spaces, HDR output (PQ/HLG, nits), print timing (filtered enlarger vs APD printer density), camera UV/IR filters, push/pull, bleach bypass, leuco cyan, enlarger filters C/M/Y, enlarger scale/offset, preflash, printer lights, **DIR couplers** (14 params), **grain** (3 models: Preview/Production/Synthesis, ~40 params), **halation** (scatter + halation + highlight boost), **camera & print diffusion** (4 filter families), **scanner** (MTF, unsharp, glare) and **scanner color correction**, **color adaptation** flags.
 - **Build-time data pipeline**: `tools/generate_profile_curves.py` (+ `tools/ofx_stock_lists.py`) reads `Resources/data` and emits generated C++ tables and `.f32` LUTs (`SpektraGeneratedProfileCurves.cpp`, `SpektraHanatos2025Spectra.f32`, `SpektraOutputGamutCompression.f32`). Python deps: `numpy`, `scipy`, `colour-science`. CMake even ships **parity/perf/evaluation harnesses** (macOS Metal + a `SpektraVulkanCopyHarness` on Windows) — reuse these as the parity oracle.
 - **Data**: `Resources/data` ≈ 22 MB — profile JSON (~204 KB each; 5.7 MB current + 5.7 MB archive), filter database (168 KB), LUTs (9.8 MB incl. Hanatos `irradiance_xy_tc.npy` 5.7 MB + `.lut` 4.1 MB).
 - Note: upstream expects to live at `OFX/SpektraFilm` inside the spektrafilm repo and use `../../.venv`. The local copy lives at `upstream/spektrafilm-ofx` (next to the Python reference at `upstream/spektrafilm`).

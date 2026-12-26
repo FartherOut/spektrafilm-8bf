@@ -52,7 +52,8 @@ At configure/build time the scripts derive everything the DLL carries:
    tables) and `gen_ofx_stock_order.py` -> `sf_ofx_stock_order.h` (the
    parameter bridge's name-based stock mapping).
 2. `spektra-core/gpu/tools/generate_profile_curves.py` -> the profile-curve
-   tables and the two spectra LUTs (Arctic 2026 beta, Hanatos), as float32.
+   tables and the three spectra LUTs (Arctic 2026 beta, Athanor 2027, Hanatos),
+   as float32.
 3. `spektra-core/gpu/tools/gen_gpu_assets.py` -> `gpu_asset_ids.h` +
    `gpu_assets.rc`, embedding the committed SPIR-V shader modules, the
    generated profile curves and LUTs, and the output-gamut LUT

@@ -83,6 +83,7 @@ so the generator no longer references them at all.
 
 `generate_profile_curves.py` reads this tree through `SPEKTRAFILM_DATA_DIR` and
 emits the GPU assets (`SpektraGeneratedProfileCurves.cpp`,
-`SpektraGeneratedProfileCounts.h`, `SpektraArctic2026Spectra.f32`, and the Hanatos
-spectra LUT via `--hanatos-output`). The generated `.f32` files are build artefacts
+`SpektraGeneratedProfileCounts.h`, `SpektraArctic2026Spectra.f32`,
+`SpektraAthanor2027Spectra.f32`, and the Hanatos spectra LUT via
+`--hanatos-output`). The generated `.f32` files are build artefacts
 and are not committed, so a stale LUT cannot drift from the data.

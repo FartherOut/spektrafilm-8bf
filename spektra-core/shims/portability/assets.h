@@ -3,7 +3,7 @@
  *
  * The Vulkan renderer's resource provider (hosts/ps8bf/src/sf_gpu_resources.cpp)
  * resolves embedded resources (the SPIR-V shader modules, the output-gamut LUT
- * and the two spectra LUTs) through sf_asset_lookup, which walks the generated
+ * and the three spectra LUTs) through sf_asset_lookup, which walks the generated
  * resource table (spektra-core/gpu/tools/gen_gpu_assets.py) and returns the
  * embedded bytes. The data-pack lookup table this header once described is
  * retired with the CPU render path (item 16); sf_assets/sf_assets_n remain as

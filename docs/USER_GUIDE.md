@@ -153,8 +153,9 @@ those readings mean and what to do when one of them is not what you expect.
   here is what gets used.
 - *RGB to raw*: how the image is converted into film sensitivities internally.
   Leave it on **Hanatos 2026** unless you want to compare: **Hanatos 2025** is
-  the per-profile bandpass, **Mallett 2019** a matrix approximation, and
-  **Arctic 2026 (beta)** a reflectance-based upsampler with warmer skintones.
+  the per-profile bandpass, **Mallett 2019** a matrix approximation,
+  **Arctic 2026 (beta)** a reflectance-based upsampler with warmer skintones,
+  and **Athanor 2027** another D65 reflectance-based upsampler.
 - *Detected profile*: what the plug-in read from your document, and the curve it
   declares.
 - *Colour adaptation*: experimental compression of the input and output colour

@@ -501,8 +501,8 @@ processed negative through generated neutral paper weighting
 (`makeProcessNegativePaperWeights`, `SpektraVulkanRenderer.cpp`) from the
 negative's light, skips the film texture stages (grain, halation, diffusion,
 DIR couplers) and uses its own neutral print weighting; its paper response stays
-on the Hanatos spectra even when Arctic 2026 drives the exposure path (the
-Arctic reflectance LUT has no printer-weight consume path). The old claim that
+on the Hanatos spectra even when Arctic 2026 or Athanor 2027 drives the exposure
+path (neither reflectance LUT has a printer-weight consume path). The old claim that
 Scan negative and Process negative render identically was true only of the
 retired CPU engine; the GPU renderer implements mode 2 as its own path
 (`sf_gpu_params.cpp` maps it straight through).
@@ -510,12 +510,13 @@ retired CPU engine; the GPU renderer implements mode 2 as its own path
 ### RGB→raw method
 
 `rgb_to_raw_method` selects how the linear input RGB is turned into the spectral
-sensitivity the film exposes. Four entries, in combo order: **Hanatos 2025**
+sensitivity the film exposes. Five entries, in combo order: **Hanatos 2025**
 (the per-profile bandpass applied to the camera-filtered sensitivities),
 **Mallett 2019** (a 3×3 matrix on linear sRGB, built from the colour-science
 basis at build time), **Hanatos 2026** (default — the erf4 adaptation window
-folded into the film sensitivities) and **Arctic 2026 (beta)** (the
-reflectance-based upsampler, beta04).
+folded into the film sensitivities), **Arctic 2026 (beta)** (the
+reflectance-based upsampler, beta04), and **Athanor 2027** (the D65
+reflectance-based upsampler by Paulo Cunha Martins / Alchemy Color).
 
 ## Validation status
 
@@ -533,10 +534,11 @@ the most recent update:
       green on Vulkan-less machines; a genuine failure still fails the gate.
 - [x] The headless render test passes on both GPUs of the development machine
       (NVIDIA and AMD), in every mode: copy, full, space, effects, distortion,
-      bokeh, chromatic, coma, swirl and film. It compiles all sixteen GLSL
-      shaders with `glslc` and regenerates the profile curves from the vendored
-      data first, so a shader or data change cannot hide behind a stale
-      artefact.
+      bokeh, chromatic, coma, swirl, film, Athanor print/scan-negative (including
+      saturated probes), and process-negative/Athanor process-negative diagnostics.
+      It compiles all sixteen GLSL shaders with `glslc` and regenerates the profile
+      curves from the vendored data first, so a shader or data change cannot hide
+      behind a stale artefact.
 - [x] The mingw and MSVC builds both report zero warnings and zero errors;
       nothing is suppressed on any route.
 - [x] The shipping import allow-list holds: KERNEL32/USER32/GDI32 only (the

@@ -53,8 +53,9 @@ the SDR still-image subset is the actual port target.
 - Disregard importing all 26 working color spaces - keep the few useful for
   still-image work (already 3; input space management handled upstream).
 - ~~Disregard RGB-to-Raw method selector beyond default Hanatos 2026 path.~~
-  **Revised 2026-10-16:** all three methods are now implemented and exposed
-  (Hanatos 2026 default, Hanatos 2025, Mallett 2019) — see *RGB→raw method*.
+  **Revised 2026-10-16; local additions through 2026-12-26:** all five methods
+  are implemented and exposed (Hanatos 2026 default, Hanatos 2025, Mallett 2019,
+  Arctic 2026, Athanor 2027) — see *RGB→raw method*.
 - Disregard enlarger scale/offset (low value inside an image editor).
 - Grain synthesis is GPU-only; skip for now (see Q1 below).
 - To port: ProcessMode paths beyond print/scan, PrintTimingMode,
@@ -90,7 +91,7 @@ scope.
 |---|---|---|
 | `process` PrintSimulation / ScanNegative / ProcessNegative | Implemented | `process_mode` on the block; mode 2 (ProcessNegative) maps to develop-only in the engine. |
 | `scanNegativeInvert` | Implemented | `scan_negative_invert` on the block; applied at scan. |
-| `rgbToRawMethod` (Hanatos 2026/2025, Mallett 2019) | Implemented | `rgb_to_raw_method` on the block + engine branches; combo `{Hanatos 2025, Mallett 2019, Hanatos 2026}`, default Hanatos 2026 keeps the render byte-identical (see *RGB→raw method* below). |
+| `rgbToRawMethod` (Hanatos 2026/2025, Mallett 2019, Arctic 2026, Athanor 2027) | Implemented | `rgb_to_raw_method` on the block + engine branches; combo `{Hanatos 2025, Mallett 2019, Hanatos 2026, Arctic 2026 (beta), Athanor 2027}`, default Hanatos 2026 keeps the render byte-identical (see *RGB→raw method* below). |
 | `printTiming` (FilteredEnlarger vs APD printer) | Removed (2026-12-14) | The APD print-timing mode and the printer-point controls were removed from the port; the default Filtered Enlarger path is unchanged. |
 | `outputColorSpace` + ICC round-trip | Space-preserving | the engine outputs in the resolved input primaries/white (auto-detected document profile or the manual menu); no user-selectable output gamut. |
 | `outputRole` (SDR/HDR/RCM) | Out of SDR scope | .8bf is SDR-only by design. |
@@ -227,19 +228,21 @@ is also wired, so every engine-backed parameter now has a dialog control.
 
 ## RGB→raw method
 
-Status: **implemented, 2026-10-16.**
+Status: **implemented, 2026-10-16; local Arctic 2026 and Athanor 2027 additions
+through 2026-12-26.**
 
 Source: `upstream/spektrafilm-ofx/src/SpektraVulkanRenderer.cpp`
-(`makeHanatosRawResponse` ~L642, `makeMallettRawMatrix` ~L535) and
+(`makeHanatosRawResponse` ~L642, `makeMallettRawMatrix` ~L535) and the upstream
 `SpektraParameters.h` `RgbToRawMethod { Hanatos2025 = 0, Mallett2019 = 1,
-Hanatos2026 = 2 }`, default `Hanatos2026`.
+Hanatos2026 = 2 }`. The local renderer extends that enum with `Arctic2026 = 3`
+and `Athanor2027 = 4`; default remains `Hanatos2026`.
 
 The engine field is `rgb_to_raw_method` (`sp_chain_params_t`), surfaced as
-`IDC_RGB_TO_RAW_METHOD`. We mirror the OFX **enum order** in the combo labels —
-`{ "Hanatos 2025", "Mallett 2019", "Hanatos 2026" }` — so the combo index equals
-the stored value, unlike the OFX combo which is ordered `{ "Hanatos 2026",
-"Hanatos 2025", "Mallett 2019" }` and maps index → enum. Default index/value 2
-(Hanatos 2026).
+`IDC_RGB_TO_RAW_METHOD`. The local combo mirrors the local enum order —
+`{ "Hanatos 2025", "Mallett 2019", "Hanatos 2026", "Arctic 2026 (beta)",
+"Athanor 2027" }` — so the combo index equals the stored value, unlike the OFX
+combo which is ordered `{ "Hanatos 2026", "Hanatos 2025", "Mallett 2019" }` and
+maps index → enum. Default index/value 2 (Hanatos 2026).
 
 - **Hanatos 2026** (default): the erf4 adaptation window folded into the film
   sensitivities (`sf_sim_build`, guarded by `adaptation_bandwidth`) plus the
@@ -266,12 +269,22 @@ the stored value, unlike the OFX combo which is ordered `{ "Hanatos 2026",
   Opt-in and **pending golden validation** against a Windows OFX capture; the
   input-space matrix uses the engine's CAT16 to D65 (the OFX reference uses CAT02 —
   ~1e-4 difference for non-sRGB input spaces, identical for sRGB index 0).
+- **Arctic 2026 (beta)**: a vendored D65 reflectance table, relit by each film's
+  reference illuminant and integrated against its sensitivity, with D65-adapted
+  input projection and the shared reflectance response path.
+- **Athanor 2027**: Paulo Cunha Martins / Alchemy Color's D65 reflectance table,
+  consumed through that same path with its own embedded LUT. It is opt-in;
+  Hanatos 2026 remains the default. Process-negative paper weighting remains on
+  the Hanatos irradiance table because no printer-weight consume path is defined
+  for either reflectance table.
 
-Because these are **per-profile** fields (like the existing window/surface
-coefficients), no `pack_format` bump is required: the loader accepts additional
-optional profile members, and the Hanatos 2026 default render is unchanged — the
-harness pins it byte-identical to `tools/refrender` and checks each method against
-`refrender` fed the same `sp_params` key.
+The original Hanatos/Mallett settings are **per-profile** fields (like the
+existing window/surface coefficients), so no `pack_format` bump is required: the
+loader accepts additional optional profile members, and the Hanatos 2026 default
+render is unchanged. The Athanor table is vendored separately rather than added
+to a profile. The existing parity harness pins the default render byte-identical
+to `tools/refrender`; the new reflectance methods are covered separately by the
+GPU regression probes, not by treating those probes as calibration input.
 
 ## Detailed blocker notes from the source tree
 

@@ -34,8 +34,9 @@ spektra-core/
     data/                           the single source of truth for the data:
                                     spektrafilm/ (28 profiles + archive, 17
                                     optical filters, Hanatos spectral LUT) and
-                                    arctic2026beta04/ (reflectance data for
-                                    the Arctic 2026 beta RGB->raw method)
+                                    arctic2026beta04/ and athanor2027/
+                                    (reflectance data for the Arctic 2026 beta
+                                    and Athanor 2027 RGB->raw methods)
     tools/                          the generators: profile-curve tables, GPU
                                     assets, stock lists (host + OFX order)
     test/                           Linux smoke tests (vk_smoke, vk_gui_smoke,
@@ -65,6 +66,7 @@ The `.8bf` itself is built from here by `hosts/ps8bf/CMakeLists.txt`
 | renderer interface | `chaert-s/spektrafilm-ofx` | `86476afc` (THIRD-PARTY-NOTICES.md §4) |
 | film/paper data, filters, spectral LUT | `andreavolpato/spektrafilm` via the OFX tree | `gpu/data/spektrafilm/README.md` |
 | Arctic 2026 beta reflectance | `gpu/data/arctic2026beta04/README.md` | — |
+| Athanor 2027 reflectance | `gpu/data/athanor2027/README.md` | `826272ba372b018f3051003bfff7f5e53a2feefe` |
 | stock lists / OFX order | generated from the data (`gpu/tools/`) | — |
 
 Licences: the renderer's own code is GPL-3.0-or-later; the film data is

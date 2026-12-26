@@ -79,7 +79,7 @@ darktable column: **✓** implemented in darktable's spektrafilm module,
 
 | Control | Type | Range / Options (default) | Tier | darktable |
 |---|---|---|---|---|
-| RGB to Raw (`rgbToRawMethod`) | choice | Hanatos 2026 · Hanatos 2025 · Mallett 2019 (**default: 2026**) | F | ~ |
+| RGB to Raw (`rgbToRawMethod`) | choice | Hanatos 2026 · Hanatos 2025 · Mallett 2019 · Arctic 2026 · Athanor 2027 (**default: 2026**) | F | ~ |
 | Stock (`film`) | choice | dynamic: ~dozens of filmstocks from data pack | F | ✓ |
 | Film Format (`filmFormat`) | choice | 8mm · Super 8 · 16mm · Super 16 · 35mm · Super 35 · 65mm · 70mm/IMAX (35) | F | ✓ |
 | Push / Pull Mode (`filmPushPullMode`) | choice | Standard · Experimental | F | ✗ |
@@ -295,7 +295,7 @@ descriptor but render **disabled** in the UI.
 | Input colour space | **auto-detect document profile + 26-space manual override** |
 | Output colour space / roles / HDR | disabled (delivery is Affinity's job) |
 | Film: stock, format, push/pull (Std), Exposure EV, Gamma | in |
-| Film: RGB→raw | **in (new)** — engine runs **Hanatos 2026** (default) and the dialog selects **Hanatos 2025 / Mallett 2019** (`rgb_to_raw_method`; Hanatos 2025 needs `tools/merge_bandpass_hanatos2025.py`, Mallett is opt-in pending golden validation) |
+| Film: RGB→raw | **in (new)** — engine runs **Hanatos 2026** (default) and the dialog selects **Hanatos 2025 / Mallett 2019 / Arctic 2026 / Athanor 2027** (`rgb_to_raw_method`; Hanatos 2025 needs `tools/merge_bandpass_hanatos2025.py`, Mallett is opt-in pending golden validation) |
 | Film: auto exposure + meter | **in (new)** |
 | Film: negative bleach bypass, leuco-cyan | **in (new)** |
 | Print: paper, timing (enlarger), push/pull, Exposure EV, Gamma | in |
