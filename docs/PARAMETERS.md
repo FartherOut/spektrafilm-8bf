@@ -192,15 +192,18 @@ carries a **comma** decimal separator. The machinery (`sf_gui_imgui.cpp`):
 
 - `sf_num_txt()` formats with a comma; `sf_slider_text()` draws what a slider
   would have drawn; `sf_numf()` is the comma-aware `InputFloat` wrapper
-  (clamp before write, then display with all its decimals).
+  (clamp before write, then display with its significant digits). Distortion
+  coefficients use `%.6g`, so small values remain visible instead of being
+  rounded to zero by a fixed four-decimal format.
 - Keyboard entry accepts the comma through
   `ImGuiPlatformIO::Platform_LocaleDecimalPoint = ','` - ImGui itself only
-  understands `.`.
+  understands `.`. The numeric fields also accept scientific notation, including
+  exponent markers and signs.
 - Static tooltip strings are written with commas already ("Default 1,000",
   "range 0,50..40,00 um"); dynamic values in inline notes go through
   `sf_num_txt` before display.
-- The value-column width is measured from the literal `"-1,0000"` precisely
-  because numbers carry a comma.
+- The value-column width is measured from both `"-1,0000"` and the scientific
+  form `"-1.85448e-08"`, so long coefficient values are not clipped.
 
 The preset file is the one place a **dot** is mandatory: it is JSON, and a
 host may have called `setlocale()` - see the lifecycle rules above.

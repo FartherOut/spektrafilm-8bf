@@ -531,11 +531,11 @@ static const char *const SF_LEAK_TYPE_LABELS[] = {
  *   label   the longest of the 140 settings labels is 10.6 em in a wide font
  *           ("Auto-detect input profile"; 9.6 em in Liberation Sans, and Segoe
  *           UI, which ships, is narrower still)
- *   value   measured from the widest value any row shows, "-1,0000" (numbers
- *           carry a comma, see sf_num_txt), in the current font -- 3.3 em of
- *           glyphs in a wide font, plus the frame's padding and border, which
- *           is why this is a measurement and not a constant: at the 12 px
- *           fallback font the padding alone is 1.5 em
+ *   value   measured from the widest value any row shows, "-1,0000" or the
+ *           scientific form "-1.85448e-08" (numbers carry a comma, see
+ *           sf_num_txt), in the current font, plus the frame's padding and
+ *           border, which is why this is a measurement and not a constant:
+ *           at the 12 px fallback font the padding alone is 1.5 em
  *   slider  below 4.5 em there is nothing to drag
  *
  * SF_ROW_MIN_EM is what a row needs, from those parts plus the two gaps between
@@ -543,8 +543,8 @@ static const char *const SF_LEAK_TYPE_LABELS[] = {
  * preview pane is asked to give up width. */
 #define SF_LAB_MIN_EM 11.0f
 #define SF_LAB_MAX_EM 12.0f
-#define SF_NUM_MIN_EM 4.0f /* value-column floor; the measurement is usually more */
-#define SF_NUM_WID_EM 4.9f /* what the measurement can grow to, for the row budget */
+#define SF_NUM_MIN_EM 5.0f /* value-column floor; the measurement is usually more */
+#define SF_NUM_WID_EM 7.0f /* what the measurement can grow to, for the row budget */
 #define SF_SL_MIN_EM  4.5f
 #define SF_ROW_MIN_EM (SF_LAB_MIN_EM + SF_NUM_WID_EM + SF_SL_MIN_EM + 1.0f)
 
@@ -559,8 +559,10 @@ static void sf_grid_measure(void)
   g_lab_w = avail * 0.42f;
   if(g_lab_w < em * SF_LAB_MIN_EM) g_lab_w = em * SF_LAB_MIN_EM;
   if(g_lab_w > em * SF_LAB_MAX_EM) g_lab_w = em * SF_LAB_MAX_EM;
-  g_num_w = ImGui::CalcTextSize("-1,0000").x + st.FramePadding.x * 2.0f +
-            st.FrameBorderSize * 2.0f;
+  const float decimal_w = ImGui::CalcTextSize("-1,0000").x;
+  const float scientific_w = ImGui::CalcTextSize("-1.85448e-08").x;
+  g_num_w = (decimal_w > scientific_w ? decimal_w : scientific_w) +
+            st.FramePadding.x * 2.0f + st.FrameBorderSize * 2.0f;
   if(g_num_w < em * SF_NUM_MIN_EM) g_num_w = em * SF_NUM_MIN_EM;
   g_sl_w = avail - g_lab_w - g_num_w - st.ItemSpacing.x * 2.0f - 4.0f;
   if(g_sl_w < em * SF_SL_MIN_EM) g_sl_w = em * SF_SL_MIN_EM;
@@ -755,7 +757,7 @@ static int sf_numf(const char *label, float *v, const char *fmt,
   static float txt_v = 0.0f;
   static ImGuiID txt_id = 0;
   const ImGuiInputTextFlags flags =
-      (ImGuiInputTextFlags)(ImGuiInputTextFlags_CharsDecimal |
+      (ImGuiInputTextFlags)(ImGuiInputTextFlags_CharsScientific |
                             ImGuiInputTextFlags_AutoSelectAll);
   char fix[64];
   char *end;
@@ -789,7 +791,7 @@ static int sf_numf(const char *label, float *v, const char *fmt,
   ch = (f != *v);
   *v = f;
   txt_v = f;
-  sf_num_txt(txt, sizeof txt, fmt, (double)f); /* show all its decimals */
+  sf_num_txt(txt, sizeof txt, fmt, (double)f); /* show its significant digits */
   return ch;
 }
 
@@ -2700,11 +2702,11 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
          * is greyed out while a profile is selected, and only Custom
          * re-enables them. */
         ImGui::BeginDisabled(b->distortion_on == 0 || c->lens_profile != 0);
-        sf_row_f("K1", &b->distortion_k1, -10.0f, 10.0f, 0.0f, "%.4f",
+        sf_row_f("K1", &b->distortion_k1, -10.0f, 10.0f, 0.0f, "%.6g",
                  "First radial distortion coefficient. Default 0.", &changed);
-        sf_row_f("K2", &b->distortion_k2, -10.0f, 10.0f, 0.0f, "%.4f",
+        sf_row_f("K2", &b->distortion_k2, -10.0f, 10.0f, 0.0f, "%.6g",
                  "Second radial distortion coefficient. Default 0.", &changed);
-        sf_row_f("K3", &b->distortion_k3, -10.0f, 10.0f, 0.0f, "%.4f",
+        sf_row_f("K3", &b->distortion_k3, -10.0f, 10.0f, 0.0f, "%.6g",
                  "Third radial distortion coefficient, the r-sixth term "
                  "that completes the fit to measured lenses. Default 0.",
                  &changed);
@@ -2722,9 +2724,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  "Horizontal scale; 1 is none. Default 1,000.", &changed);
         sf_row_f("Scale Y", &b->distortion_scale_y, 0.01f, 100.0f, 1.0f, "%.3f",
                  "Vertical scale; 1 is none. Default 1,000.", &changed);
-        sf_row_f("Asymmetric X", &b->distortion_ax, -10.0f, 10.0f, 0.0f, "%.4f",
+        sf_row_f("Asymmetric X", &b->distortion_ax, -10.0f, 10.0f, 0.0f, "%.6g",
                  "Asymmetric (decentring) distortion X. Default 0.", &changed);
-        sf_row_f("Asymmetric Y", &b->distortion_ay, -10.0f, 10.0f, 0.0f, "%.4f",
+        sf_row_f("Asymmetric Y", &b->distortion_ay, -10.0f, 10.0f, 0.0f, "%.6g",
                  "Asymmetric (decentring) distortion Y. Default 0.", &changed);
         ImGui::EndDisabled();
         ImGui::PopID();

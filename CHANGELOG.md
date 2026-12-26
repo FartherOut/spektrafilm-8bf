@@ -30,6 +30,11 @@ plug-in) are documented here. The format follows
 
 ### Changed
 
+- **Small distortion coefficients remain visible in the GUI.** K1, K2, K3 and
+  the asymmetric coefficients use six significant digits, with scientific
+  notation where needed. The numeric fields accept exponent input, and the
+  value column is measured for both decimal and scientific forms. Stored
+  parameter values are not rounded or changed by this display fix.
 - **Lens notices are concise and brand-level.** The third-party notice and About
   credits no longer repeat model-specific datasheet titles; exact per-profile
   provenance remains in the JSON records and data README.
