@@ -824,7 +824,7 @@ std::vector<float> makeHanatosRawResponse(
 }
 
 // Mitchell-Netravali bicubic weight (B = C = 1/3), matching the exposure and
-// print-scan shaders' mitchellWeight so the CPU-side Arctic midgray
+// print-scan shaders' mitchellWeight so the CPU-side D65-reflectance midgray
 // normalisation samples the reflectance LUT exactly where the shader will.
 float mitchellWeightCpu(float t) {
   constexpr float B = 1.0f / 3.0f;
@@ -860,10 +860,10 @@ uint32_t safeIndexCpu(int index, uint32_t size) {
   return static_cast<uint32_t>(mirrored);
 }
 
-// Sample the Arctic reflectance LUT (width x height x wavelengthCount, C-order)
+// Sample a D65 reflectance LUT (width x height x wavelengthCount, C-order)
 // at a LUT-space coordinate with the same Mitchell bicubic + symmetric
 // reflection the exposure shader uses, returning the interpolated spectrum.
-std::vector<float> sampleArcticReflectanceCubic(
+std::vector<float> sampleD65ReflectanceCubic(
   const std::vector<float> &reflectance,
   const HanatosSpectraLutInfo &lut,
   float xCoord,
@@ -922,51 +922,55 @@ std::vector<float> sampleArcticReflectanceCubic(
   return spectrum;
 }
 
-// Arctic2026 reflectance consume path (the Python compute_reflectance_tc_lut
-// algorithm): relight the unit-bright reflectance LUT by the film reference
+bool isD65ReflectanceMethod(RgbToRawMethod method) {
+  return method == RgbToRawMethod::Arctic2026 || method == RgbToRawMethod::Athanor2027;
+}
+
+// Shared D65 reflectance consume path for Arctic2026 and Athanor2027: relight
+// the unit-bright reflectance LUT by the film reference
 // illuminant, integrate against the film sensitivity, then midgray-normalise
 // per channel by the method's own emitted neutral (the reflectance recovered
 // at the D65 scene-white TC, relit and integrated). No UV/IR window, no
 // bandpass. The result feeds the same hanatosRawResponse buffer the shader's
 // generic hanatosRaw() TC lookup reads.
-std::vector<float> makeArcticRawResponse(
+std::vector<float> makeD65ReflectanceRawResponse(
   const ProfileCurveSet &filmCurves,
   const std::vector<float> &linearSensitivity,
-  const std::vector<float> &arcticSpectra,
-  const HanatosSpectraLutInfo &arctic
+  const std::vector<float> &reflectanceSpectra,
+  const HanatosSpectraLutInfo &reflectance
 ) {
-  const size_t responseCount = static_cast<size_t>(arctic.width) * static_cast<size_t>(arctic.height) * 3u;
+  const size_t responseCount = static_cast<size_t>(reflectance.width) * static_cast<size_t>(reflectance.height) * 3u;
   std::vector<float> response(responseCount, 0.0f);
   const size_t expectedSpectra =
-    static_cast<size_t>(arctic.width) *
-    static_cast<size_t>(arctic.height) *
-    static_cast<size_t>(arctic.wavelengthCount);
-  if (arctic.width == 0u ||
-      arctic.height == 0u ||
-      arctic.wavelengthCount == 0u ||
-      arcticSpectra.size() < expectedSpectra ||
-      linearSensitivity.size() < static_cast<size_t>(arctic.wavelengthCount) * 3u ||
+    static_cast<size_t>(reflectance.width) *
+    static_cast<size_t>(reflectance.height) *
+    static_cast<size_t>(reflectance.wavelengthCount);
+  if (reflectance.width == 0u ||
+      reflectance.height == 0u ||
+      reflectance.wavelengthCount == 0u ||
+      reflectanceSpectra.size() < expectedSpectra ||
+      linearSensitivity.size() < static_cast<size_t>(reflectance.wavelengthCount) * 3u ||
       !filmCurves.referenceIlluminantSpectrum) {
     return response;
   }
 
   // Relight + integrate: raw[i,j,c] = sum_l R[i,j,l] * E_ref[l] * S[l,c].
-  for (uint32_t x = 0; x < arctic.width; ++x) {
-    for (uint32_t y = 0; y < arctic.height; ++y) {
+  for (uint32_t x = 0; x < reflectance.width; ++x) {
+    for (uint32_t y = 0; y < reflectance.height; ++y) {
       std::array<float, 3> raw = {0.0f, 0.0f, 0.0f};
       const size_t spectraOffset =
-        (static_cast<size_t>(x) * static_cast<size_t>(arctic.height) + static_cast<size_t>(y)) *
-        static_cast<size_t>(arctic.wavelengthCount);
-      for (uint32_t wavelength = 0; wavelength < arctic.wavelengthCount; ++wavelength) {
+        (static_cast<size_t>(x) * static_cast<size_t>(reflectance.height) + static_cast<size_t>(y)) *
+        static_cast<size_t>(reflectance.wavelengthCount);
+      for (uint32_t wavelength = 0; wavelength < reflectance.wavelengthCount; ++wavelength) {
         const float relit =
-          arcticSpectra[spectraOffset + wavelength] * filmCurves.referenceIlluminantSpectrum[wavelength];
+          reflectanceSpectra[spectraOffset + wavelength] * filmCurves.referenceIlluminantSpectrum[wavelength];
         const uint32_t sensitivityOffset = wavelength * 3u;
         raw[0] += relit * linearSensitivity[sensitivityOffset];
         raw[1] += relit * linearSensitivity[sensitivityOffset + 1u];
         raw[2] += relit * linearSensitivity[sensitivityOffset + 2u];
       }
       const size_t responseOffset =
-        (static_cast<size_t>(x) * static_cast<size_t>(arctic.height) + static_cast<size_t>(y)) * 3u;
+        (static_cast<size_t>(x) * static_cast<size_t>(reflectance.height) + static_cast<size_t>(y)) * 3u;
       response[responseOffset] = raw[0];
       response[responseOffset + 1u] = raw[1];
       response[responseOffset + 2u] = raw[2];
@@ -982,12 +986,12 @@ std::vector<float> makeArcticRawResponse(
   if (d65xy) {
     const float tx = std::clamp((1.0f - d65xy[0]) * (1.0f - d65xy[0]), 0.0f, 1.0f);
     const float ty = std::clamp(d65xy[1] / std::max(1.0f - d65xy[0], 1.0e-10f), 0.0f, 1.0f);
-    const float xCoord = tx * static_cast<float>(arctic.width - 1u);
-    const float yCoord = ty * static_cast<float>(arctic.height - 1u);
+    const float xCoord = tx * static_cast<float>(reflectance.width - 1u);
+    const float yCoord = ty * static_cast<float>(reflectance.height - 1u);
     const std::vector<float> neutralReflectance =
-      sampleArcticReflectanceCubic(arcticSpectra, arctic, xCoord, yCoord);
+      sampleD65ReflectanceCubic(reflectanceSpectra, reflectance, xCoord, yCoord);
     std::array<float, 3> rawNeutral = {0.0f, 0.0f, 0.0f};
-    for (uint32_t wavelength = 0; wavelength < arctic.wavelengthCount; ++wavelength) {
+    for (uint32_t wavelength = 0; wavelength < reflectance.wavelengthCount; ++wavelength) {
       const float relit =
         neutralReflectance[wavelength] * filmCurves.referenceIlluminantSpectrum[wavelength];
       const uint32_t sensitivityOffset = wavelength * 3u;
@@ -1205,22 +1209,23 @@ std::vector<float> makeHanatosRawResponsePair(
   return packed;
 }
 
-// Arctic2026 counterpart of makeHanatosRawResponsePair: the reflectance
+// D65 reflectance counterpart of makeHanatosRawResponsePair: the shared
 // consume path plus the input-gamut-compression remap. The remap is centred on
-// the D65 scene white (the Arctic LUT is recovered under D65 and the runtime
-// projects under the scene illuminant), not the film reference illuminant.
-std::vector<float> makeArcticRawResponsePair(
+// the D65 scene white (both reflectance LUTs are recovered under D65 and the
+// runtime projects under the scene illuminant), not the film reference
+// illuminant.
+std::vector<float> makeD65ReflectanceRawResponsePair(
   const ProfileCurveSet &filmCurves,
   const std::vector<float> &linearSensitivity,
-  const std::vector<float> &arcticSpectra,
-  const HanatosSpectraLutInfo &arctic
+  const std::vector<float> &reflectanceSpectra,
+  const HanatosSpectraLutInfo &reflectance
 ) {
-  std::vector<float> response = makeArcticRawResponse(filmCurves, linearSensitivity, arcticSpectra, arctic);
+  std::vector<float> response = makeD65ReflectanceRawResponse(filmCurves, linearSensitivity, reflectanceSpectra, reflectance);
   const float *d65xy = d65WhiteXy();
   const std::array<float, 2> whiteXy = d65xy ? std::array<float, 2>{d65xy[0], d65xy[1]}
                                              : filmReferenceIlluminantXy(filmCurves);
   std::vector<float> compressed =
-    remapHanatosResponseForInputGamutCompression(filmCurves, response, arctic, whiteXy);
+    remapHanatosResponseForInputGamutCompression(filmCurves, response, reflectance, whiteXy);
   std::vector<float> packed;
   packed.reserve((response.size() + compressed.size()) / 3u * 4u);
   const auto appendPacked = [&](const std::vector<float> &source) {
@@ -3601,6 +3606,7 @@ struct VulkanRenderer::Impl {
   StaticFilmResources staticFilm;
   std::vector<float> hanatosSpectraData;
   std::vector<float> arcticSpectraData;
+  std::vector<float> athanorSpectraData;
   static std::mutex transientRegistryMutex;
   static std::vector<Impl *> transientRegistry;
   static uint64_t transientUseClock;
@@ -3770,7 +3776,7 @@ struct VulkanRenderer::Impl {
   bool uploadStaticBuffer(ScratchBuffer &scratch, const void *data, VkDeviceSize size, const char *name);
   bool copyBufferImmediate(VkBuffer source, VkBuffer destination, VkDeviceSize size, const char *name);
   bool loadHanatosSpectraData();
-  bool loadArcticSpectraData();
+  bool loadReflectanceSpectraData(RgbToRawMethod method);
   bool loadOutputGamutCompressionData();
   bool prepareStaticFilmResources(const RenderParams &params, bool includePrintScanResources, bool includeGrainResources);
   bool ensureCopyFrameResources();
@@ -4661,20 +4667,35 @@ bool VulkanRenderer::Impl::loadHanatosSpectraData() {
   return true;
 }
 
-bool VulkanRenderer::Impl::loadArcticSpectraData() {
+bool VulkanRenderer::Impl::loadReflectanceSpectraData(RgbToRawMethod method) {
+  std::vector<float> *spectraData = nullptr;
+  const char *resourceName = nullptr;
+  switch (method) {
+    case RgbToRawMethod::Arctic2026:
+      spectraData = &arcticSpectraData;
+      resourceName = "SpektraArctic2026Spectra.f32";
+      break;
+    case RgbToRawMethod::Athanor2027:
+      spectraData = &athanorSpectraData;
+      resourceName = "SpektraAthanor2027Spectra.f32";
+      break;
+    default:
+      return true;
+  }
+
   const HanatosSpectraLutInfo &hanatos = hanatosSpectraLutInfo();
   if (hanatos.elementCount == 0u || hanatos.width == 0u || hanatos.height == 0u || hanatos.wavelengthCount == 0u) {
-    lastError = "Generated Arctic spectra LUT metadata is unavailable.";
+    lastError = "Generated reflectance spectra LUT metadata is unavailable.";
     return false;
   }
-  if (arcticSpectraData.size() == hanatos.elementCount) {
+  if (spectraData->size() == hanatos.elementCount) {
     return true;
   }
 
   std::vector<float> data;
   std::string resourceError;
   if (!activeResourceProvider().readFloat(
-    "SpektraArctic2026Spectra.f32",
+    resourceName,
     hanatos.elementCount,
     data,
     resourceError
@@ -4682,7 +4703,7 @@ bool VulkanRenderer::Impl::loadArcticSpectraData() {
     lastError = resourceError;
     return false;
   }
-  arcticSpectraData = std::move(data);
+  *spectraData = std::move(data);
   return true;
 }
 
@@ -4840,16 +4861,17 @@ bool VulkanRenderer::Impl::prepareStaticFilmResources(
     lastError = "Unable to locate generated Hanatos 2026 film adaptation data.";
     return false;
   }
-  if (params.rgbToRawMethod == RgbToRawMethod::Arctic2026 &&
+  const bool usesD65Reflectance = isD65ReflectanceMethod(params.rgbToRawMethod);
+  if (usesD65Reflectance &&
       (!curves->referenceIlluminantSpectrum || !curves->wavelengths)) {
-    lastError = "Unable to locate generated Arctic 2026 film adaptation data.";
+    lastError = "Unable to locate generated D65 reflectance film adaptation data.";
     return false;
   }
   const bool needsHanatos = params.rgbToRawMethod != RgbToRawMethod::Mallett2019;
   if (needsHanatos && !loadHanatosSpectraData()) {
     return false;
   }
-  if (params.rgbToRawMethod == RgbToRawMethod::Arctic2026 && !loadArcticSpectraData()) {
+  if (usesD65Reflectance && !loadReflectanceSpectraData(params.rgbToRawMethod)) {
     return false;
   }
   if (includePrintScanResources && !loadOutputGamutCompressionData()) {
@@ -4897,8 +4919,10 @@ bool VulkanRenderer::Impl::prepareStaticFilmResources(
   const std::array<float, 9> mallettRawMatrix = makeMallettRawMatrix(*curves, filmSensitivityLinear);
   const HanatosSpectraLutInfo &hanatos = hanatosSpectraLutInfo();
   std::vector<float> hanatosRawResponse;
-  if (params.rgbToRawMethod == RgbToRawMethod::Arctic2026) {
-    hanatosRawResponse = makeArcticRawResponsePair(*curves, filmSensitivityLinear, arcticSpectraData, hanatos);
+  if (usesD65Reflectance) {
+    const std::vector<float> &reflectanceSpectra =
+      params.rgbToRawMethod == RgbToRawMethod::Athanor2027 ? athanorSpectraData : arcticSpectraData;
+    hanatosRawResponse = makeD65ReflectanceRawResponsePair(*curves, filmSensitivityLinear, reflectanceSpectra, hanatos);
   } else if (needsHanatos) {
     hanatosRawResponse = makeHanatosRawResponsePair(*curves, filmSensitivityLinear, hanatosSpectraData, hanatos, params.rgbToRawMethod);
   } else {
@@ -4911,9 +4935,10 @@ bool VulkanRenderer::Impl::prepareStaticFilmResources(
   std::vector<float> preflashPaperHanatosResponse(8u, 0.0f);
   // The process-negative paper response integrates the Hanatos irradiance LUT
   // against the printer/scanner weights. It stays on the Hanatos spectra even
-  // when Arctic2026 drives the main exposure path: the Arctic reflectance LUT
-  // has no printer-weight consume path defined yet, so the scan-negative mode
-  // keeps the Hanatos behaviour rather than guessing at a reflectance variant.
+  // when a D65 reflectance method drives the main exposure path: neither the
+  // Arctic nor Athanor reflectance LUT has a printer-weight consume path
+  // defined, so process-negative mode keeps the Hanatos behaviour rather than
+  // guessing at a reflectance variant.
   if (includePrintScanResources) {
     const std::vector<float> paperSensitivityLinear = makeLinearSensitivity(paperCurves->logSensitivity, paperCurves->wavelengthCount);
     const std::vector<float> processNegativePaperWeights = makeProcessNegativePaperWeights(
@@ -4944,13 +4969,14 @@ bool VulkanRenderer::Impl::prepareStaticFilmResources(
   const uint64_t privateBytesBefore = diagnostics.privateScratchAllocationBytes;
   const uint64_t privateCountBefore = diagnostics.privateScratchAllocationCount;
 
-  // Arctic2026 recovers its reflectance LUT under the D65 scene illuminant and
-  // the runtime projects the input under the scene illuminant, so the exposure
-  // and print-scan passes must project through the D65-adapted matrices rather
-  // than the film reference illuminant matrices. The exposure shader is vendored
-  // and reads this one buffer (binding 8), so we swap the buffer contents.
+  // Arctic2026 and Athanor2027 recover their reflectance LUTs under the D65
+  // scene illuminant and the runtime projects the input under the scene
+  // illuminant, so the exposure and print-scan passes must project through the
+  // D65-adapted matrices rather than the film reference illuminant matrices.
+  // The exposure shader is vendored and reads this one buffer (binding 8), so
+  // we swap the buffer contents.
   const float *inputToReferenceXyzData =
-    params.rgbToRawMethod == RgbToRawMethod::Arctic2026 && d65InputToReferenceXyz()
+    usesD65Reflectance && d65InputToReferenceXyz()
       ? d65InputToReferenceXyz()
       : curves->inputToReferenceXyz;
 

@@ -48,9 +48,9 @@ python3 "$core/gpu/tools/gen_ofx_stock_order.py" "$gen/sf_ofx_stock_order.h"
 # scipy and colour-science; point SPEKTRAFILM_GPU_PYTHON at an interpreter that
 # has them (e.g. a venv), the default is python3. The output-gamut LUT is
 # committed under gpu/resources, so it is not regenerated. The generator also
-# emits the two spectra LUTs as float32 files for gen_gpu_assets.py to embed
-# below: the Arctic2026 reflectance LUT from the vendored beta04 data, and the
-# Hanatos spectra LUT from the vendored spectral LUT. (The Hanatos LUT was
+# emits the three spectra LUTs as float32 files for gen_gpu_assets.py to embed
+# below: the Arctic2026 and Athanor2027 reflectance LUTs from their vendored
+# data, and the Hanatos spectra LUT from the vendored spectral LUT. (The Hanatos LUT was
 # previously served from the data pack via decision D4; that mapping is retired
 # as part of the CPU-path restructuring, item 16.) The counts header must sit on
 # the include path for SpektraProfileCurves.h's __has_include to pick it up
@@ -78,18 +78,20 @@ SPEKTRAFILM_DATA_DIR="$ofx_data" "$py" "$core/gpu/tools/generate_profile_curves.
   --output "$gpu_gen/SpektraGeneratedProfileCurves.cpp" \
   --counts-output "$gpu_gen/SpektraGeneratedProfileCounts.h" \
   --arctic-output "$gpu_gen/SpektraArctic2026Spectra.f32" \
+  --athanor-output "$gpu_gen/SpektraAthanor2027Spectra.f32" \
   --hanatos-output "$gpu_gen/SpektraHanatos2025Spectra.f32"
 # The Vulkan renderer's embedded resources (the SPIR-V shader modules under
-# resources/shaders, the output-gamut LUT and the two spectra LUTs). The
+# resources/shaders, the output-gamut LUT and the three spectra LUTs). The
 # shaders and gamut LUT are committed under spektra-core/gpu/resources
 # (generated once on the Linux dev machine; see that directory's README); the
-# Arctic and Hanatos LUTs are generated above, so this step needs no shader
+# Arctic, Athanor and Hanatos LUTs are generated above, so this step needs no shader
 # compiler. gen_gpu_assets.py emits the resource-id table + the .rc; ids start
 # at 4000 (the data pack's 3000-range table is retired with the CPU render path).
-python3 "$core/gpu/tools/gen_gpu_assets.py" \
+"$py" "$core/gpu/tools/gen_gpu_assets.py" \
   --shaders "$core/gpu/resources/shaders" \
   --gamut "$core/gpu/resources/SpektraOutputGamutCompression.f32" \
   --arctic "$gpu_gen/SpektraArctic2026Spectra.f32" \
+  --athanor "$gpu_gen/SpektraAthanor2027Spectra.f32" \
   --hanatos "$gpu_gen/SpektraHanatos2025Spectra.f32" \
   "$gen"
 

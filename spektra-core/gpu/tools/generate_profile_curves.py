@@ -34,6 +34,11 @@ HANATOS_LUT_PATH = DATA_DIR / "luts" / "spectral_upsampling" / "irradiance_xy_tc
 # README and THIRD-PARTY-NOTICES.md section 2a. Converted to float32 at build
 # time and embedded as the SpektraArctic2026Spectra.f32 GPU asset.
 ARCTIC_LUT_PATH = OFX_ROOT / "data" / "arctic2026beta04" / "arctic2026beta04_reflectance_xy_tc.npy"
+# Athanor 2027 reflectance LUT, vendored unmodified under spektra-core/gpu/data
+# (CC BY-SA 4.0, Paulo Cunha Martins - Alchemy Color). See the directory's
+# README, LICENSE-DATA.md and THIRD-PARTY-NOTICES.md. Converted to float32 at
+# build time without clipping and embedded as SpektraAthanor2027Spectra.f32.
+ATHANOR_LUT_PATH = OFX_ROOT / "data" / "athanor2027" / "athanor2027_reflectance_xy_tc.npy"
 TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
@@ -745,13 +750,14 @@ def _emit_color_transforms() -> str:
             _array("color_decode_luts", decode_luts),
             _array("color_encode_luts", encode_luts),
             _array("input_meter_xyz", _input_to_meter_xyz_matrices()),
-            # D65-referred input projection for the Arctic2026 reflectance method:
-            # the LUT is recovered under D65 (manifest scene_illuminant), so the
-            # runtime TC projection must use D65, not the film reference illuminant
-            # baked into the per-film input_to_reference_xyz tables. Film-independent.
+            # D65-referred input projection for the Arctic2026 and Athanor2027
+            # reflectance methods: their LUTs are recovered under D65 (manifest
+            # scene_illuminant), so the runtime TC projection must use D65, not
+            # the film reference illuminant baked into the per-film
+            # input_to_reference_xyz tables. Film-independent.
             _array("d65_input_to_reference_xyz", _input_to_reference_xyz_matrices("D65")),
-            # D65 scene-white chromaticity (xy), used by the Arctic2026 midgray
-            # normalisation: the reflectance LUT is sampled at the scene-white TC to
+            # D65 scene-white chromaticity (xy), used by the shared reflectance
+            # midgray normalisation: the reflectance LUT is sampled at the scene-white TC to
             # recover the neutral the method emits, which the response is divided by.
             _array("d65_white_xy", [[float(v) for v in _illuminant_to_xy("D65")]]),
             "alignas(16) constexpr uint32_t color_transfer_kinds[] = {"
@@ -1154,7 +1160,7 @@ def write_arctic_lut(output: Path) -> None:
     """Convert the vendored Arctic2026 beta04 reflectance LUT from float16 to
     little-endian float32. Same shape contract as the Hanatos LUT (192, 192, 81);
     the payload is the unit-bright reflectance R(lambda) the renderer relights and
-    integrates in makeArcticRawResponse."""
+    integrates in makeD65ReflectanceRawResponse."""
     import numpy as np
 
     if not ARCTIC_LUT_PATH.is_file():
@@ -1165,6 +1171,27 @@ def write_arctic_lut(output: Path) -> None:
     lut = np.load(ARCTIC_LUT_PATH).astype("<f4", copy=False)
     if lut.shape != (192, 192, 81):
         raise ValueError(f"Unexpected Arctic LUT shape {lut.shape}; expected (192, 192, 81).")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(lut.tobytes(order="C"))
+
+
+def write_athanor_lut(output: Path) -> None:
+    """Convert the vendored Athanor 2027 reflectance LUT from float16 to
+    little-endian float32 without clipping. The payload uses the same
+    (192, 192, 81) D65 reflectance contract consumed by the shared renderer
+    path in makeD65ReflectanceRawResponse."""
+    import numpy as np
+
+    if not ATHANOR_LUT_PATH.is_file():
+        raise FileNotFoundError(
+            f"Athanor 2027 LUT not found at {ATHANOR_LUT_PATH}; expected the "
+            "vendored reflectance .npy under spektra-core/gpu/data/athanor2027/."
+        )
+    lut = np.load(ATHANOR_LUT_PATH).astype("<f4", copy=False)
+    if lut.shape != (192, 192, 81):
+        raise ValueError(f"Unexpected Athanor LUT shape {lut.shape}; expected (192, 192, 81).")
+    if not np.all(np.isfinite(lut)) or np.any(lut < 0.0):
+        raise ValueError("Athanor LUT contains non-finite or negative reflectance values.")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(lut.tobytes(order="C"))
 
@@ -1184,6 +1211,7 @@ def main() -> int:
     parser.add_argument("--counts-output", type=Path)
     parser.add_argument("--hanatos-output", type=Path)
     parser.add_argument("--arctic-output", type=Path)
+    parser.add_argument("--athanor-output", type=Path)
     parser.add_argument("--output-gamut-compression-output", type=Path)
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -1199,6 +1227,9 @@ def main() -> int:
     if args.arctic_output:
         write_arctic_lut(args.arctic_output)
         print(f"Wrote {args.arctic_output}")
+    if args.athanor_output:
+        write_athanor_lut(args.athanor_output)
+        print(f"Wrote {args.athanor_output}")
     if args.output_gamut_compression_output:
         write_output_gamut_compression_data(args.output_gamut_compression_output)
         print(f"Wrote {args.output_gamut_compression_output}")

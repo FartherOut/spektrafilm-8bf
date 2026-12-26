@@ -13,6 +13,7 @@
  *   shaders/<Name>.comp.spv          -> gpu/shaders/<Name>.comp.spv
  *   SpektraOutputGamutCompression.f32-> gpu/SpektraOutputGamutCompression.f32
  *   SpektraArctic2026Spectra.f32     -> gpu/SpektraArctic2026Spectra.f32
+ *   SpektraAthanor2027Spectra.f32    -> gpu/SpektraAthanor2027Spectra.f32
  *   SpektraHanatos2025Spectra.f32    -> gpu/SpektraHanatos2025Spectra.f32
  *
  * Every resource is a plain gpu/-prefixed embedded asset served by the generic

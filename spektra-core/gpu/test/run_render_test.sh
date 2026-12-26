@@ -7,13 +7,13 @@
 # It wires together every generated input the renderer needs and runs the test
 # against a real Vulkan ICD:
 #
-#   1. regenerate the profile-curve tables and the two float32 LUTs from the
+#   1. regenerate the profile-curve tables and the four float32 LUTs from the
 #      vendored spektrafilm data (tools/regenerate_profile_curves.sh);
 #   2. compile the GLSL 450 compute shaders to SPIR-V with glslc: the sixteen
 #      under spektra-core/gpu/shaders/ (the ten vendored OFX shaders plus our
 #      own six effects and film-body shaders);
 #   3. assemble the resource directory the renderer's findResourcePath expects
-#      (shaders/*.comp.spv plus the two .f32 LUTs at the root);
+#      (shaders/*.comp.spv plus the four .f32 LUTs at the root);
 #   4. compile the dynamic loader (C), the renderer, the generated profile
 #      curves and the test (C++), and link;
 #   5. run the test against every usable GPU the machine exposes, in turn.
@@ -39,7 +39,7 @@
 # default is python3. See regenerate_profile_curves.sh for the remedy message.
 #
 # Usage:
-#   run_render_test.sh [copy|full|space|effects|distortion|bokeh|chromatic|coma|swirl|tiling|film|processneg]   (default: full)
+#   run_render_test.sh [copy|full|athanor|athanorscanneg|space|effects|distortion|bokeh|chromatic|coma|swirl|tiling|film|processneg|athanorprocessneg]   (default: full)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -63,7 +63,7 @@ for src in "$gpu"/shaders/*.comp; do
 done
 
 # 3. the resource directory is $build itself: shaders/ subdir + LUTs at root
-#    (regenerate_profile_curves.sh already wrote the two .f32 files there).
+#    (regenerate_profile_curves.sh already wrote the four .f32 files there).
 
 # 4. compile + link. VK_NO_PROTOTYPES makes vulkan_core.h omit the vk*
 #    prototypes so sf_vulkan.h's extern PFN globals are the only declarations;

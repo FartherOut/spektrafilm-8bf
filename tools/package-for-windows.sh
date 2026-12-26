@@ -5,8 +5,8 @@
 #
 # The bundle is the tracked tree (`git ls-files`), which is now self-contained:
 # the film/paper profiles, optical filters and spectral LUT the build reads are
-# vendored under spektra-core/gpu/data/spektrafilm/, the Arctic2026 reflectance
-# LUT under spektra-core/gpu/data/arctic2026beta04/, and the committed SPIR-V
+# vendored under spektra-core/gpu/data/spektrafilm/, the Arctic2026 and
+# Athanor2027 reflectance LUTs under spektra-core/gpu/data/, and the committed SPIR-V
 # shader modules the shipping build embeds under spektra-core/gpu/resources/.
 # The two data submodules this script once flattened in are gone (the
 # restructuring, docs/DEVELOPMENT_PLAN.md item 16), so a plain `git clone` on
@@ -135,13 +135,14 @@ for f in hosts/ps8bf/build.ps1 \
   grep -qxF "$f" <<<"$files_only" || { echo "  missing from bundle: $f" >&2; missing=1; }
 done
 # The build reads the vendored spektrafilm data (profiles, filters, spectral
-# LUT), the Arctic2026 reflectance LUT, and the committed SPIR-V shader modules
+# LUT), the Arctic2026 and Athanor2027 reflectance LUTs, and the committed SPIR-V shader modules
 # it embeds. A bundle missing any of these cannot build.
 for tree in spektra-core/gpu/data/spektrafilm/profiles \
             spektra-core/gpu/data/spektrafilm/profiles/archive \
             spektra-core/gpu/data/spektrafilm/filters \
             spektra-core/gpu/data/spektrafilm/luts \
             spektra-core/gpu/data/arctic2026beta04 \
+            spektra-core/gpu/data/athanor2027 \
             spektra-core/gpu/resources/shaders; do
   [ "$(count_files "$tree")" -gt 0 ] \
     || { echo "  missing from bundle: $tree (0 files)" >&2; missing=1; }

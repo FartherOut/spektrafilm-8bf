@@ -474,11 +474,12 @@ static const char *const SF_AUTO_EXPOSURE_METHOD_LABELS[] = { "Centre-weighted",
 #define SF_AUTO_EXPOSURE_METHOD_COUNT 2
 
 /* RGB -> raw, index-aligned with the .8bf enum (0 Hanatos2025, 1 Mallett2019,
- * 2 Hanatos2026, 3 Arctic2026); 2 is the reference default. */
+ * 2 Hanatos2026, 3 Arctic2026, 4 Athanor2027); 2 is the reference default. */
 static const char *const SF_RGB_TO_RAW_METHOD_LABELS[] = {
-  "Hanatos 2025", "Mallett 2019", "Hanatos 2026", "Arctic 2026 (beta)"
+  "Hanatos 2025", "Mallett 2019", "Hanatos 2026", "Arctic 2026 (beta)",
+  "Athanor 2027"
 };
-#define SF_RGB_TO_RAW_METHOD_COUNT 4
+#define SF_RGB_TO_RAW_METHOD_COUNT 5
 
 static const char *const SF_HALATION_PROFILE_LABELS[] = {
   "Stock (film's own)", "Off / none", "Still-film (65 um)",
@@ -1856,8 +1857,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
     sf_row_combo("RGB to raw", &b->rgb_to_raw_method, SF_RGB_TO_RAW_METHOD_LABELS,
                  SF_RGB_TO_RAW_METHOD_COUNT,
                  "Input-to-film conversion method: Hanatos 2026 "
-                 "(reference), Hanatos 2025, Mallett 2019, or Arctic 2026 "
-                 "(beta). Default Hanatos 2026.", &changed);
+                 "(reference), Hanatos 2025, Mallett 2019, Arctic 2026 "
+                 "(beta), or Athanor 2027 (reflectance-based). Default "
+                 "Hanatos 2026.", &changed);
     sf_row_check("Colour adaptation", &b->color_adaptation,
                  "Experimental input and output gamut compression for display "
                  "output. Off keeps the legacy SDR colour pipeline. Default "
@@ -3085,6 +3087,9 @@ static void sf_imgui_about_modal(bool *p_open)
     ImGui::TextWrapped("Arctic 2026 spectral upsampler "
                        "(Andrea Volpato, via spektrafilm)");
     ImGui::Bullet();
+    ImGui::TextWrapped("Athanor 2027 spectral upsampler "
+                       "(Paulo Cunha Martins, Alchemy Color)");
+    ImGui::Bullet();
     ImGui::TextWrapped("Measured lens coefficients (lensfun database)");
     ImGui::Bullet();
     ImGui::TextWrapped("Lenswright lens profiles (FartherOut; manufacturer "
@@ -3106,6 +3111,10 @@ static void sf_imgui_about_modal(bool *p_open)
                        "unmodified. The profiles are CC BY-SA 4.0; the archive "
                        "profiles are a GPL v3.0-era snapshot and the spectral "
                        "LUT is CC BY-SA 4.0.");
+    ImGui::TextWrapped("Athanor 2027 table: Paulo Cunha Martins - Alchemy "
+                       "Color (Athanor 2027), CC BY-SA 4.0; vendored unmodified "
+                       "and converted to float32 at build time. See "
+                       "THIRD-PARTY-NOTICES.md.");
     ImGui::TextWrapped("Lens profiles: lenswright/FartherOut, CC BY-SA 4.0; "
                        "manufacturer brands. See THIRD-PARTY-NOTICES.md for "
                        "attribution and fit limits.");

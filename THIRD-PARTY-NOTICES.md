@@ -41,6 +41,8 @@ listed here.
   <https://creativecommons.org/licenses/by-sa/4.0/>.
 - **colour-science** — build-time spectral tools; BSD-3-Clause; not shipped.
   <https://github.com/colour-science/colour>.
+- **Athanor 2027** — reflectance table, CC BY-SA 4.0; no solver code vendored.
+  <https://github.com/alchemy-color/athanor>.
 
 Other reference-only implementations and published effects references are
 indexed in `SOURCES.md`.
@@ -84,3 +86,12 @@ Copyright 2015-2026 The Khronos Group Inc., is used under the **Apache-2.0**
 option. Its licence texts are retained in
 `spektra-core/third_party/vulkan-headers/LICENSES/`.
 Apache-2.0: <https://www.apache.org/licenses/LICENSE-2.0>.
+
+### Athanor 2027 reflectance LUT — CC BY-SA 4.0
+
+By **Paulo Cunha Martins - Alchemy Color (Athanor 2027)**, © 2024–2026;
+<https://github.com/alchemy-color/athanor>. Vendored unmodified under
+`spektra-core/gpu/data/athanor2027/`; the build converts float16 to float32
+without clipping. The table and adapted data are **CC BY-SA 4.0**:
+<https://creativecommons.org/licenses/by-sa/4.0/>. Upstream notices are retained
+in the data directory; no Athanor solver code is included.

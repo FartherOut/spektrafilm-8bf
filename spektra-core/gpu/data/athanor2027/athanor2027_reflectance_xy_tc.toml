@@ -1,0 +1,16 @@
+identifier = "athanor2027"
+file = "athanor2027_reflectance_xy_tc.npy"
+kind = "reflectance"
+title = "Athanor 2027, Paulo Cunha Martins - Alchemy Color, CC BY-SA 4.0"
+
+[array]
+lut_size = 192
+bands = 81
+spectral_shape = [380, 780, 5]
+dtype = "float16"
+observer = "CIE 1931 2 Degree Standard Observer"
+
+[reflectance]
+scene_illuminant = "D65"
+midgray = 0.184
+bounded = false

@@ -6,10 +6,10 @@
 # The Vulkan renderer (spektra-core/gpu/SpektraVulkanRenderer.cpp) does not read
 # profile data from disk at render time: it calls ~17 functions declared in
 # SpektraProfileCurves.h that the OFX build implements in a generated
-# SpektraGeneratedProfileCurves.cpp, plus two float32 LUTs it loads as resources.
+# SpektraGeneratedProfileCurves.cpp, plus four float32 LUTs it loads as resources.
 # This script runs the vendored generator (tools/generate_profile_curves.py,
 # derived from chaert-s/spektrafilm-ofx) against the vendored spektrafilm data
-# and writes the four artefacts to an output directory.
+# and writes the six artefacts to an output directory.
 #
 # Data source: the vendored spektrafilm data
 # (spektra-core/gpu/data/spektrafilm), NOT our derived pack. The generator reads
@@ -29,10 +29,12 @@
 # Usage:
 #   regenerate_profile_curves.sh [OUTPUT_DIR]
 #
-# OUTPUT_DIR defaults to <repo>/build/gpu. The four artefacts:
+# OUTPUT_DIR defaults to <repo>/build/gpu. The six artefacts:
 #   SpektraGeneratedProfileCurves.cpp   compiled into the GPU path
 #   SpektraGeneratedProfileCounts.h     conditionally included by the header
-#   SpektraHanatos2025Spectra.f32       spectra LUT resource (192x192x81 f32)
+#   SpektraHanatos2025Spectra.f32       Hanatos spectra LUT resource (192x192x81 f32)
+#   SpektraArctic2026Spectra.f32        Arctic reflectance LUT resource (192x192x81 f32)
+#   SpektraAthanor2027Spectra.f32       Athanor reflectance LUT resource (192x192x81 f32)
 #   SpektraOutputGamutCompression.f32   output-gamut LUT resource (26x18 f32)
 set -euo pipefail
 
@@ -73,6 +75,8 @@ export SPEKTRAFILM_DATA_DIR="$ofx_data"
   --output "$out/SpektraGeneratedProfileCurves.cpp" \
   --counts-output "$out/SpektraGeneratedProfileCounts.h" \
   --hanatos-output "$out/SpektraHanatos2025Spectra.f32" \
+  --arctic-output "$out/SpektraArctic2026Spectra.f32" \
+  --athanor-output "$out/SpektraAthanor2027Spectra.f32" \
   --output-gamut-compression-output "$out/SpektraOutputGamutCompression.f32"
 
 echo "regenerate_profile_curves: wrote artefacts to $out"

@@ -13,6 +13,10 @@
  *                     gradient, with default RenderParams. This additionally
  *                     pulls in the generated profile curves, the Hanatos spectra
  *                     LUT and the output-gamut-compression LUT.
+ *   athanor          the same full render with the Athanor2027 reflectance
+ *                     method and its generated LUT selected, including
+ *                     saturated and over-range probes.
+ *   athanorscanneg   the Athanor render through the ScanNegative process path.
  *   space            the space-preserving output path (outputColorSpace ==
  *                     inputColorSpace, as the host bridge sets it), rendered in
  *                     sRGB, Linear Rec709 and ArriLogC4 to cover the analytic
@@ -76,7 +80,7 @@
  * so the GPU path is validated across vendors rather than one card.
  *
  * Resources (the ten vendored OFX .comp.spv plus our own effects .comp.spv
- * under shaders/, and the two .f32 LUTs) are read from
+ * under shaders/, and the four .f32 LUTs) are read from
  * the directory named by SPEKTRAFILM_RESOURCE_DIR, exactly as the renderer's
  * findResourcePath does; the test sets that variable itself when it is not
  * already present. Skips gracefully (exit 0, "SKIP") when no Vulkan loader or
@@ -215,6 +219,24 @@ void makeGradient(std::vector<float> &out, int width, int height) {
   }
 }
 
+/* Put saturated, out-of-locus and over-range probes in the first pixels. The
+ * reflectance methods must remain finite through rim interpolation; these are
+ * regression probes, not colour-accuracy assertions. */
+void applyAthanorProbes(std::vector<float> &source) {
+  const float probes[8][3] = {
+    {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f},
+    {0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 0.0f},
+    {1.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 1.0f},
+    {4.0f, 4.0f, 4.0f}, {0.0f, 0.0f, 0.0f}
+  };
+  for (size_t i = 0; i < 8; ++i) {
+    for (size_t c = 0; c < 3; ++c) {
+      source[i * 4 + c] = probes[i][c];
+    }
+    source[i * 4 + 3] = 1.0f;
+  }
+}
+
 /* A uniform mid-grey RGBA float32 image. The effects test uses this so the
  * baseline render is (near-)uniform and any edge darkening or blacking-out
  * outside the gate is unambiguously the effects pass rather than the input. */
@@ -297,7 +319,11 @@ bool runCopyPath(const char *resourceDir) {
   return true;
 }
 
-bool runFullRender(const char *resourceDir) {
+bool runFullRender(
+  const char *resourceDir,
+  spektrafilm::RgbToRawMethod method = spektrafilm::RgbToRawMethod::Hanatos2026,
+  spektrafilm::ProcessMode process = spektrafilm::ProcessMode::PrintSimulation
+) {
   spektrafilm::VulkanRenderer renderer;
   if (!renderer.isAvailable()) {
     std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
@@ -307,6 +333,9 @@ bool runFullRender(const char *resourceDir) {
   const int width = 64, height = 48;
   std::vector<float> source;
   makeGradient(source, width, height);
+  if (method == spektrafilm::RgbToRawMethod::Athanor2027) {
+    applyAthanorProbes(source);
+  }
   std::vector<float> destination(source.size(), 0.0f);
 
   spektrafilm::ImageView src{};
@@ -332,9 +361,12 @@ bool runFullRender(const char *resourceDir) {
   window.y2 = height;
 
   spektrafilm::RenderParams params; /* defaults */
+  params.rgbToRawMethod = method;
+  params.process = process;
+  const char *renderLabel = process == spektrafilm::ProcessMode::ScanNegative ? "scan-negative" : "full";
   const bool ok = renderer.render(src, dst, window, params, 0.0);
   if (!ok) {
-    std::fprintf(stderr, "full render failed: %s\n", renderer.lastError().c_str());
+    std::fprintf(stderr, "%s render failed: %s\n", renderLabel, renderer.lastError().c_str());
     return false;
   }
 
@@ -347,11 +379,11 @@ bool runFullRender(const char *resourceDir) {
     }
   }
   if (bad != 0) {
-    std::fprintf(stderr, "full render produced %d non-finite components\n", bad);
+    std::fprintf(stderr, "%s render produced %d non-finite components\n", renderLabel, bad);
     return false;
   }
   const auto &diag = renderer.lastDiagnostics();
-  std::printf("full render OK (%dx%d, passes=%llu, uploadBytes=%llu)\n", width, height,
+  std::printf("%s render OK (%dx%d, passes=%llu, uploadBytes=%llu)\n", renderLabel, width, height,
               static_cast<unsigned long long>(diag.passCount),
               static_cast<unsigned long long>(diag.uploadBytes));
   (void)resourceDir;
@@ -363,7 +395,10 @@ bool runFullRender(const char *resourceDir) {
  * output range per channel instead of asserting a target. When
  * SPEKTRAFILM_DUMP_PPM names a file the clamped 8-bit result is written there
  * for eyeballing. */
-bool runProcessNegativeRender(const char *resourceDir) {
+bool runProcessNegativeRender(
+  const char *resourceDir,
+  spektrafilm::RgbToRawMethod method = spektrafilm::RgbToRawMethod::Hanatos2026
+) {
   spektrafilm::VulkanRenderer renderer;
   if (!renderer.isAvailable()) {
     std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
@@ -374,6 +409,9 @@ bool runProcessNegativeRender(const char *resourceDir) {
   const int width = 512, height = 384;
   std::vector<float> source;
   makeGradient(source, width, height);
+  if (method == spektrafilm::RgbToRawMethod::Athanor2027) {
+    applyAthanorProbes(source);
+  }
   std::vector<float> destination(source.size(), 0.0f);
 
   spektrafilm::ImageView src{};
@@ -399,6 +437,7 @@ bool runProcessNegativeRender(const char *resourceDir) {
   window.y2 = height;
 
   spektrafilm::RenderParams params;
+  params.rgbToRawMethod = method;
   params.process = spektrafilm::ProcessMode::ProcessNegative;
   params.inputColorSpace = spektrafilm::ColorSpace::Srgb;
   params.outputColorSpace = spektrafilm::ColorSpace::Srgb;
@@ -3015,6 +3054,8 @@ bool runComaProbe(const char *resourceDir) {
 int main(int argc, char **argv) {
   const char *mode = (argc > 1) ? argv[1] : "copy";
   const bool full = std::strcmp(mode, "full") == 0;
+  const bool athanor = std::strcmp(mode, "athanor") == 0;
+  const bool athanorScanNeg = std::strcmp(mode, "athanorscanneg") == 0;
   const bool space = std::strcmp(mode, "space") == 0;
   const bool effects = std::strcmp(mode, "effects") == 0;
   const bool distortion = std::strcmp(mode, "distortion") == 0;
@@ -3025,6 +3066,7 @@ int main(int argc, char **argv) {
   const bool tiling = std::strcmp(mode, "tiling") == 0;
   const bool film = std::strcmp(mode, "film") == 0;
   const bool processneg = std::strcmp(mode, "processneg") == 0;
+  const bool athanorProcessNeg = std::strcmp(mode, "athanorprocessneg") == 0;
   const bool grainprobe = std::strcmp(mode, "grainprobe") == 0;
   const bool bokehprobe = std::strcmp(mode, "bokehprobe") == 0;
   const bool comaprobe = std::strcmp(mode, "comaprobe") == 0;
@@ -3065,8 +3107,14 @@ int main(int argc, char **argv) {
   }
 
   bool ok;
-  if (full) {
-    ok = runFullRender(resourceDir);
+  if (full || athanor || athanorScanNeg) {
+    ok = runFullRender(
+      resourceDir,
+      (athanor || athanorScanNeg) ? spektrafilm::RgbToRawMethod::Athanor2027
+                                  : spektrafilm::RgbToRawMethod::Hanatos2026,
+      athanorScanNeg ? spektrafilm::ProcessMode::ScanNegative
+                     : spektrafilm::ProcessMode::PrintSimulation
+    );
   } else if (space) {
     ok = runSpacePreservingRender(resourceDir);
   } else if (effects) {
@@ -3085,8 +3133,12 @@ int main(int argc, char **argv) {
     ok = runTilingConsistencyRender(resourceDir);
   } else if (film) {
     ok = runFilmRender(resourceDir);
-  } else if (processneg) {
-    ok = runProcessNegativeRender(resourceDir);
+  } else if (processneg || athanorProcessNeg) {
+    ok = runProcessNegativeRender(
+      resourceDir,
+      athanorProcessNeg ? spektrafilm::RgbToRawMethod::Athanor2027
+                        : spektrafilm::RgbToRawMethod::Hanatos2026
+    );
   } else if (grainprobe) {
     ok = runGrainProbe(resourceDir);
   } else if (bokehprobe) {

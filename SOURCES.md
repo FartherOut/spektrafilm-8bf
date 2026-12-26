@@ -265,7 +265,12 @@ The Vulkan renderer's film simulation consumes Andrea Volpato's spektrafilm data
 `bandpass_hanatos2025`, 17 optical filter transmission sets and the Hanatos 2025
 spectral upsampling LUT. These are vendored at
 `spektra-core/gpu/data/spektrafilm/` (with a provenance README), following the
-beta04 LUT vendoring under `spektra-core/gpu/data/arctic2026beta04/` as the model.
+beta04 LUT vendoring under `spektra-core/gpu/data/arctic2026beta04/` as the
+model. The Athanor 2027 table and descriptor are separately vendored unmodified
+under `spektra-core/gpu/data/athanor2027/`; its source is Paulo Cunha Martins /
+Alchemy Color's <https://github.com/alchemy-color/athanor> at commit
+`826272ba372b018f3051003bfff7f5e53a2feefe`. Only the table, descriptor and
+upstream notices are vendored, not the Athanor solver code.
 
 Provenance, verified byte-for-byte against `andreavolpato/spektrafilm`: the 28
 top-level profiles, `filters/neutral_print_filters.json` and
