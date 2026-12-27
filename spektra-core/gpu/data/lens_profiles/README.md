@@ -1,9 +1,10 @@
 # Lens profiles
 
 This directory contains the JSON source records for the plug-in's lens library.
-Use one JSON file per single lens or per discrete focal-length family. Records
-use lenswright schema `lenswright-profile` version 1 or `lenswright-family`
-version 1.
+Use one JSON file per single lens or per lens family. A family record contains
+one or more discrete focal-length variants in its `variants` list, each with a
+complete version 1 profile and exact aperture packages. Records use lenswright
+schema `lenswright-profile` version 1 or `lenswright-family` version 1.
 
 ## Add a profile
 
