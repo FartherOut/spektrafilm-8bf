@@ -24,6 +24,13 @@ version 1.
    or extrapolate, and leave effects without sufficient calibrated data neutral.
    Continuous zoom ranges are not covered by the family schema.
 
+   An optional `native_image` object can be placed on a single profile, a family,
+   or an individual variant. It explicitly records the mapping (`frame` or
+   `image_circle`), frame width and height in millimetres, their aspect ratio,
+   and an optional image-circle radius. Image-circle mapping requires a radius.
+   Native fits use the native diagonal or radius and do not infer a format from
+   focal length. Records without this object use the legacy 35 mm mapping.
+
 ## Build and use
 
 The build runs `spektra-core/gpu/tools/gen_lens_profiles.py` and writes

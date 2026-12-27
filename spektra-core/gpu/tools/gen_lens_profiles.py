@@ -32,6 +32,25 @@ from data_lens_profiles import (
     profile_variants,
     scan_profiles,
 )
+from native_image import (
+    NATIVE_FRAME_HEIGHT,
+    NATIVE_FRAME_WIDTH,
+    NATIVE_IMAGE_CIRCLE,
+    NATIVE_IMAGE_MAPPING,
+    NATIVE_IMAGE_ON,
+    default_native_preset_parameters,
+    native_preset_parameters,
+    profile_native_image,
+)
+
+NATIVE_IMAGE_FIELDS = (
+    NATIVE_IMAGE_ON,
+    NATIVE_FRAME_WIDTH,
+    NATIVE_FRAME_HEIGHT,
+    NATIVE_IMAGE_CIRCLE,
+    NATIVE_IMAGE_MAPPING,
+)
+NATIVE_INTEGER_FIELDS = {NATIVE_IMAGE_ON, NATIVE_IMAGE_MAPPING}
 
 
 def c_string(value: str) -> str:
@@ -124,6 +143,10 @@ def emit(out_path: str | Path, data_dir: str | Path) -> int:
         out.write("  const sf_lens_profile_aperture *apertures;\n")
         out.write("  const char *const *aperture_labels;\n")
         out.write("  int aperture_count;\n")
+        out.write("  /* Native coordinates are profile metadata, not aperture parameters. */\n")
+        for field in NATIVE_IMAGE_FIELDS:
+            field_type = "int32_t" if field in NATIVE_INTEGER_FIELDS else "float"
+            out.write(f"  {field_type} {field};\n")
         out.write("};\n\n")
         out.write("struct sf_lens_profile_entry\n{\n")
         out.write("  const char *label;\n")
@@ -174,12 +197,22 @@ def emit(out_path: str | Path, data_dir: str | Path) -> int:
             for variant_index, (focal, variant_profile) in enumerate(variants):
                 aperture_count = len(variant_profile["apertures"])
                 focal_value = 0.0 if focal is None else focal
+                native = profile_native_image(record, variant_profile)
+                native_values = (
+                    native_preset_parameters(native)
+                    if native is not None
+                    else default_native_preset_parameters()
+                )
+                native_initialisers = ", ".join(
+                    cpp_number(native_values[field], integer=field in NATIVE_INTEGER_FIELDS)
+                    for field in NATIVE_IMAGE_FIELDS
+                )
                 out.write(
                     f"  {{ {cpp_number(focal_value, integer=False)}, "
                     f"{c_string(focal_length_label(focal))}, "
                     f"SF_LENSWRIGHT_APERTURES_{family_index}_{variant_index}, "
                     f"SF_LENSWRIGHT_APERTURE_LABELS_{family_index}_{variant_index}, "
-                    f"{aperture_count} }},\n"
+                    f"{aperture_count}, {native_initialisers} }},\n"
                 )
             out.write("};\n\n")
 
@@ -234,6 +267,9 @@ def emit(out_path: str | Path, data_dir: str | Path) -> int:
         for field in LENS_FIELDS:
             out.write(f"    b->{field} = p->{field};\n")
         out.write("  }\n")
+        out.write("  /* Select the complete native-coordinate group, or its legacy default. */\n")
+        for field in NATIVE_IMAGE_FIELDS:
+            out.write(f"  b->{field} = selected->{field};\n")
         out.write("  return 1;\n")
         out.write("}\n")
 

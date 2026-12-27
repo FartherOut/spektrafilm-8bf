@@ -21,6 +21,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from native_image import validate_native_image
+
 PROFILE_SCHEMA = "lenswright-profile"
 PROFILE_VERSION = 1
 FAMILY_SCHEMA = "lenswright-family"
@@ -217,6 +219,10 @@ def validate_profile(record: Any, *, where: str = "profile") -> list[str]:
     if not isinstance(record.get("name"), str) or not record["name"].strip():
         errors.append(f"{where}.name: must be a non-empty string")
     errors.extend(_validate_sources(record.get("sources"), f"{where}.sources"))
+    if "native_image" in record:
+        errors.extend(
+            validate_native_image(record["native_image"], where=f"{where}.native_image")
+        )
 
     apertures = record.get("apertures")
     if not isinstance(apertures, dict) or not apertures:
@@ -270,6 +276,10 @@ def validate_family_profile(record: Any, *, where: str = "family") -> list[str]:
     manufacturer = record.get("manufacturer")
     if not isinstance(manufacturer, str) or not manufacturer.strip():
         errors.append(f"{where}.manufacturer: must be a non-empty string")
+    if "native_image" in record:
+        errors.extend(
+            validate_native_image(record["native_image"], where=f"{where}.native_image")
+        )
 
     variants = record.get("variants")
     if not isinstance(variants, list) or not variants:

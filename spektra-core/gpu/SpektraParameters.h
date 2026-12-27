@@ -325,6 +325,15 @@ struct RenderParams {
   float vignetteCatEye = 0.0f;        /* cat's-eye amount */
   float vignetteEdgeDarkening = 0.0f; /* extra corner darkening */
 
+  /* Optional native-image coordinate mapping, shared by E1 and E2. The
+   * defaults retain the original 36 x 24 mm / 35 mm behaviour. Mapping 0 is a
+   * rectangular native frame; mapping 1 uses the image-circle radius. */
+  bool lensNativeImageEnabled = false;
+  float lensNativeFrameWidthMm = 36.0f;
+  float lensNativeFrameHeightMm = 24.0f;
+  float lensNativeImageCircleRadiusMm = 0.0f;
+  int32_t lensNativeImageMapping = 0;
+
   /* --- Effects family (E2: Lens Distortion) -------------------------------
    * The lens distortion warp runs after the film simulation and before the E1
    * (Film Gate + Vignette) pass: the lens precedes the gate and the vignette.

@@ -382,6 +382,14 @@ void sf_params_init(sf_params_block *b)
   b->film_leak_color_r = 1.0f;
   b->film_leak_color_g = 0.85f;
   b->film_leak_color_b = 0.6f;
+
+  /* Legacy lens coordinates remain the default. Native profiles replace the
+   * complete optional group when they are selected or loaded from a preset. */
+  b->lens_native_image_on = 0;
+  b->lens_native_frame_width_mm = 36.0f;
+  b->lens_native_frame_height_mm = 24.0f;
+  b->lens_native_image_circle_radius_mm = 0.0f;
+  b->lens_native_image_mapping = 0;
 }
 
 int sf_params_validate(const sf_params_block *b)
@@ -756,5 +764,23 @@ int sf_params_validate(const sf_params_block *b)
    * lensfun profiles; the same +/-10 envelope as k1 and k2. */
   if(!(b->distortion_k3 >= -10.0f && b->distortion_k3 <= 10.0f) ||
      !isfinite(b->distortion_k3)) return 137;
+  /* Optional native-image mapping. The complete group is present in every
+   * block, with 35 mm defaults for old records and presets. A version-36 block
+   * written before this group existed has a zeroed reserved tail; it is still
+   * a valid legacy block when native mapping is off. */
+  if(b->lens_native_image_on == 0 && b->lens_native_frame_width_mm == 0.0f &&
+     b->lens_native_frame_height_mm == 0.0f &&
+     b->lens_native_image_circle_radius_mm == 0.0f &&
+     b->lens_native_image_mapping == 0) return 0;
+  if(b->lens_native_image_on < 0 || b->lens_native_image_on > 1) return 139;
+  if(b->lens_native_image_mapping < 0 || b->lens_native_image_mapping > 1) return 140;
+  if(!(b->lens_native_frame_width_mm > 0.0f) ||
+     !isfinite(b->lens_native_frame_width_mm)) return 141;
+  if(!(b->lens_native_frame_height_mm > 0.0f) ||
+     !isfinite(b->lens_native_frame_height_mm)) return 142;
+  if(!(b->lens_native_image_circle_radius_mm >= 0.0f) ||
+     !isfinite(b->lens_native_image_circle_radius_mm)) return 143;
+  if(b->lens_native_image_on && b->lens_native_image_mapping == 1 &&
+     !(b->lens_native_image_circle_radius_mm > 0.0f)) return 144;
   return 0;
 }

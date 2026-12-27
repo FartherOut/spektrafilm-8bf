@@ -208,6 +208,53 @@ class LensProfileGeneratorTests(unittest.TestCase):
         self.assertEqual(data.profile_variants(record), [(None, record)])
         self.assertEqual(data.profile_manufacturer(record), "Other")
 
+    def test_native_geometry_is_emitted_per_variant_and_legacy_defaults_are_explicit(self) -> None:
+        family = make_family()
+        family["native_image"] = {
+            "mapping": "frame",
+            "frame_width_mm": 127.0,
+            "frame_height_mm": 101.6,
+            "aspect_ratio": 1.25,
+            "image_circle_radius_mm": None,
+        }
+        family["variants"][0]["profile"]["native_image"] = {
+            "mapping": "image_circle",
+            "frame_width_mm": 16.0,
+            "frame_height_mm": 9.0,
+            "aspect_ratio": 16.0 / 9.0,
+            "image_circle_radius_mm": 9.0,
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            data_dir = root / "data"
+            data_dir.mkdir()
+            write_profile(data_dir, family)
+            write_profile(data_dir, make_profile("legacy_lens"))
+            output = root / "native.h"
+            generator.emit(output, data_dir)
+            generated = output.read_text(encoding="utf-8")
+        self.assertIn("127.0f", generated)
+        self.assertIn("101.6f", generated)
+        self.assertIn("9.0f", generated)
+        self.assertIn("b->lens_native_image_on = selected->lens_native_image_on", generated)
+        self.assertIn("36.0f", generated)
+        self.assertIn("24.0f", generated)
+
+    def test_native_metadata_validation_is_shared_with_the_generator(self) -> None:
+        record = make_profile()
+        record["native_image"] = {
+            "mapping": "frame",
+            "frame_width_mm": 127.0,
+            "frame_height_mm": 101.6,
+            "aspect_ratio": 1.5,
+            "image_circle_radius_mm": None,
+        }
+        errors = data.validate_profile(record)
+        self.assertTrue(any("aspect_ratio" in error for error in errors))
+        record["native_image"]["mapping"] = ["frame"]
+        errors = data.validate_profile(record)
+        self.assertTrue(any("mapping" in error for error in errors))
+
     def test_empty_directory_emits_a_zero_count_table(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

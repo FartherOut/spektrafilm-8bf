@@ -1506,12 +1506,16 @@ constexpr uint32_t kDefaultVulkanTileHeight = 256u;
  * finite, which the caller reads as unbounded displacement (a near-zero
  * radial denominator). */
 bool distortionMapNormalised(
-  const RenderParams &params, double px, double py, double *sx, double *sy
+  const RenderParams &params, double px, double py, double *sx, double *sy,
+  double nativeScale = 1.0
 ) {
-  const double cx = params.distortionCx;
-  const double cy = params.distortionCy;
-  const double qx = px - cx;
-  const double qy = py - cy;
+  if (!(nativeScale > 0.0) || !std::isfinite(nativeScale)) {
+    return false;
+  }
+  const double cx = params.distortionCx * nativeScale;
+  const double cy = params.distortionCy * nativeScale;
+  const double qx = px * nativeScale - cx;
+  const double qy = py * nativeScale - cy;
 
   /* Nuke radial, matching the shader: R(twist) * S * radial(R(-twist) * q). */
   const double k1 = params.distortionK1;
@@ -1544,8 +1548,8 @@ bool distortionMapNormalised(
 
   const double scaledX = scaleX * rx;
   const double scaledY = scaleY * ry;
-  *sx = cosT * scaledX - sinT * scaledY + cx;
-  *sy = sinT * scaledX + cosT * scaledY + cy;
+  *sx = (cosT * scaledX - sinT * scaledY + cx) / nativeScale;
+  *sy = (sinT * scaledX + cosT * scaledY + cy) / nativeScale;
   return std::isfinite(*sx) && std::isfinite(*sy);
 }
 
@@ -1568,7 +1572,9 @@ uint32_t estimateDistortionWarpRadiusPx(
   /* The world half-extent the shader normalises by: the frame's largest
    * half-dimension, or the gate interior when the gate is the world for the
    * distortion pass. Mirrors the gate fit published to the effects passes. */
-  double halfMax = std::max(fullWidth, fullHeight) * 0.5;
+  double worldHalfW = static_cast<double>(fullWidth) * 0.5;
+  double worldHalfH = static_cast<double>(fullHeight) * 0.5;
+  double halfMax = std::max(worldHalfW, worldHalfH);
   if (params.filmGateEnabled && params.filmGateRatio > 0 &&
       params.filmGateRatio < 10 && params.filmGateAffectDistortion) {
     double ratio = kGateRatios[params.filmGateRatio];
@@ -1589,9 +1595,19 @@ uint32_t estimateDistortionWarpRadiusPx(
     }
     const double padding =
       static_cast<double>(std::clamp(params.filmGatePadding, 0.0f, 0.95f));
-    const double gateHalfW = gateW * (1.0 - padding) * 0.5;
-    const double gateHalfH = gateH * (1.0 - padding) * 0.5;
-    halfMax = std::max(std::max(gateHalfW, gateHalfH), 1e-4);
+    worldHalfW = gateW * (1.0 - padding) * 0.5;
+    worldHalfH = gateH * (1.0 - padding) * 0.5;
+    halfMax = std::max(std::max(worldHalfW, worldHalfH), 1e-4);
+  }
+
+  double nativeScale = 1.0;
+  const bool nativeImage = params.lensNativeImageEnabled &&
+    params.lensNativeFrameWidthMm > 0.0f && params.lensNativeFrameHeightMm > 0.0f &&
+    (params.lensNativeImageMapping == 0 || params.lensNativeImageCircleRadiusMm > 0.0f);
+  if (nativeImage) {
+    /* Both native frame and image-circle fits use the native radial diagonal.
+     * Mirror the shader's output-diagonal to native-domain scale here. */
+    nativeScale = halfMax / std::max(std::hypot(worldHalfW, worldHalfH), 1e-4);
   }
 
   const double frameCentreX = static_cast<double>(fullWidth) * 0.5;
@@ -1608,7 +1624,7 @@ uint32_t estimateDistortionWarpRadiusPx(
         ((static_cast<double>(ix) + 0.5) * fullWidth / kSamples - frameCentreX) / halfMax;
       double sx;
       double sy;
-      if (!distortionMapNormalised(params, px, py, &sx, &sy)) {
+      if (!distortionMapNormalised(params, px, py, &sx, &sy, nativeScale)) {
         return std::max(fullWidth, fullHeight); /* unbounded: collapse to one tile */
       }
       const double dx = (sx - px) * halfMax;
@@ -1971,7 +1987,7 @@ static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kCoreFrameFloatCount = 110u;
 constexpr uint32_t kCoreFrameIntCount = 27u;
-constexpr uint32_t kCoreEffectsParamCount = 78u;
+constexpr uint32_t kCoreEffectsParamCount = 83u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
 constexpr uint32_t kCorePrintDiffusionSetCount = 2u;
@@ -6373,7 +6389,9 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
      * floats so the buffer stays homogeneous. Index 73 is the E2 k3 radial
      * term; indices 74..76 are the film gate world rect (active flag, half
      * width and half height in pixels), so the lens passes can treat the gate
-     * interior as the image area. */
+     * interior as the image area. Indices 78..82 carry optional native-image
+     * geometry: enabled, frame width, frame height, image-circle radius and
+     * mapping (0 frame, 1 image circle). */
     std::array<float, kCoreEffectsParamCount> effectsParams{};
     effectsParams[0] = params.filmGateEnabled ? 1.0f : 0.0f;
     effectsParams[1] = static_cast<float>(params.filmGateRatio);
@@ -6490,6 +6508,12 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
         effectsParams[76] = gateH * (1.0f - padding) * 0.5f;
       }
     }
+
+    effectsParams[78] = params.lensNativeImageEnabled ? 1.0f : 0.0f;
+    effectsParams[79] = params.lensNativeFrameWidthMm;
+    effectsParams[80] = params.lensNativeFrameHeightMm;
+    effectsParams[81] = params.lensNativeImageCircleRadiusMm;
+    effectsParams[82] = static_cast<float>(params.lensNativeImageMapping);
 
     if (!coreFrame.effectsParams.mapped) {
       lastError = "Vulkan effects parameter buffer is not mapped.";

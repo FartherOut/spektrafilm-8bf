@@ -402,6 +402,12 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->vignetteCatEye = b->vignette_cat_eye;
   out->vignetteEdgeDarkening = b->vignette_edge_darkening;
 
+  out->lensNativeImageEnabled = b->lens_native_image_on != 0;
+  out->lensNativeFrameWidthMm = b->lens_native_frame_width_mm;
+  out->lensNativeFrameHeightMm = b->lens_native_frame_height_mm;
+  out->lensNativeImageCircleRadiusMm = b->lens_native_image_circle_radius_mm;
+  out->lensNativeImageMapping = b->lens_native_image_mapping;
+
   /* --- effects family (E2: lens distortion) --------------------------------
    * Defaults off, so an unedited block renders exactly as before. The warp
    * runs before the E1 pass; the model fields are passed straight through,

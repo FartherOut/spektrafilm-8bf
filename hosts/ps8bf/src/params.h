@@ -355,8 +355,16 @@ typedef struct sf_params_block
   float film_leak_color_g;
   float film_leak_color_b;
 
+  /* Optional native-image coordinate mapping. These fields occupy the old
+   * reserved tail, so the block size and version stay stable. Zero/36/24/0/0
+   * is the legacy 35 mm behaviour; native profiles set the complete group. */
+  int32_t lens_native_image_on;
+  float lens_native_frame_width_mm;
+  float lens_native_frame_height_mm;
+  float lens_native_image_circle_radius_mm;
+  int32_t lens_native_image_mapping; /* 0 frame, 1 image circle */
   /* pad to a fixed, stable size */
-  uint8_t reserved[60];
+  uint8_t reserved[40];
 } sf_params_block;
 
 /* Fill *b with the shared defaults (film/paper indices resolved from

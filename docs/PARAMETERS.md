@@ -156,6 +156,11 @@ three never pass a slider, which is why one clamp is not enough.
    | 120-125 | F1 light leaks: flag; amount 0..1; type 0..6; colour r/g/b 0..1 (the tint over the seed-driven palette) |
    | 137 | E2 `distortion_k3` -10..10, finite (the r^6 radial term; the same envelope as k1/k2) |
    | 138 | E6 astigmatism: `astig_strength` 0..1, finite (the tangential stretch of the off-axis blur) |
+   | 139-144 | optional native-image geometry: enabled/mapping 0/1, positive frame dimensions, non-negative circle radius, and a radius for image-circle mapping |
+
+   The five native-image fields occupy the old reserved tail, so the block size
+   and version remain unchanged. A zeroed tail from an older block is accepted
+   as legacy 35 mm mapping; current defaults use 36 x 24 mm with mapping off.
 
    Codes 40-43 are reused: the enlarger fields (scale, offsets) share codes
    with the halation and blur-scale checks, which is why codes are documented

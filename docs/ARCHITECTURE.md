@@ -144,8 +144,9 @@ clipboard. `sf_params_validate()` rejects anything out of range with a distinct
 code (see `docs/PARAMETERS.md`); `sf_gpu_params.cpp` maps it onto the
 renderer's `RenderParams` by stock name, enum and field. The film-body fields
 and the later additions (k3, the fitted gate extents, the astigmatic stretch)
-travel in `effectsParams` (float buffer slots 66-77, `kCoreEffectsParamCount`
-78); seeds are unvalidated. Presets (`preset.c`) are hand-editable JSON
+travel in `effectsParams` (float buffer slots 66-77). Optional native-image
+geometry occupies slots 78-82, so `kCoreEffectsParamCount` is 83; seeds are
+unvalidated. Presets (`preset.c`) are hand-editable JSON
 written field-by-field through an offset table, in the shortest decimal form
 that reads back bit-exact, always dot-separated regardless of locale, and they
 never carry the input colour space or transfer curve (the session owns those).

@@ -26,7 +26,10 @@
   X(chromatic_aberration_mix) X(coma_on) X(coma_amount) X(coma_field_power) \
   X(coma_onset) X(coma_orientation) X(coma_tangential_spread) \
   X(coma_rgb_scale) X(coma_shared_pupil) X(coma_radius) X(coma_mix) \
-  X(swirl_on) X(swirl_strength) X(astig_strength)
+  X(swirl_on) X(swirl_strength) X(astig_strength) \
+  X(lens_native_image_on) X(lens_native_frame_width_mm) \
+  X(lens_native_frame_height_mm) X(lens_native_image_circle_radius_mm) \
+  X(lens_native_image_mapping)
 
 static int failures = 0;
 
@@ -73,6 +76,17 @@ static void check_applied_values(const sf_params_block &block,
   CHECK(block.distortion_k1 == expected.distortion_k1);
   CHECK(block.bokeh_radius == expected.bokeh_radius);
   CHECK(block.chromatic_aberration_mix == expected.chromatic_aberration_mix);
+}
+
+static void check_applied_native(const sf_params_block &block,
+                                 const sf_lens_profile_variant &expected)
+{
+  CHECK(block.lens_native_image_on == expected.lens_native_image_on);
+  CHECK(block.lens_native_frame_width_mm == expected.lens_native_frame_width_mm);
+  CHECK(block.lens_native_frame_height_mm == expected.lens_native_frame_height_mm);
+  CHECK(block.lens_native_image_circle_radius_mm ==
+        expected.lens_native_image_circle_radius_mm);
+  CHECK(block.lens_native_image_mapping == expected.lens_native_image_mapping);
 }
 
 int main()
@@ -133,10 +147,16 @@ int main()
   block.film_gate_affect_distortion = 0;
   block.film_leaks_on = 1;
   block.scan_mtf50_lpmm = 12.5f;
+  block.lens_native_image_on = 1;
+  block.lens_native_frame_width_mm = 1.0f;
+  block.lens_native_frame_height_mm = 1.0f;
+  block.lens_native_image_circle_radius_mm = 1.0f;
+  block.lens_native_image_mapping = 1;
   const sf_params_block original = block;
 
   CHECK(sf_apply_lenswright_profile(&block, profile_index, variant, aperture) == 1);
   check_applied_values(block, entry->variants[variant].apertures[aperture].values);
+  check_applied_native(block, entry->variants[variant]);
   check_non_lens_bytes(original, block);
 
   if(entry->variants[variant].aperture_count > 1)
@@ -145,6 +165,7 @@ int main()
     aperture = 1;
     CHECK(sf_apply_lenswright_profile(&block, profile_index, variant, aperture) == 1);
     check_applied_values(block, entry->variants[variant].apertures[aperture].values);
+    check_applied_native(block, entry->variants[variant]);
     check_non_lens_bytes(before, block);
   }
 
@@ -155,6 +176,7 @@ int main()
     aperture = 0;
     CHECK(sf_apply_lenswright_profile(&block, profile_index, variant, aperture) == 1);
     check_applied_values(block, entry->variants[variant].apertures[aperture].values);
+    check_applied_native(block, entry->variants[variant]);
     check_non_lens_bytes(before, block);
   }
 

@@ -57,6 +57,11 @@ const uint kFilmGateAffectDistortion = 7u;
 const uint kGateWorldActive = 74u;
 const uint kGateWorldHalfW = 75u;
 const uint kGateWorldHalfH = 76u;
+const uint kLensNativeImageEnabled = 78u;
+const uint kLensNativeFrameWidth = 79u;
+const uint kLensNativeFrameHeight = 80u;
+const uint kLensNativeImageCircle = 81u;
+const uint kLensNativeImageMapping = 82u;
 
 layout(std430, binding = 0) buffer DestinationPixels {
   vec4 destinationPixels[];
@@ -202,7 +207,8 @@ void main() {
   const uvec2 fullPixel = gid + uvec2(params.tileOriginX, params.tileOriginY);
   const vec2 fullSize = vec2(params.fullWidth, params.fullHeight);
   const vec2 frameCentre = fullSize * 0.5;
-  float halfMax = max(fullSize.x, fullSize.y) * 0.5;
+  vec2 worldHalf = fullSize * 0.5;
+  float halfMax = max(worldHalf.x, worldHalf.y);
 
   /* The gate as the world: with a valid gate ratio and affect-Distortion on,
    * the warp is centred on the gate interior and scaled to it, so the gate
@@ -210,14 +216,28 @@ void main() {
    * centred on the frame, so only the scale changes; the user centre c stays
    * an offset in the same normalised units. */
   if (f(kGateWorldActive) > 0.5 && f(kFilmGateAffectDistortion) > 0.5) {
-    halfMax = max(max(f(kGateWorldHalfW), f(kGateWorldHalfH)), 1e-4);
+    worldHalf = vec2(f(kGateWorldHalfW), f(kGateWorldHalfH));
+    halfMax = max(max(worldHalf.x, worldHalf.y), 1e-4);
   }
 
   /* Normalised output position (pixel centre), frame centre at the origin. */
   const vec2 p = (vec2(fullPixel) + 0.5 - frameCentre) / halfMax;
   const vec2 c = vec2(f(kDistortionCx), f(kDistortionCy));
+  const bool nativeImage = f(kLensNativeImageEnabled) > 0.5 &&
+    f(kLensNativeFrameWidth) > 0.0 && f(kLensNativeFrameHeight) > 0.0 &&
+    (f(kLensNativeImageMapping) < 0.5 || f(kLensNativeImageCircle) > 0.0);
 
-  const vec2 sourceNormalised = undistort(p, c);
+  vec2 sourceNormalised;
+  if (nativeImage) {
+    /* Native distortion is fitted on the native diagonal/radius. Map the
+     * output diagonal to that radial domain, apply the inverse lens map, and
+     * map the source back. The legacy branch above remains unchanged. */
+    const float nativeScale = halfMax / max(length(worldHalf), 1e-4);
+    const vec2 sourceNative = undistort(p * nativeScale, c * nativeScale);
+    sourceNormalised = sourceNative / nativeScale;
+  } else {
+    sourceNormalised = undistort(p, c);
+  }
 
   /* Denormalise back to full-frame pixels, then to tile-buffer coordinates. */
   const vec2 sourcePixel = sourceNormalised * halfMax + frameCentre;

@@ -492,7 +492,8 @@ truth shared by the GUI, the host-persisted Handle, presets and the clipboard.
 `docs/PARAMETERS.md`); `sf_gpu_params.cpp` maps it onto the renderer's
 `RenderParams`. The film-body fields and the later additions (k3, the fitted
 gate extents, the astigmatic stretch) live in `effectsParams` (float buffer
-slots 66-77, `kCoreEffectsParamCount` 78); seeds are unvalidated.
+slots 66-77). Optional native-image geometry occupies slots 78-82, so
+`kCoreEffectsParamCount` is 83; seeds are unvalidated.
 
 ### Processing mode
 

@@ -267,7 +267,13 @@ static const sf_pfield sf_pfields[] =
   PF(film_leak_seed, PT_I32),
   PF(film_leak_color_r, PT_F32),
   PF(film_leak_color_g, PT_F32),
-  PF(film_leak_color_b, PT_F32)
+  PF(film_leak_color_b, PT_F32),
+  /* Optional native-image geometry. Missing keys retain the 35 mm defaults. */
+  PF(lens_native_image_on, PT_I32),
+  PF(lens_native_frame_width_mm, PT_F32),
+  PF(lens_native_frame_height_mm, PT_F32),
+  PF(lens_native_image_circle_radius_mm, PT_F32),
+  PF(lens_native_image_mapping, PT_I32)
 };
 
 #define SF_PF_COUNT (sizeof sf_pfields / sizeof sf_pfields[0])
