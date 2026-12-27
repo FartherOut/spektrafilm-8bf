@@ -208,6 +208,64 @@ class LensProfileGeneratorTests(unittest.TestCase):
         self.assertEqual(data.profile_variants(record), [(None, record)])
         self.assertEqual(data.profile_manufacturer(record), "Other")
 
+    def test_descriptive_metadata_does_not_change_generated_values(self) -> None:
+        baseline = make_profile()
+        baseline["manufacturer"] = "Test Manufacturer"
+        with_metadata = copy.deepcopy(baseline)
+        with_metadata["metadata"] = {
+            "applications": ["photography", "machine_vision"],
+            "spectral_range_nm": {"min": 380, "max": 1100},
+            "future_datasheet_field": {"retained": True},
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            baseline_dir = root / "baseline"
+            metadata_dir = root / "metadata"
+            baseline_dir.mkdir()
+            metadata_dir.mkdir()
+            write_profile(baseline_dir, baseline)
+            write_profile(metadata_dir, with_metadata)
+            baseline_output = root / "baseline.h"
+            metadata_output = root / "metadata.h"
+            generator.emit(baseline_output, baseline_dir)
+            generator.emit(metadata_output, metadata_dir)
+            self.assertEqual(baseline_output.read_bytes(), metadata_output.read_bytes())
+            generated = metadata_output.read_text(encoding="utf-8")
+        self.assertIn('"Test Manufacturer"', generated)
+        self.assertNotIn("future_datasheet_field", generated)
+        self.assertNotIn("spectral_range_nm", generated)
+
+    def test_family_and_variant_metadata_are_accepted_but_not_emitted(self) -> None:
+        family = make_family()
+        family["metadata"] = {"applications": ["machine_vision"]}
+        family["variants"][0]["profile"]["metadata"] = {
+            "mount": "M42",
+            "future_datasheet_field": {"retained": True},
+        }
+        self.assertEqual(data.validate_record(family), [])
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            data_dir = root / "data"
+            data_dir.mkdir()
+            write_profile(data_dir, family)
+            output = root / "family.h"
+            self.assertEqual(generator.emit(output, data_dir), 1)
+            generated = output.read_text(encoding="utf-8")
+        self.assertNotIn("applications", generated)
+        self.assertNotIn("future_datasheet_field", generated)
+
+    def test_single_profile_manufacturer_is_validated_when_present(self) -> None:
+        record = make_profile()
+        record["manufacturer"] = ""
+        errors = data.validate_profile(record)
+        self.assertTrue(any("manufacturer" in error for error in errors))
+        record["manufacturer"] = 42
+        errors = data.validate_profile(record)
+        self.assertTrue(any("manufacturer" in error for error in errors))
+        record["manufacturer"] = "Test Manufacturer"
+        self.assertEqual(data.validate_profile(record), [])
+        self.assertEqual(data.profile_manufacturer(record), "Test Manufacturer")
+
     def test_native_geometry_is_emitted_per_variant_and_legacy_defaults_are_explicit(self) -> None:
         family = make_family()
         family["native_image"] = {

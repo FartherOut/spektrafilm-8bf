@@ -31,6 +31,15 @@ version 1.
    Native fits use the native diagonal or radius and do not infer a format from
    focal length. Records without this object use the legacy 35 mm mapping.
 
+   An optional `metadata` object can retain descriptive datasheet information,
+   including intended applications, mount, sensor or image-circle details,
+   spectral range and transmission, coatings, magnification, working distance,
+   numerical aperture, MTF information, and notes. Unknown fields are retained as
+   extension data. The generator does not interpret this object or emit it into
+   rendering tables, so spectral descriptions do not enable NIR or SWIR
+   simulation. A single-lens record may also have a top-level `manufacturer`
+   string for grouping; without one it falls back to `Other`.
+
 ## Build and use
 
 The build runs `spektra-core/gpu/tools/gen_lens_profiles.py` and writes

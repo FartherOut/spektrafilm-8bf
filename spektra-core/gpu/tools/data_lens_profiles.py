@@ -218,6 +218,12 @@ def validate_profile(record: Any, *, where: str = "profile") -> list[str]:
         errors.append(f"{where}.id: must be a non-empty lowercase slug ([a-z0-9_]+)")
     if not isinstance(record.get("name"), str) or not record["name"].strip():
         errors.append(f"{where}.name: must be a non-empty string")
+    if "manufacturer" in record and (
+        not isinstance(record["manufacturer"], str) or not record["manufacturer"].strip()
+    ):
+        errors.append(f"{where}.manufacturer: must be a non-empty string")
+    # Descriptive metadata is retained in the source JSON but is not interpreted
+    # by the plug-in generator or its rendering tables.
     errors.extend(_validate_sources(record.get("sources"), f"{where}.sources"))
     if "native_image" in record:
         errors.extend(
