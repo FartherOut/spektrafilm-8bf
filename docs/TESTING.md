@@ -11,8 +11,11 @@ Run all three before declaring a change done; all are fast and
 non-interactive. Point `SPEKTRAFILM_GPU_PYTHON` at a Python that has
 numpy/scipy/colour-science when the default interpreter does not. The
 `hosts/ps8bf/test/run.sh` gate also builds and runs the host-side JSON lens
-profile test before the Vulkan smokes; it checks exact aperture records and
-that applying a lens leaves every non-lens parameter byte unchanged.
+profile and ImGui control regression tests before the Vulkan smokes. The JSON
+test checks exact aperture records and that applying a lens leaves every
+non-lens parameter byte unchanged. The GUI test covers enabled and disabled
+slider, numeric-input, checkbox, wheel and reset interactions without a Vulkan
+device or window system.
 
 ### 1. `hosts/ps8bf/build-mingw.sh` - the Windows build compiles
 
@@ -25,26 +28,30 @@ toolchain, per-code warning counts, artifact size/sha256, imports and entry
 point. The resulting DLL imports the mingw runtime and is never the shipping
 artifact.
 
-### 2. `hosts/ps8bf/test/run.sh` - the Vulkan smoke tests
+### 2. `hosts/ps8bf/test/run.sh` - host-side and Vulkan smoke tests
 
-Builds and runs four smoke tests against a real Vulkan ICD
-(`test/Makefile`):
+Builds and runs two host-side tests, then four smoke tests against a real
+Vulkan ICD (`test/Makefile`):
 
-1. **`vk_smoke`** - the Phase 1 compute framework: dynamic loader, device
+1. **`lens_profile_smoke`** - generated lens records, exact aperture selection
+   and preservation of every non-lens parameter byte.
+2. **`gui_controls_smoke`** - headless enabled and disabled slider, numeric
+   input, checkbox, wheel ownership and middle/right-click reset interactions.
+3. **`vk_smoke`** - the Phase 1 compute framework: dynamic loader, device
    selection, compute pipeline and dispatch, headless end to end.
-2. **`vk_gui_smoke`** - the Phase 3 GUI framework: instance + X11 surface +
+4. **`vk_gui_smoke`** - the Phase 3 GUI framework: instance + X11 surface +
    swapchain + render pass + two presented frames.
-3. **`vk_imgui_smoke`** - the Dear ImGui Vulkan backend through the
+5. **`vk_imgui_smoke`** - the Dear ImGui Vulkan backend through the
    `sf_vulkan_imgui` integration: context + backend init via the dynamic
    loader, three frames of NewFrame -> build UI -> Render -> submit, font
    atlas upload on the first frame.
-4. **`vk_tex_smoke`** - the preview-texture upload path the dialog's Vulkan
+6. **`vk_tex_smoke`** - the preview-texture upload path the dialog's Vulkan
    preview uses (`sf_vulkan_tex.cpp`): create, upload, descriptor-set
    registration, ImGui draw, then resize and re-register.
 
-Each test skips (exit 0) when no Vulkan runtime, device or display is
+Each Vulkan test skips (exit 0) when no Vulkan runtime, device or display is
 present, so the gate stays green on Vulkan-less machines; a genuine failure
-still fails the gate.
+still fails the gate. The two host-side tests always run.
 
 ### 3. `spektra-core/gpu/test/run_render_test.sh` - the render test
 
@@ -110,5 +117,6 @@ what to ask for when something looks wrong there.
 | Host behaviour, dialog look, keyboard and slider gestures, About boxes, effects visually | user on Windows 11 + Affinity Photo |
 
 The last row is not a formality: the smoke tests drive the stack directly and
-send no host traffic, so keyboard, slider and wheel behaviour and the actual
-look of each effect can only be checked in the host.
+send no host traffic. The headless GUI test covers wheel ownership, disabled
+resets and numeric commits, but the actual look, host interaction and remaining
+keyboard and slider gestures can only be checked in the host.

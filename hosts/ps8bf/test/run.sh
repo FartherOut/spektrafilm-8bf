@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# run.sh — build and run the ps8bf Linux Vulkan smoke tests.
+# run.sh - build and run the ps8bf Linux smoke tests.
 #
 # The CPU render path is retired, so the byte-parity harness and the refrender
-# comparison are gone; what remains is the Vulkan smoke tests that exercise the
-# GPU framework end to end against a real ICD. Each test skips (exit 0) when no
-# Vulkan runtime or device is present, so the gate stays green on Vulkan-less
-# machines; a genuine failure still fails the gate.
+# comparison are gone. The remaining tests are host-side lens profile and ImGui
+# interaction checks plus Vulkan smoke tests that exercise the GPU framework end
+# to end against a real ICD. Each Vulkan test skips (exit 0) when no Vulkan
+# runtime or device is present, so the gate stays green on Vulkan-less machines;
+# a genuine failure still fails the gate.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -17,6 +18,12 @@ echo "== JSON lens-profile generation and application =="
 # aperture selection and that no non-lens parameter bytes are changed.
 make -C "$here" build/lens_profile_smoke
 "$here/build/lens_profile_smoke"
+
+echo
+echo "== ImGui disabled-control regression test =="
+# Host-side interaction test: no Vulkan device or window system is required.
+make -C "$here" build/gui_controls_smoke
+"$here/build/gui_controls_smoke"
 
 echo
 echo "== Vulkan compute smoke test (Phase 1 GPU framework) =="
@@ -93,4 +100,4 @@ echo "== Vulkan preview-texture smoke test (Phase 3 preview upload) =="
 run_windowed vk_tex_smoke "Vulkan preview-texture smoke test"
 
 echo
-echo "all Vulkan smoke tests passed"
+echo "all host-side and Vulkan smoke tests passed"

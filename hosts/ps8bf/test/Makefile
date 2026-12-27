@@ -1,4 +1,4 @@
-# Makefile — Linux Vulkan smoke tests for the ps8bf filter.
+# Makefile - host-side and Vulkan smoke tests for the ps8bf filter.
 #
 # The CPU render path is retired, so the byte-parity harness and the refrender
 # comparison are gone; what remains are the Vulkan smoke tests that exercise the
@@ -6,7 +6,7 @@
 # skips when no Vulkan runtime or device is present, so the gate stays green on
 # Vulkan-less machines).
 #
-#   make            build the four Vulkan smoke tests
+#   make            build the host-side and Vulkan smoke tests
 #   make clean
 #
 # Paths are relative to this directory (hosts/ps8bf/test).
@@ -55,6 +55,14 @@ VKI_CXX_SRC := $(GPU)/test/vk_imgui_smoke.cpp $(PSRC)/sf_vulkan_imgui.cpp \
                $(IMGUI)/imgui.cpp $(IMGUI)/imgui_draw.cpp \
                $(IMGUI)/imgui_tables.cpp $(IMGUI)/imgui_widgets.cpp \
                $(IMGUI)/backends/imgui_impl_vulkan.cpp
+# Headless interaction test for the shared dialog controls. It needs only the
+# ImGui core and the same input-event API used by the Windows backend.
+GUI_TEST_INCS := -I$(PSRC) -I$(IMGUI)
+GUI_TEST_DEFS := -DIMGUI_DISABLE_OBSOLETE_FUNCTIONS \
+                 -DIMGUI_DISABLE_DEMO_WINDOWS -DIMGUI_DEFINE_MATH_OPERATORS
+GUI_TEST_CXX_SRC := gui_controls_smoke.cpp $(IMGUI)/imgui.cpp \
+                    $(IMGUI)/imgui_draw.cpp $(IMGUI)/imgui_tables.cpp \
+                    $(IMGUI)/imgui_widgets.cpp
 # The preview-texture smoke test (phase 3): the same GUI framework + loader +
 # ImGui backend as vk_imgui_smoke, plus the preview-texture module
 # (hosts/ps8bf/src/sf_vulkan_tex.cpp, portable C++), driving the upload path the
@@ -92,7 +100,7 @@ endif
 
 .PHONY: all clean
 
-all: build/lens_profile_smoke build/vk_smoke $(WINDOWED_TARGETS)
+all: build/lens_profile_smoke build/gui_controls_smoke build/vk_smoke $(WINDOWED_TARGETS)
 
 # The generated header is also the input to the small host-side lens apply test.
 # It is rebuilt whenever the generator, schema contract or any lens JSON changes.
@@ -103,6 +111,10 @@ $(LENS_GEN): $(CORE)/gpu/tools/gen_lens_profiles.py \
 
 build/lens_profile_smoke: lens_profile_smoke.cpp $(LENS_GEN) $(PSRC)/params.h
 	$(CXX) $(CXXFLAGS) -I$(PSRC) -Ibuild/gen $< -o $@
+
+build/gui_controls_smoke: $(GUI_TEST_CXX_SRC) $(PSRC)/sf_gui_controls.h \
+                          $(IMGUI)/imgui.h $(IMGUI)/imgui_internal.h
+	$(CXX) $(CXXFLAGS) $(GUI_TEST_INCS) $(GUI_TEST_DEFS) $(GUI_TEST_CXX_SRC) -o $@
 
 $(WL_GEN_H): $(XDG_XML)
 	@mkdir -p $(WL_GEN_DIR)
