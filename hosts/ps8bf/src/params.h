@@ -230,7 +230,7 @@ typedef struct sf_params_block
   int32_t film_gate_ratio;          /* index into the ratio table (0..9) */
   int32_t film_gate_orientation;    /* 0 landscape, 1 portrait */
   float film_gate_corner_radius;    /* 0..1, fraction of the short side */
-  float film_gate_softness;         /* 0..1, edge feather */
+  float film_gate_softness;         /* 0..1, inward edge feather */
   float film_gate_padding;          /* fraction of the gate, shrinks it */
   int32_t film_gate_black_outside;
   int32_t film_gate_affect_distortion;

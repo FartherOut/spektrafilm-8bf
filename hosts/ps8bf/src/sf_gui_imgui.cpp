@@ -2847,7 +2847,8 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                  0.0f, "%.3f",
                  "Corner radius as a fraction of the short side. Default 0.", &changed);
         sf_row_f("Softness", &b->film_gate_softness, 0.0f, 1.0f, 0.0f, "%.3f",
-                 "Feather of the gate edge. Default 0.", &changed);
+                 "Inward feather of the gate edge; it does not extend beyond "
+                 "the hard mask. Default 0.", &changed);
         sf_row_f("Padding", &b->film_gate_padding, 0.0f, 0.95f, 0.0f, "%.3f",
                  "Shrink the gate by this fraction of its size. Default 0.", &changed);
         sf_row_check("Black outside", &b->film_gate_black_outside,

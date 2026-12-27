@@ -3,15 +3,18 @@
 # package-for-windows.sh — make a clean source bundle for building the .8bf
 # on a Windows machine.
 #
-# The bundle is the tracked tree (`git ls-files`), which is now self-contained:
-# the film/paper profiles, optical filters and spectral LUT the build reads are
-# vendored under spektra-core/gpu/data/spektrafilm/, the Arctic2026 and
-# Athanor2027 reflectance LUTs under spektra-core/gpu/data/, and the committed SPIR-V
-# shader modules the shipping build embeds under spektra-core/gpu/resources/.
+# The bundle is the tracked tree (`git ls-files`) plus every lens profile JSON
+# in spektra-core/gpu/data/lens_profiles/. Those profiles are intentionally
+# ignored and may be untracked, but the Windows build reads them, so they are
+# included explicitly. The rest of the tree is self-contained: the film/paper
+# profiles, optical filters and spectral LUT are vendored under
+# spektra-core/gpu/data/spektrafilm/, the Arctic2026 and Athanor2027 reflectance
+# LUTs are under spektra-core/gpu/data/, and the committed SPIR-V shader modules
+# are under spektra-core/gpu/resources/.
 # The two data submodules this script once flattened in are gone (the
-# restructuring, docs/DEVELOPMENT_PLAN.md item 16), so a plain `git clone` on
-# Windows now carries everything the build needs and there is nothing to
-# flatten or initialise.
+# restructuring, docs/DEVELOPMENT_PLAN.md item 16), so there is nothing to
+# flatten or initialise. The explicit lens-profile addition below is the only
+# working-tree-only input in the bundle.
 #
 #   hosts/ps8bf/                 the adapter: src, pi, res, tools, third_party/
 #                                imgui, CMakeLists.txt, build.ps1, INSTALL.md,
@@ -26,13 +29,13 @@
 # spektra-core/gpu/data/spektrafilm/README.md and THIRD-PARTY-NOTICES.md, both
 # of which are in the bundle alongside the project's own LICENSE.
 #
-# Tracked-only, deliberately: build output, the generated GPU assets (the .f32
-# LUTs and profile-curve tables, written under hosts/ps8bf/build/), __pycache__
-# and stray .ppm renders are all untracked, so listing the index keeps them out
-# without an exclude list that has to be maintained as the tree grows. The
-# generated assets are *not* shipped: build.ps1 regenerates them from the
-# vendored data at configure time, so a Windows build proves the generation
-# route works instead of trusting a copy of its output.
+# The lens profiles are the deliberate exception to tracked-only. Build output,
+# the generated GPU assets (the .f32 LUTs and profile-curve tables, written under
+# hosts/ps8bf/build/), __pycache__ and stray .ppm renders remain untracked and
+# are excluded without a maintained exclude list. The generated assets are *not*
+# shipped: build.ps1 regenerates them from the vendored data at configure time,
+# so a Windows build proves the generation route works instead of trusting a copy
+# of its output.
 #
 # Usage:
 #   tools/package-for-windows.sh [output.zip]
@@ -57,11 +60,13 @@ list="$(mktemp)"
 trap 'rm -f "$list"' EXIT
 
 # The list is built NUL-separated (git's safe output, so no path can be
-# mis-split); it is converted to newline-separated for zip below. There are no
-# submodules or gitlinks to exclude any more — the two data submodules are gone
-# and everything the build reads is vendored into the tree — so the whole index
-# is the bundle.
+# mis-split); it is converted to newline-separated for zip below. Add the
+# ignored lens JSONs explicitly: git ls-files alone would omit the untracked
+# profiles that the Windows build needs. Sorting makes the tracked and explicit
+# entries unique without changing any file contents.
 git ls-files -z > "$list"
+find spektra-core/gpu/data/lens_profiles -maxdepth 1 -type f -name '*.json' -print0 >> "$list"
+sort -zu "$list" -o "$list"
 
 # zip reads the names one per line from stdin (-@), so the NUL-separated list
 # is converted; no path in this tree contains a newline, so the conversion is
@@ -143,6 +148,7 @@ for tree in spektra-core/gpu/data/spektrafilm/profiles \
             spektra-core/gpu/data/spektrafilm/luts \
             spektra-core/gpu/data/arctic2026beta04 \
             spektra-core/gpu/data/athanor2027 \
+            spektra-core/gpu/data/lens_profiles \
             spektra-core/gpu/resources/shaders; do
   [ "$(count_files "$tree")" -gt 0 ] \
     || { echo "  missing from bundle: $tree (0 files)" >&2; missing=1; }
@@ -153,12 +159,21 @@ done
 top_profiles="$(grep -c "^spektra-core/gpu/data/spektrafilm/profiles/[^/]*\.json$" <<<"$files_only" || true)"
 [ "$top_profiles" -gt 0 ] \
   || { echo "  missing from bundle: top-level spektrafilm profile JSONs (0 files)" >&2; missing=1; }
+# The lens directory is ignored and may contain untracked files. Compare the
+# archive with the working directory so every one of those JSONs is shipped.
+lens_profiles="$(find spektra-core/gpu/data/lens_profiles -maxdepth 1 -type f -name '*.json' | wc -l)"
+archive_lens_profiles="$(grep -c '^spektra-core/gpu/data/lens_profiles/[^/]*\.json$' <<<"$files_only" || true)"
+if [ "$lens_profiles" -eq 0 ] || [ "$archive_lens_profiles" -ne "$lens_profiles" ]; then
+  echo "  lens profile mismatch: working tree $lens_profiles, archive $archive_lens_profiles" >&2
+  missing=1
+fi
 [ "$missing" -eq 0 ] || { echo "error: bundle incomplete, refusing to publish $out" >&2; exit 1; }
 
 echo "wrote $out"
 printf '  files      %s total, of which %s vendored GPU data and %s embedded shaders\n' \
   "$(grep -c . <<<"$files_only")" \
   "$(count_files spektra-core/gpu/data)" "$(count_files spektra-core/gpu/resources/shaders)"
+printf '  lenses     %s profile JSONs included (tracked and untracked)\n' "$archive_lens_profiles"
 printf '  size       %s\n' "$(du -h "$out" | cut -f1)"
 echo
 echo "copy it to Windows, extract, then:"

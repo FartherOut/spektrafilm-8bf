@@ -75,6 +75,7 @@ across vendors and driver implementations rather than one card. Modes:
 | `swirl` | E6 pass (Petzval swirl, extends the E3 Bokeh pass) |
 | `tiling` | Tiled planner consistency against the full-frame path on a large frame |
 | `film` | F1 (light leaks) |
+| `softgate` | focused soft-gate and soft-leak clipping against the hard rounded mask |
 | `processneg` | Process-negative (mode 2) path: reports the per-channel output range for a gradient |
 
 The default is `full`; name one mode to run just that one. Like the smoke

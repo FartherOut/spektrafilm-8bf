@@ -306,7 +306,7 @@ struct RenderParams {
   int32_t filmGateRatio = 0;          /* index into the ratio table (0..9) */
   int32_t filmGateOrientation = 0;    /* 0 landscape, 1 portrait */
   float filmGateCornerRadius = 0.0f;  /* 0..1, fraction of the short side */
-  float filmGateSoftness = 0.0f;      /* 0..1, edge feather */
+  float filmGateSoftness = 0.0f;      /* 0..1, inward edge feather */
   float filmGatePadding = 0.0f;       /* fraction of the gate, shrinks it */
   bool filmGateBlackOutside = true;
   bool filmGateAffectDistortion = true;

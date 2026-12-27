@@ -39,7 +39,7 @@
 # default is python3. See regenerate_profile_curves.sh for the remedy message.
 #
 # Usage:
-#   run_render_test.sh [copy|full|athanor|athanorscanneg|space|effects|distortion|bokeh|chromatic|coma|swirl|tiling|film|processneg|athanorprocessneg]   (default: full)
+#   run_render_test.sh [copy|full|athanor|athanorscanneg|space|effects|distortion|bokeh|chromatic|coma|swirl|tiling|film|softgate|processneg|athanorprocessneg]   (default: full)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

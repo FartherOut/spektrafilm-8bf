@@ -471,11 +471,12 @@ camera body effects are untouched.
 - *Film gate*: a rounded-rectangle mask of the frame, as in a scanner or a copy
   stand. *Ratio* picks the format (35mm, Square, 4x5, the cinema ratios and the
   rest), *Orientation* turns it, and *Corner radius*, *Softness* and *Padding*
-  shape the aperture. *Black outside* fills what the mask leaves over with
-  black. The gate interior is also the reference image area for the lens
-  effects: with an *Affect* switch on, that effect (distortion, vignette,
-  bokeh or coma) measures its geometry from the gate, so the gate edge behaves
-  like the frame edge did; turn a switch off and that pass goes back to the
+  shape the aperture. Softness feathers inward from the hard edge and never
+  extends into the blacked-out surround. *Black outside* fills what the mask
+  leaves over with black. The gate interior is also the reference image area
+  for the lens effects: with an *Affect* switch on, that effect (distortion,
+  vignette, bokeh or coma) measures its geometry from the gate, so the gate
+  edge behaves like the frame edge did; turn a switch off and that pass goes back to the
   full frame. Chromatic aberration always follows the gate.
 - *Light leaks*: stray light reaching the film through a bad seal or a leak in
   the body. It is added to the scene exposure before the film's tone response,

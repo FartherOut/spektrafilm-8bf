@@ -16,6 +16,25 @@ __pycache__/
 upstream/spektrafilm/
 upstream/vkdt/
 
+# The 16 working-tree lens profile updates are validated and packaged
+# explicitly, but are not commit artifacts.
+/spektra-core/gpu/data/lens_profiles/batis_1_8_85.json
+/spektra-core/gpu/data/lens_profiles/batis_2_25.json
+/spektra-core/gpu/data/lens_profiles/batis_2_40_cf.json
+/spektra-core/gpu/data/lens_profiles/batis_2_8_135.json
+/spektra-core/gpu/data/lens_profiles/batis_2_8_18.json
+/spektra-core/gpu/data/lens_profiles/g_claron_150.json
+/spektra-core/gpu/data/lens_profiles/g_claron_210.json
+/spektra-core/gpu/data/lens_profiles/g_claron_240.json
+/spektra-core/gpu/data/lens_profiles/g_claron_270.json
+/spektra-core/gpu/data/lens_profiles/g_claron_305.json
+/spektra-core/gpu/data/lens_profiles/g_claron_355.json
+/spektra-core/gpu/data/lens_profiles/loxia_2_0_35.json
+/spektra-core/gpu/data/lens_profiles/loxia_2_0_50.json
+/spektra-core/gpu/data/lens_profiles/loxia_2_4_25.json
+/spektra-core/gpu/data/lens_profiles/loxia_2_4_85.json
+/spektra-core/gpu/data/lens_profiles/loxia_2_8_21.json
+
 # editor
 *.swp
 .idea/

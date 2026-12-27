@@ -63,6 +63,8 @@
  *                     response of a busy scene, and keeps the exposure-domain
  *                     work away from the print simulation's flat near-white
  *                     response), all staying finite.
+ *   softgate         focused film-gate softness regression: soft gate and
+ *                     leak coverage must stay inside the hard rounded mask.
  *   grainprobe       visual probe for the grain models: renders one textured
  *                     scene with grain off, preview, production and synthesis,
  *                     prints the grain rms against the grain-off baseline and
@@ -2633,6 +2635,174 @@ bool runFilmRender(const char *resourceDir) {
 
 } // namespace
 
+/* Focused regression for the film-gate softness boundary. The hard gate is
+ * the reference: softness may change coverage inside it, but neither the gate
+ * nor a subsequent light leak may change any pixel outside its rounded
+ * rectangle. This mode is deliberately independent of the broader effects and
+ * film suites so a boundary regression is visible without their other probes. */
+bool runGateSoftnessRender(const char *resourceDir) {
+  (void)resourceDir; /* the renderer reads SPEKTRAFILM_RESOURCE_DIR itself */
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 64, height = 48;
+  std::vector<float> source(static_cast<size_t>(width) * height * 4, 0.0f);
+  for (size_t i = 0; i < source.size(); i += 4) {
+    source[i] = 0.35f;
+    source[i + 1] = 0.35f;
+    source[i + 2] = 0.35f;
+    source[i + 3] = 1.0f;
+  }
+
+  auto renderWith = [&](const spektrafilm::RenderParams &params, std::vector<float> &out,
+                        const char *label) -> bool {
+    std::vector<float> destination(source.size(), 0.0f);
+    spektrafilm::ImageView src{};
+    src.data = source.data();
+    src.width = width;
+    src.height = height;
+    src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    src.components = 4;
+    src.bytesPerComponent = 4;
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "soft gate render (%s) failed: %s\n", label, renderer.lastError().c_str());
+      return false;
+    }
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      for (int c = 0; c < 4; ++c) {
+        if (!std::isfinite(destination[i + c])) {
+          std::fprintf(stderr, "soft gate render (%s) produced a non-finite component\n", label);
+          return false;
+        }
+      }
+    }
+    out = std::move(destination);
+    return true;
+  };
+
+  /* CPU mirror of the shader's rounded-rectangle SDF, used only to classify
+   * the pixels in the assertions. The gate is centred and has no padding. */
+  auto gateSdf = [&](int x, int y, float ratio, float cornerFraction) -> float {
+    const float frameW = static_cast<float>(width);
+    const float frameH = static_cast<float>(height);
+    const float frameAspect = frameW / frameH;
+    float gateW, gateH;
+    if (ratio >= frameAspect) {
+      gateW = frameW;
+      gateH = frameW / ratio;
+    } else {
+      gateH = frameH;
+      gateW = frameH * ratio;
+    }
+    const float halfW = gateW * 0.5f;
+    const float halfH = gateH * 0.5f;
+    const float radius = cornerFraction * std::min(halfW, halfH);
+    const float px = static_cast<float>(x) + 0.5f - frameW * 0.5f;
+    const float py = static_cast<float>(y) + 0.5f - frameH * 0.5f;
+    const float dx = std::abs(px) - halfW + radius;
+    const float dy = std::abs(py) - halfH + radius;
+    const float ox = std::max(dx, 0.0f);
+    const float oy = std::max(dy, 0.0f);
+    return std::sqrt(ox * ox + oy * oy) + std::min(std::max(dx, dy), 0.0f) - radius;
+  };
+  auto pixelDiff = [&](const std::vector<float> &a, const std::vector<float> &b, int x, int y) -> double {
+    const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+    double result = 0.0;
+    for (int c = 0; c < 3; ++c) {
+      result = std::max(result, static_cast<double>(std::abs(a[i + c] - b[i + c])));
+    }
+    return result;
+  };
+
+  spektrafilm::RenderParams hardParams;
+  hardParams.filmGateEnabled = true;
+  hardParams.filmGateRatio = 5; /* 1.85:1 */
+  hardParams.filmGatePadding = 0.0f;
+  hardParams.filmGateCornerRadius = 0.133f;
+  hardParams.filmGateSoftness = 0.0f;
+  hardParams.filmGateBlackOutside = true;
+  std::vector<float> hardGate, softGate, softLeak;
+  if (!renderWith(hardParams, hardGate, "hard rounded gate")) {
+    return false;
+  }
+  spektrafilm::RenderParams softParams = hardParams;
+  softParams.filmGateSoftness = 0.4f;
+  if (!renderWith(softParams, softGate, "soft rounded gate")) {
+    return false;
+  }
+
+  double gateOutside = 0.0, gateFeatherInside = 0.0;
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const float sdf = gateSdf(x, y, 1.85f, 0.133f);
+      const double diff = pixelDiff(softGate, hardGate, x, y);
+      if (sdf > 0.0f) {
+        gateOutside = std::max(gateOutside, diff);
+      } else {
+        gateFeatherInside = std::max(gateFeatherInside, diff);
+      }
+    }
+  }
+  std::printf("  soft gate: outside diff %g, interior feather diff %g\n", gateOutside, gateFeatherInside);
+  if (!(gateOutside < 0.002 && gateFeatherInside > 0.001)) {
+    std::fprintf(stderr,
+                 "soft gate does not preserve the hard exterior and interior feather (outside %g, inside %g)\n",
+                 gateOutside, gateFeatherInside);
+    return false;
+  }
+
+  /* A full-frame fog gives a strong interior witness. With the soft rounded
+   * gate active, its field must be clipped by the same hard mask. */
+  spektrafilm::RenderParams leakParams = softParams;
+  leakParams.filmLeaksEnabled = true;
+  leakParams.filmLeakAmount = 1.0f;
+  leakParams.filmLeakType = 6;
+  leakParams.filmLeakSeed = 1;
+  leakParams.filmLeakColorR = 1.0f;
+  leakParams.filmLeakColorG = 0.85f;
+  leakParams.filmLeakColorB = 0.6f;
+  if (!renderWith(leakParams, softLeak, "soft rounded gate with leak")) {
+    return false;
+  }
+  double leakOutside = 0.0, leakInside = 0.0;
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const float sdf = gateSdf(x, y, 1.85f, 0.133f);
+      const double diff = pixelDiff(softLeak, softGate, x, y);
+      if (sdf > 0.0f) {
+        leakOutside = std::max(leakOutside, diff);
+      } else {
+        leakInside = std::max(leakInside, diff);
+      }
+    }
+  }
+  std::printf("  soft gate leak: outside diff %g, interior diff %g\n", leakOutside, leakInside);
+  if (!(leakOutside < 0.002 && leakInside > 0.02)) {
+    std::fprintf(stderr,
+                 "soft gate leak crosses the hard mask or has no interior witness (outside %g, inside %g)\n",
+                 leakOutside, leakInside);
+    return false;
+  }
+
+  std::printf("soft gate render OK\n");
+  return true;
+}
+
 /* Grain probe: renders one textured scene four ways (grain off, preview,
  * production, synthesis) and reports, per model, the rms of the per-pixel
  * difference against the grain-off baseline plus the laplacian std of the
@@ -3065,6 +3235,7 @@ int main(int argc, char **argv) {
   const bool swirl = std::strcmp(mode, "swirl") == 0;
   const bool tiling = std::strcmp(mode, "tiling") == 0;
   const bool film = std::strcmp(mode, "film") == 0;
+  const bool softgate = std::strcmp(mode, "softgate") == 0;
   const bool processneg = std::strcmp(mode, "processneg") == 0;
   const bool athanorProcessNeg = std::strcmp(mode, "athanorprocessneg") == 0;
   const bool grainprobe = std::strcmp(mode, "grainprobe") == 0;
@@ -3133,6 +3304,8 @@ int main(int argc, char **argv) {
     ok = runTilingConsistencyRender(resourceDir);
   } else if (film) {
     ok = runFilmRender(resourceDir);
+  } else if (softgate) {
+    ok = runGateSoftnessRender(resourceDir);
   } else if (processneg || athanorProcessNeg) {
     ok = runProcessNegativeRender(
       resourceDir,
