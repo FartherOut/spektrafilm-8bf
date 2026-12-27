@@ -1,6 +1,6 @@
 > [!NOTE]
 >
-> This is a 100% AI agent coded project (except parts of this readme), developed on local hardware running open source models in OpenCode.
+> This is a 100% AI agent coded project (except parts of this readme), developed on local hardware running open weights models in OpenCode.
 
 # spektrafilm-8bf
 
