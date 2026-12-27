@@ -21,6 +21,36 @@ manual copy workflow, provenance and CC BY-SA 4.0 attribution; raw traces and fi
 residuals remain available in lenswright. These are bounded fits to the existing
 shader models, not a new optical model or a visual-fidelity claim.
 
+## Future work: output-aspect lens mapping (not implemented)
+
+The current native-image mapping uses a uniform native frame diagonal or
+image-circle radius mapped to the output diagonal for distortion and
+vignetting. That preserves circular radial geometry, but on an extreme output
+such as 20:1 it does not stretch the lens field with the image. Bokeh, coma
+and chromatic aberration have their own output-frame radial profiles.
+
+For a future implementation, consider a lens-wide coordinate-mapping selector
+with two choices:
+
+- **Profile default**: retain the current legacy or native-image behaviour.
+- **Output aspect**: normalise x and y independently against the current image,
+  or the active film gate when its affect flag is enabled, so the lens field
+  follows the output aspect without changing canvas dimensions.
+
+The mode should be persisted in the parameter block and presets, with missing
+values retaining profile default for backward compatibility. It should be
+passed consistently through the host bridge, renderer, shaders and CPU warp
+estimates. Existing native metadata and fitted coefficients must remain intact;
+output-aspect mode should be treated as a coordinate transform of the fitted
+model, not as interpolation or extrapolation of chart data.
+
+This is an artistic canvas-fitting mode, not a physically exact simulation of
+cropping a native-format photograph. A physical crop would retain the original
+image-circle geometry. Local bokeh kernels should remain round unless a separate
+anamorphic control is added.
+
+No implementation is scheduled or included in the current lens-profile work.
+
 ## The ask
 
 Replan the lens distortion section to simulate real camera lenses, both stills
