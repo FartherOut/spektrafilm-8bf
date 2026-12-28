@@ -416,15 +416,20 @@ camera body effects are untouched.
   geometric falloff; either at 0 bypasses the taper. *Edge darkening* is the
   extra corner bite.
 - *Lens distortion*: barrel, pincushion and friends, from the Nuke radial
-  real-lens model. *Lens profile* is the
-  shortcut: it loads a real-lens profile (nine stills lenses fitted from the
-  lensfun database, plus the Joseph Petzval portrait objective, approximated
-  from ray-trace studies) into the distortion, vignette, aberration and swirl
-  fields at once, as a starting point you can keep tweaking; each selection
-  rewrites every effect family, so switching profiles never inherits a value
-  from the previous one; *Custom* keeps whatever the sliders hold. While a
-  real lens profile is selected the distortion knobs below are greyed out,
-  the profile owning those fields; pick *Custom* to edit them yourself.
+  real-lens model. *Lens profile* is the shortcut: it loads a real-lens profile
+  into the distortion, vignette, aberration and swirl fields at once, as a
+  starting point you can keep tweaking. The built-in library contains nine
+  stills lenses fitted from the lensfun database and the Joseph Petzval portrait
+  objective, approximated from ray-trace studies. Three lenswright JSON records
+  add the Leica Summicron-M 35 mm f/2 ASPH., the G-CLARON WA 210, 240 and 270 mm
+  family, and the Zeiss Planar T* 1.4/50 ZF. Family and aperture choices are
+  exact, with no interpolation or extrapolation. A lenswright selection changes
+  lens-effect fields only and leaves film-gate and other look settings
+  untouched; each built-in selection rewrites every effect family, so switching
+  profiles never inherits a value from the previous one. *Custom* keeps whatever
+  the sliders hold. While a real lens profile is selected the distortion knobs
+  below are greyed out, the profile owning those fields; pick *Custom* to edit
+  them yourself.
   *K1*, *K2* and *K3*
   bend the warp radially (*K3* is the r-sixth term the measured lenses need);
   *Squeeze*, *Twist*, *Scale X/Y* and the two *Asymmetric* rows re-centre and
@@ -471,9 +476,10 @@ camera body effects are untouched.
 - *Film gate*: a rounded-rectangle mask of the frame, as in a scanner or a copy
   stand. *Ratio* picks the format (35mm, Square, 4x5, the cinema ratios and the
   rest), *Orientation* turns it, and *Corner radius*, *Softness* and *Padding*
-  shape the aperture. Softness feathers inward from the hard edge and never
-  extends into the blacked-out surround. *Black outside* fills what the mask
-  leaves over with black. The gate interior is also the reference image area
+  shape the aperture. Softness feathers inward from the hard edge, reaching zero
+  at that edge and never extending into the blacked-out surround.
+  *Black outside* fills what the mask leaves over with black. The gate interior
+  is also the reference image area
   for the lens effects: with an *Affect* switch on, that effect (distortion,
   vignette, bokeh or coma) measures its geometry from the gate, so the gate
   edge behaves like the frame edge did; turn a switch off and that pass goes back to the

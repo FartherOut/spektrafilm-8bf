@@ -402,9 +402,11 @@ void main() {
     /* Clip the leak to the film gate: the leak pass runs after the E1 gate,
      * so an unclipped leak paints over the black surround the gate just
      * masked. The rounded rectangle mirrors SpektraEffects.comp exactly (same
-     * corner radius and feather from the same indices). The hard inside test
-     * keeps both the leak and its feather out of the blacked-out surround.
-     * With the gate off or at Original the leak spans the full frame as before. */
+     * corner radius and feather from the same indices). The feather ends at
+     * sdf == 0, so the leak fades to zero continuously at the hard boundary.
+     * The hard inside test keeps both the leak and its feather out of the
+     * blacked-out surround. With the gate off or at Original the leak spans
+     * the full frame as before. */
     float leakClip = 1.0;
     if (f(kGateRectActive) > 0.5) {
       const vec2 halfExtent = vec2(f(kGateRectHalfW), f(kGateRectHalfH));
@@ -418,7 +420,7 @@ void main() {
       if (feather <= 1e-5) {
         leakClip = gateInside;
       } else {
-        leakClip = gateInside * clamp(1.0 - smoothstep(-feather, feather, sdf), 0.0, 1.0);
+        leakClip = gateInside * clamp(1.0 - smoothstep(-feather, 0.0, sdf), 0.0, 1.0);
       }
     }
     const float field = leakField(uv, type, seed) * leakClip;

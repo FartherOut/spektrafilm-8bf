@@ -191,16 +191,17 @@ void main() {
     const vec2 b = vec2(gateW, gateH) * 0.5;
     const vec2 d = abs(p) - b + vec2(cornerRadius);
     const float sdf = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - cornerRadius;
-    /* Softness feathers the edge over a width proportional to the short side.
-     * The hard inside test keeps that feather from extending into the
-     * blacked-out surround. A zero softness gives a hard edge; smoothstep with
-     * coincident edges is undefined in GLSL, so that case falls back to a step. */
+    /* Softness feathers inward over a width proportional to the short side.
+     * The feather ends at sdf == 0, so coverage reaches zero continuously at
+     * the hard boundary. The hard inside test keeps it out of the blacked-out
+     * surround. A zero softness gives a hard edge; smoothstep with coincident
+     * edges is undefined in GLSL, so that case falls back to a step. */
     const float feather = max(f(kFilmGateSoftness), 0.0) * min(gateW, gateH) * 0.25;
     gateInside = sdf <= 0.0 ? 1.0 : 0.0;
     if (feather <= 1e-5) {
       gateCoverage = gateInside;
     } else {
-      gateCoverage = gateInside * clamp(1.0 - smoothstep(-feather, feather, sdf), 0.0, 1.0);
+      gateCoverage = gateInside * clamp(1.0 - smoothstep(-feather, 0.0, sdf), 0.0, 1.0);
     }
   }
 

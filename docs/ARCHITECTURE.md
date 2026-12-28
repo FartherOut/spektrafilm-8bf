@@ -1,7 +1,8 @@
 # Architecture
 
-Status: **current-state, 2026-12-17.** Describes the tree as it ships at
-0.3.0. Historical design records live in the dated roadmaps in this folder.
+Status: **current-state, 2026-12-28.** Describes the current dev tree. The
+latest released version is 0.3.0 and 0.4.0 is in preparation. Historical design
+records live in the dated roadmaps in this folder.
 
 spektrafilm is a Photoshop-compatible `.8bf` stills filter for Windows x64
 (primary host: Affinity Photo) that renders spectral film simulations on a
@@ -17,9 +18,11 @@ spektra-core/gpu/     the Vulkan renderer: dynamic loader, device framework,
 The CPU render path is retired: the GPU renderer is the source of truth, and
 the parameter bridge (`hosts/ps8bf/src/sf_gpu_params.cpp`) is the only path
 from the settings block to the engine. The film data is vendored under
-`spektra-core/gpu/data/spektrafilm/`, the ten vendored OFX compute shaders
-plus the own Effects and film-body passes under `spektra-core/gpu/shaders/`,
-and the GPU asset tables are generated at build time from that data.
+`spektra-core/gpu/data/spektrafilm/`. The lenswright JSON records are vendored
+separately under `spektra-core/gpu/data/lens_profiles/` and compiled into the
+host at build time. The ten vendored OFX compute shaders plus the own Effects
+and film-body passes live under `spektra-core/gpu/shaders/`, and the GPU asset
+tables are generated at build time from that data.
 `spektra-core/sim_port/` keeps only `sp_color.c` (the colour-space maths both
 sides share); the vendored darktable tree is gone.
 
@@ -99,7 +102,9 @@ develop -> scan -> [scanner glare/blur/unsharp/finalise]
   selects the pixel domain (0 display-encoded, 1 linear raw, 2 log10
   exposure). In the log domain the vignette darkens additively and the gate
   black-out falls to the exposure pass's black floor, so the gate margin
-  matches the film's own unexposed black exactly.
+  matches the film's own unexposed black exactly. The soft gate and soft leak
+  masks use a continuous inward feather that reaches zero at the hard boundary,
+  with a hard inside test preventing spill into the blacked-out surround.
 - The in-camera film-body pass (F1 light leaks) acts on the film raw buffer
   after the lens passes and before halation/develop: the leak adds light in
   the exposure domain, so the H&D curve responds to it as scene light, and
@@ -173,7 +178,17 @@ rc.exe (via CMake) --------------------> RCDATA resources in the .8bf
         |
 runtime: sf_gpu_resources.cpp serves the renderer's requests from RCDATA.
          No files on disk next to the DLL.
+
+spektra-core/gpu/data/lens_profiles/ -> gen_lens_profiles.py
+         |
+         +--> lens_profiles_generated.h (build tree, compiled into the host)
 ```
+
+The legacy built-in lens table remains in `sf_gui_imgui.cpp`. The JSON generator
+compiles version 1 single-lens and family records with exact aperture packages
+and discrete focal variants. The optional descriptive `metadata` object stays in
+the JSON records and is not emitted into rendering tables. The generated header
+is build output and is not committed.
 
 The committed SPIR-V modules under `spektra-core/gpu/resources/shaders/` and
 the output-gamut LUT under `spektra-core/gpu/resources/` are the artefacts the
@@ -228,6 +243,7 @@ CPU render path and its range splitter are retired with it.
 | The renderer itself | `spektra-core/gpu/SpektraVulkanRenderer.cpp` |
 | Compute shaders (10 vendored + 6 own) | `spektra-core/gpu/shaders/` |
 | Vendored film data | `spektra-core/gpu/data/spektrafilm/` |
+| Lenswright JSON records | `spektra-core/gpu/data/lens_profiles/` |
 | Build-time generators | `spektra-core/gpu/tools/` |
 | Headless render test (all modes, all devices) | `spektra-core/gpu/test/run_render_test.sh` |
 | Document ICC detection | `hosts/ps8bf/src/icc_profile.c`, `sf_gui.c` |

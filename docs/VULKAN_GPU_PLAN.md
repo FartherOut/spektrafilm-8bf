@@ -1,14 +1,10 @@
 # Vulkan GPU plan
 
-Status: **phases 1-4 complete and validated in-host, 2026-12-09.** Phase 4
-(the cutover) is done in code, green on both Linux gates (mingw build +
-harness), and validated in Affinity on Windows: a 48 MP image renders on the
-GPU path in 9-10 seconds at 6.9 GB of VRAM, faster than the CPU path. This
-document records the research behind moving the plug-in onto a single Vulkan
-framework:
-the GPU render path for the film simulation and the GUI, replacing the current
-CPU render path and the Direct3D 11 dialog stack. It is the proposal for the
-next release milestone; nothing here is committed to a date.
+Status: **historical plan, phases 1-4 completed in 0.3.0.** This is the record
+of the Vulkan migration and its dated validation. The GPU render path and Vulkan
+dialog are now the only shipping paths. See `ARCHITECTURE.md` for the current
+tree and `TESTING.md` for current validation. The body below is retained as the
+design record and is not a statement of the current test status.
 
 Phase 1 (framework foundation) and phase 2 (simulation port) are done and
 validated headlessly on this machine: the Khronos Vulkan headers are vendored,

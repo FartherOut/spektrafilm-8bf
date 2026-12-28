@@ -9,10 +9,9 @@
  * the (gamut, transfer) -> ColorSpace projection all live in sf_gpu_params.cpp.
  *
  * Film and paper indices are mapped by stock *name*, never by copying the
- * index: the host's list is alphabetical (stock_lists.h, generated from the
- * vendored data) while the renderer's is the OFX legacy order
- * (sf_ofx_stock_order.h). The two lists hold the same 20 films / 8 papers but
- * in different orders, so a name lookup is required; an out-of-range index
+ * index: both lists are generated from the vendored data (stock_lists.h and
+ * sf_ofx_stock_order.h) in the same alphabetical order. The name lookup keeps
+ * the bridge correct if either generated list changes; an out-of-range index
  * falls back to the renderer's default.
  *
  * C++ only: the target type is a C++ struct, so this header is included from

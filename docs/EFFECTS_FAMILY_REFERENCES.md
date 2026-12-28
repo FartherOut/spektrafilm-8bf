@@ -1,12 +1,11 @@
 # Effects family — open-source references and optical research
 
-Status: **research complete, 2026-12-10**; film-body references added
-2026-12-13 (`docs/DEVELOPMENT_PLAN.md` item 17). This doc records the
-open-source references we will reimplement against, the licence gate, the
-decisions taken, and the Petzval swirl research. It is the evidence base for
-the Effects family phase plan in `docs/DEVELOPMENT_PLAN.md` (item 9). The
-mirror target, the OFX 0.3.12 parameter schema, is in
-`docs/EFFECTS_FAMILY_FINDINGS.md`; this doc does not repeat it.
+Status: **historical research, updated through 2026-12-13.** The still-image
+Effects family shipped in 0.3.0. This document records the optical references,
+licence gate and implementation decisions. Current behaviour is described in
+`USER_GUIDE.md` and `ARCHITECTURE.md`; the body below is retained as the research
+record. The mirror target, the OFX 0.3.12 parameter schema, is in
+`docs/EFFECTS_FAMILY_FINDINGS.md`.
 
 The Effects family source is not available anywhere public (see
 `docs/EFFECTS_FAMILY_FINDINGS.md`). Everything below is an independent

@@ -1,6 +1,6 @@
 # Parameters: from slider to engine, safely
 
-Status: **current-state, 2026-12-17.** The parameter surface, its lifecycle, the
+Status: **current-state, 2026-12-28.** The parameter surface, its lifecycle, the
 factory default state, and the guardrail layers a number passes through.
 
 ## One block, four faces
@@ -21,8 +21,8 @@ for every setting. It is a flat struct (magic `'SFP1'`,
   (`SpektraParameters.h`). The bridge is the only place the two surfaces
   meet: field mappings, the sentinel conventions and the (gamut, transfer) ->
   `ColorSpace` projection all live there. Film and paper indices are mapped
-  by stock *name*, never by copying the index, because the host's list is
-  alphabetical and the renderer's is the OFX legacy order.
+  by stock *name*, never by copying the index, because both lists are generated
+  from the same name-based scan and the bridge resolves the mapping explicitly.
 
 Rules that keep the four faces consistent:
 
@@ -66,8 +66,9 @@ simulating, while optional and expensive stages may be off.** Two consequences.
   1.0.
 - **Everything else in the spatial group is off**: halation, grain, camera and
   print diffusion, glare, scan blur and USM, camera UV and IR filters, boost and
-  protect. This keeps the default render byte-identical to the reference
-  renderer, which is what the harness asserts.
+  protect. This keeps optional stages off in the factory look. The CPU
+  byte-parity harness and reference-renderer comparison are retired; current
+  render behaviour is verified by the Vulkan tests.
 
 `input_profile_auto` is on by default and is the one field where the host block
 deliberately differs from the renderer's defaults. It is host-only and never

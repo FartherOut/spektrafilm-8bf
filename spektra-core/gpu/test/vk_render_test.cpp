@@ -64,7 +64,8 @@
  *                     work away from the print simulation's flat near-white
  *                     response), all staying finite.
  *   softgate         focused film-gate softness regression: soft gate and
- *                     leak coverage must stay inside the hard rounded mask.
+ *                     leak coverage must stay inside the hard rounded mask,
+ *                     with a continuous inward feather at its boundary.
  *   grainprobe       visual probe for the grain models: renders one textured
  *                     scene with grain off, preview, production and synthesis,
  *                     prints the grain rms against the grain-off baseline and
@@ -90,6 +91,7 @@
  * phase 1 vk_smoke test.
  */
 #include "SpektraVulkanRenderer.h"
+#include "SpektraProfileCurves.h"
 #include "sf_vulkan.h"
 
 #include <cmath>
@@ -2380,6 +2382,35 @@ bool runFilmRender(const char *resourceDir) {
     return false;
   }
 
+  /* Select the fixture by stock name, not by a positional index. The renderer
+   * tables are generated in alphabetical order, so a hard-coded index can
+   * silently select a different stock after a profile is added. */
+  const auto findStock = [](const spektrafilm::ProfileCurveSet *(*profileAt)(int32_t),
+                            uint32_t count, const char *name) -> int32_t {
+    for (uint32_t i = 0; i < count; ++i) {
+      const spektrafilm::ProfileCurveSet *profile = profileAt(static_cast<int32_t>(i));
+      if (profile != nullptr && profile->stock != nullptr &&
+          std::strcmp(profile->stock, name) == 0) {
+        return static_cast<int32_t>(i);
+      }
+    }
+    return -1;
+  };
+  const int32_t filmStock = findStock(spektrafilm::filmProfileCurves,
+                                      spektrafilm::kSpektraFilmCount, "kodak_portra_400");
+  const int32_t paperStock = findStock(spektrafilm::paperProfileCurves,
+                                       spektrafilm::kSpektraPaperCount, "kodak_portra_endura");
+  if (filmStock < 0 || paperStock < 0) {
+    std::fprintf(stderr, "film fixture stocks are missing from the generated profile tables\n");
+    return false;
+  }
+  const auto fixtureParams = [&]() {
+    spektrafilm::RenderParams p;
+    p.film = filmStock;
+    p.paper = paperStock;
+    return p;
+  };
+
   /* The default 64x48 frame keeps the pass fast; the size override exists so
    * the effect can be inspected and dumped at a realistic resolution without
    * touching the assertions below. */
@@ -2470,17 +2501,17 @@ bool runFilmRender(const char *resourceDir) {
   std::vector<float> baselineGrey, leaked;
   {
     /* Baseline: the film-body family off. */
-    spektrafilm::RenderParams p;
+    spektrafilm::RenderParams p = fixtureParams();
     if (!renderWith(grey, p, baselineGrey, "baseline grey")) {
       return false;
     }
   }
   {
-    /* F1: a full-strength white leak, type 1 (the cassette / back edge burn):
+    /* F1: a full-strength leak, type 1 (the cassette / back edge burn):
      * a hard, narrow band hugging one frame edge (the seed picks which), so
      * the edge band must change far more than the centre and the centre must
      * stay essentially untouched. */
-    spektrafilm::RenderParams p;
+    spektrafilm::RenderParams p = fixtureParams();
     p.filmLeaksEnabled = true;
     p.filmLeakAmount = 1.0f;
     p.filmLeakType = 1;
@@ -2526,35 +2557,61 @@ bool runFilmRender(const char *resourceDir) {
   const double leakRight = bandMeanAbsDiff(leaked, baselineGrey, width - edgeBand, 0, width, height);
   const double leakCentre = bandMeanAbsDiff(leaked, baselineGrey, width / 4, height / 4,
                                             width - width / 4, height - height / 4);
-  const double leakEdge = std::max(std::max(leakTop, leakBottom), std::max(leakLeft, leakRight));
+  const double leakEdges[4] = {leakTop, leakBottom, leakLeft, leakRight};
+  int leakEdgeIndex = 0;
+  for (int i = 1; i < 4; ++i) {
+    if (leakEdges[i] > leakEdges[leakEdgeIndex]) {
+      leakEdgeIndex = i;
+    }
+  }
+  const double leakEdge = leakEdges[leakEdgeIndex];
 
-  /* White core: the mean of the darkest channel over the burn edge band. A
-   * full-strength leak drives every dye layer into the shoulder, so the core
-   * reads as a neutral white strip. */
+  /* Measure the core and its tail on the edge selected above. The seed picks
+   * the edge, so assuming the right edge makes the fixture miss valid leaks. */
   double coreSum = 0.0;
   int coreN = 0;
+  double leakFringe = 0.0;
+  const int tailEnd = (leakEdgeIndex < 2) ? height / 2 : width / 2;
   for (int y = 0; y < height; ++y) {
-    for (int x = width - edgeBand; x < width; ++x) {
+    for (int x = 0; x < width; ++x) {
+      int depth = 0;
+      switch (leakEdgeIndex) {
+        case 0: depth = y; break;                 /* top */
+        case 1: depth = height - 1 - y; break;    /* bottom */
+        case 2: depth = x; break;                 /* left */
+        default: depth = width - 1 - x; break;    /* right */
+      }
+      const bool inCore = depth < edgeBand;
+      const bool inTail = depth >= edgeBand && depth < tailEnd;
+      if (!inCore && !inTail) {
+        continue;
+      }
       const size_t i = (static_cast<size_t>(y) * width + x) * 4;
-      const float mn = std::min(std::min(leaked[i], leaked[i + 1]), leaked[i + 2]);
-      coreSum += static_cast<double>(mn);
-      ++coreN;
+      if (inCore) {
+        /* White core: the mean of the darkest channel over the burn edge band.
+         * A full-strength leak drives every dye layer into the shoulder. */
+        const float mn = std::min(std::min(leaked[i], leaked[i + 1]), leaked[i + 2]);
+        coreSum += static_cast<double>(mn);
+        ++coreN;
+      }
+      if (inTail) {
+        /* Spectral fringe: measure colour separation introduced by the leak,
+         * rather than assuming one particular warm hue. The seed palette can
+         * produce amber, crimson, magenta or a rare cool fringe. Subtract the
+         * baseline's own colour cast so the probe measures the leak itself. */
+        const float leakedRange = std::max(std::max(leaked[i], leaked[i + 1]),
+                                           leaked[i + 2]) -
+                                  std::min(std::min(leaked[i], leaked[i + 1]),
+                                           leaked[i + 2]);
+        const float baselineRange = std::max(std::max(baselineGrey[i], baselineGrey[i + 1]),
+                                             baselineGrey[i + 2]) -
+                                    std::min(std::min(baselineGrey[i], baselineGrey[i + 1]),
+                                             baselineGrey[i + 2]);
+        leakFringe = std::max(leakFringe, static_cast<double>(leakedRange - baselineRange));
+      }
     }
   }
   const double leakCore = coreN > 0 ? coreSum / static_cast<double>(coreN) : 0.0;
-
-  /* Spectral fringe: the warm peak (green minus blue) in the tail band
-   * between the image and the core. The per-layer develop curves and the
-   * base-first layer weighting paint a warm fringe before the white core, so
-   * the tail must separate channels towards warm. */
-  double leakFringe = 0.0;
-  for (int y = 0; y < height; ++y) {
-    for (int x = width / 2; x < width - edgeBand; ++x) {
-      const size_t i = (static_cast<size_t>(y) * width + x) * 4;
-      leakFringe = std::max(leakFringe,
-                            static_cast<double>(leaked[i + 1] - leaked[i + 2]));
-    }
-  }
 
   std::printf("  diagnostics: leak edge %g (t %g b %g l %g r %g) centre %g "
               "core %g fringe %g\n",
@@ -2572,7 +2629,7 @@ bool runFilmRender(const char *resourceDir) {
    * after the gate, so it has to clip to the gate interior and leave the
    * blacked-out surround untouched while still burning inside the gate. --- */
   {
-    spektrafilm::RenderParams gateBase;
+    spektrafilm::RenderParams gateBase = fixtureParams();
     gateBase.filmGateEnabled = true;
     gateBase.filmGateRatio = 5; /* 1.85:1: letterboxed inside the 64x48 frame */
     gateBase.filmGateSoftness = 0.0f; /* hard edge: the clip must be exact */
@@ -2618,7 +2675,7 @@ bool runFilmRender(const char *resourceDir) {
       return false;
     }
   }
-  /* --- F1: a full-strength leak shows a white core and a warm fringe. --- */
+  /* --- F1: a full-strength leak shows a white core and a spectral fringe. --- */
   if (!(leakCore >= 0.8 && leakFringe >= 0.02)) {
     std::fprintf(stderr,
                  "light leak lacks core/fringe structure (core %g, fringe %g)\n",
@@ -2638,8 +2695,10 @@ bool runFilmRender(const char *resourceDir) {
 /* Focused regression for the film-gate softness boundary. The hard gate is
  * the reference: softness may change coverage inside it, but neither the gate
  * nor a subsequent light leak may change any pixel outside its rounded
- * rectangle. This mode is deliberately independent of the broader effects and
- * film suites so a boundary regression is visible without their other probes. */
+ * rectangle. The feather must also reach zero continuously at that boundary;
+ * a half-strength step is a regression even when outside pixels are unchanged.
+ * This mode is deliberately independent of the broader effects and film suites
+ * so a boundary regression is visible without their other probes. */
 bool runGateSoftnessRender(const char *resourceDir) {
   (void)resourceDir; /* the renderer reads SPEKTRAFILM_RESOURCE_DIR itself */
   spektrafilm::VulkanRenderer renderer;
@@ -2728,6 +2787,36 @@ bool runGateSoftnessRender(const char *resourceDir) {
     }
     return result;
   };
+  auto pixelDiffAt = [&](const std::vector<float> &image, int x1, int y1, int x2, int y2) -> double {
+    const size_t i1 = (static_cast<size_t>(y1) * width + x1) * 4;
+    const size_t i2 = (static_cast<size_t>(y2) * width + x2) * 4;
+    double result = 0.0;
+    for (int c = 0; c < 3; ++c) {
+      result = std::max(result, static_cast<double>(std::abs(image[i1 + c] - image[i2 + c])));
+    }
+    return result;
+  };
+  auto boundaryJump = [&](const std::vector<float> &image) -> double {
+    double result = 0.0;
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x) {
+        const float sdf = gateSdf(x, y, 1.85f, 0.133f);
+        const auto checkNeighbour = [&](int otherX, int otherY) {
+          const float otherSdf = gateSdf(otherX, otherY, 1.85f, 0.133f);
+          if ((sdf <= 0.0f) != (otherSdf <= 0.0f)) {
+            result = std::max(result, pixelDiffAt(image, x, y, otherX, otherY));
+          }
+        };
+        if (x + 1 < width) {
+          checkNeighbour(x + 1, y);
+        }
+        if (y + 1 < height) {
+          checkNeighbour(x, y + 1);
+        }
+      }
+    }
+    return result;
+  };
 
   spektrafilm::RenderParams hardParams;
   hardParams.filmGateEnabled = true;
@@ -2737,6 +2826,7 @@ bool runGateSoftnessRender(const char *resourceDir) {
   hardParams.filmGateSoftness = 0.0f;
   hardParams.filmGateBlackOutside = true;
   std::vector<float> hardGate, softGate, softLeak;
+  std::vector<float> hardDisplayGate, softDisplayGate, hardBoundaryLeak, softBoundaryLeak;
   if (!renderWith(hardParams, hardGate, "hard rounded gate")) {
     return false;
   }
@@ -2796,6 +2886,56 @@ bool runGateSoftnessRender(const char *resourceDir) {
     std::fprintf(stderr,
                  "soft gate leak crosses the hard mask or has no interior witness (outside %g, inside %g)\n",
                  leakOutside, leakInside);
+    return false;
+  }
+
+  /* In the negative-processing path the gate is applied directly in display
+   * space, making its coverage visible without the film tone curve hiding the
+   * boundary step. */
+  spektrafilm::RenderParams displayGateParams = hardParams;
+  displayGateParams.process = spektrafilm::ProcessMode::ProcessNegative;
+  displayGateParams.renderOutput = spektrafilm::RenderOutputMode::FinalPreview;
+  displayGateParams.printAutoExposure = 0.0f;
+  displayGateParams.filmGateSoftness = 0.0f;
+  if (!renderWith(displayGateParams, hardDisplayGate, "hard display gate")) {
+    return false;
+  }
+  displayGateParams.filmGateSoftness = softParams.filmGateSoftness;
+  if (!renderWith(displayGateParams, softDisplayGate, "soft display gate")) {
+    return false;
+  }
+
+  /* Use a low leak amount for the continuity probe. At full strength even a
+   * tiny residual clip can saturate the tone response and hide the mask edge.
+   * Disable print auto-exposure as well, so the response remains measurable. */
+  spektrafilm::RenderParams boundaryLeakParams = leakParams;
+  boundaryLeakParams.filmLeakAmount = 0.03f;
+  boundaryLeakParams.printAutoExposure = 0.0f;
+  spektrafilm::RenderParams hardBoundaryLeakParams = boundaryLeakParams;
+  hardBoundaryLeakParams.filmGateSoftness = 0.0f;
+  if (!renderWith(hardBoundaryLeakParams, hardBoundaryLeak, "hard boundary leak")) {
+    return false;
+  }
+  if (!renderWith(boundaryLeakParams, softBoundaryLeak, "soft boundary leak")) {
+    return false;
+  }
+
+  /* A continuous inward feather must not leave a half-strength step at the
+   * hard boundary. Compare adjacent pixels on opposite sides of that boundary
+   * with the corresponding hard-edge renders, rather than merely checking that
+   * some interior difference exists. */
+  const double hardGateJump = boundaryJump(hardDisplayGate);
+  const double softGateJump = boundaryJump(softDisplayGate);
+  const double hardLeakJump = boundaryJump(hardBoundaryLeak);
+  const double softLeakJump = boundaryJump(softBoundaryLeak);
+  const double gateJumpRatio = hardGateJump > 1e-6 ? softGateJump / hardGateJump : 0.0;
+  const double leakJumpRatio = hardLeakJump > 1e-6 ? softLeakJump / hardLeakJump : 0.0;
+  std::printf("  boundary jump: gate hard %g soft %g (ratio %g), leak hard %g soft %g (ratio %g)\n",
+              hardGateJump, softGateJump, gateJumpRatio, hardLeakJump, softLeakJump, leakJumpRatio);
+  if (!(hardGateJump > 1e-6 && hardLeakJump > 1e-6 && gateJumpRatio < 0.25 && leakJumpRatio < 0.25)) {
+    std::fprintf(stderr,
+                 "soft gate retains a boundary step (gate ratio %g, leak ratio %g)\n",
+                 gateJumpRatio, leakJumpRatio);
     return false;
   }
 

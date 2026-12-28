@@ -21,10 +21,13 @@ constexpr uint32_t kSpektraOutputGamutCompressionElementCount =
   kSpektraColorSpaceCount * kSpektraOutputGamutCompressionStride;
 
 #ifndef SPEKTRA_GENERATED_PROFILE_COUNTS
+/* Fallback for consumers that do not generate the profile tables. The normal
+ * build includes SpektraGeneratedProfileCounts.h above. These values describe
+ * the vendored alphabetical stock list; keep them aligned when profiles change. */
 constexpr uint32_t kSpektraFilmCount = 20u;
-constexpr uint32_t kSpektraPaperCount = 7u;
-constexpr int32_t kSpektraDefaultFilmIndex = 2;
-constexpr int32_t kSpektraDefaultPaperIndex = 3;
+constexpr uint32_t kSpektraPaperCount = 8u;
+constexpr int32_t kSpektraDefaultFilmIndex = 10;
+constexpr int32_t kSpektraDefaultPaperIndex = 5;
 #endif
 
 struct ProfileCurveSet {

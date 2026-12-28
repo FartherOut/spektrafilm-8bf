@@ -1,10 +1,10 @@
 # Lens simulation: research and replan
 
-Status: **implemented in 0.3.0, 2026-12-17.** Research record for the replan of
-the lens distortion section (E2) into a real-lens simulation: the
-lens-profile library and the k3 term shipped in 0.3.0 (fitted profiles
-2026-12-14, Petzval 2026-12-15, gather radii in micrometres 2026-12-17). The
-plan item is item 15 of `docs/DEVELOPMENT_PLAN.md`.
+Status: **historical research record, updated through 2026-12-25.** The legacy
+lens library shipped in 0.3.0, and the lenswright JSON integration is now part
+of the current tree. See `spektra-core/gpu/data/lens_profiles/README.md` for the
+schema and build workflow, and `DEVELOPMENT_PLAN.md` for live future work. The
+body below is retained as the research record.
 
 ## JSON-driven lenswright profiles (2026-12-25)
 
@@ -21,7 +21,10 @@ manual copy workflow, provenance and CC BY-SA 4.0 attribution; raw traces and fi
 residuals remain available in lenswright. These are bounded fits to the existing
 shader models, not a new optical model or a visual-fidelity claim.
 
-## Future work: output-aspect lens mapping (not implemented)
+## Historical research: output-aspect lens mapping (not implemented)
+
+> This section is retained as a research record, not a live backlog. Any future
+> proposal belongs in `DEVELOPMENT_PLAN.md`.
 
 The current native-image mapping uses a uniform native frame diagonal or
 image-circle radius mapped to the output diagonal for distortion and

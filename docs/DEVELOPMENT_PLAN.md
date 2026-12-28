@@ -1,7 +1,7 @@
 # Development plan
 
-Status: **current, 2026-12-13.** The forward-looking list: what is worth doing,
-what is waiting on something, and what is parked with a reason. **0.3.0 is in
+Status: **current, 2026-12-28.** The forward-looking list: what is worth doing,
+what is waiting on something, and what is parked with a reason. **0.4.0 is in
 preparation**; nothing here is committed to a date.
 
 This is the only place new work is proposed. `docs/ROADMAP.md` is frozen as the
@@ -15,11 +15,21 @@ lives. When an item ships, delete it here and let `CHANGELOG.md` carry it. When
 an item is refused, move it to *Out* with the reason, so the answer is on the
 record the next time someone asks.
 
-**Version decision (2026-12-13).** The release is **0.3.0**: the honest number
-while the GPU path is new, with 1.0.0 reserved for once the GPU path has
-proven itself in real use. The version is bumped on `dev` in its own commit, so
-the Windows in-host test builds real 0.3.0; the tag follows only after that
-test passes (it did: 2026-12-17, Affinity 3.3.4).
+**Release state (2026-12-28).** v0.3.0 was released on 2026-12-17 and is the
+latest tag. The next release is planned as **0.4.0**, but `version.h` and
+`resource.rc` still identify the product as 0.3.0 and no 0.4.0 tag or release
+exists. Before tagging, fold the changelog into a dated 0.4.0 section, bump the
+version files in their own commit, make all three Linux gates green, and
+complete the MSVC shipping build and full Affinity Photo sign-off. The current
+`effects` and `film` render-test failures are listed in `docs/TESTING.md`. The
+existing `sf-win-src.zip` still contains the 16 untracked lens records removed
+from the working tree; it has not been regenerated, and its profile scope needs
+a release decision before another bundle is made.
+
+**Version decision (2026-12-13, historical).** The 0.3.0 release was the
+honest number while the GPU path was new, with 1.0.0 reserved for once the GPU
+path had proven itself in real use. The version was bumped on `dev` in its own
+commit, and the Windows in-host test passed on 2026-12-17 with Affinity 3.3.4.
 
 **Positioning (decision of 2026-12-10).** This is a stand-alone project, not an
 OFX-parity port. Its core framework comes from the spektrafilm project and its
@@ -35,7 +45,7 @@ These are not up for revision inside a task; they are the frame the work moves
 inside, and each is stated where it is enforced.
 
 - SDR still images, space-preserving output, no video (`hosts/ps8bf/README.md`).
-- Windows and MSVC are the shipping build; the two Linux gates validate.
+- Windows and MSVC are the shipping build; the three Linux gates validate.
 - Vendored code is never edited: `spektra-core/third_party/**`,
   `upstream/**` (`docs/CONVENTIONS.md`).
 - The GPU render path is the source of truth (decision of 2026-12-10). The CPU
@@ -68,9 +78,11 @@ Shipped and kept here for reference; the CHANGELOG carries the record.
    cutover) is now done in code: GPU render and the Vulkan GUI are the default,
    `sf_d3d11.cpp`/`sf_d3d11.h`, the `d3dcompiler` shim and the WARP logic are
    removed, and the profile-curve tables are generated at build time from the
-   pinned OFX submodule data (decision of 2026-12-09). Both Linux gates are
-   green: the mingw build is at the 5-warning baseline and the harness stays
-   byte-identical to `refrender` on the CPU path. The phase 4 in-host
+   pinned OFX submodule data (decision of 2026-12-09). At the phase 4 cutover,
+   the then-current Linux gates were green and the CPU harness was
+   byte-identical to `refrender`. The CPU render path and byte-parity harness
+   have since been retired; `docs/TESTING.md` records the current gates. The
+   phase 4 in-host
    validation in Affinity on Windows passed on 2026-12-09: a 48 MP image
    renders on the GPU path in 9-10 seconds at 6.9 GB of VRAM, faster than the
    CPU path. The first run exposed a VRAM blow-up (21.8 GB, no speed-up over
@@ -108,7 +120,8 @@ Shipped and kept here for reference; the CHANGELOG carries the record.
      `SPEKTRAFILM_GPU_RENDER` is defined, so the preview matches the final
      render exactly.
 
-   The Effects family (item 9) is the largest remaining piece of the parity work.
+   The Effects family shipped in 0.3.0. Remaining polish and validation work is
+   listed below and in `docs/TESTING.md`.
 10. **Arctic2026 spectral upsampler (its own 0.3.0 phase, complete).** Confirmed
     2026-12-09 as its own phase for 0.3.0, alongside the Effects family.
     Arctic2026 is a reflectance-basis spectral upsampler, a "nicer natural

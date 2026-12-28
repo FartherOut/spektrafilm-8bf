@@ -1,14 +1,31 @@
 # Testing
 
-Status: **current-state, 2026-12-13.** What verifies what, how to run it, and
+Status: **current-state, 2026-12-28.** What verifies what, how to run it, and
 what only Windows can verify. The CPU render path, the byte-parity harness and
 the reference-renderer comparison are retired; the Vulkan GPU renderer is the
 source of truth, so the GPU tests are the tests.
 
+## Validation status (2026-12-28)
+
+MinGW builds from both the working tree and the extracted source archive
+completed with zero warnings. The updated `softgate`, `effects` and `film`
+regressions pass on the NVIDIA GeForce GTX 960 and AMD Radeon Graphics. The
+host-side and Vulkan smoke gate passes as well. The newest Windows build
+confirmed the original spill fix; this is not a complete 0.4.0 release sign-off.
+
+The earlier `effects` failure came from stale positional stock defaults.
+`RenderParams` now uses the generated default indices. The `film` probe selects
+its fixture stocks by name, locates the seeded leak edge and measures colour
+separation rather than assuming a green-minus-blue fringe.
+
+The complete render-suite run, the MSVC shipping build and full Affinity Photo
+0.4.0 validation remain pending.
+
 ## The Linux gates
 
-Run all three before declaring a change done; all are fast and
-non-interactive. Point `SPEKTRAFILM_GPU_PYTHON` at a Python that has
+Run all three before declaring a change done. The host and MinGW gates are fast
+and non-interactive; the render test needs a Vulkan device and can take longer.
+Point `SPEKTRAFILM_GPU_PYTHON` at a Python that has
 numpy/scipy/colour-science when the default interpreter does not. The
 `hosts/ps8bf/test/run.sh` gate also builds and runs the host-side JSON lens
 profile and ImGui control regression tests before the Vulkan smokes. The JSON
@@ -108,7 +125,7 @@ what to ask for when something looks wrong there.
 
 | Guarantee | Enforced by |
 |---|---|
-| The render pipeline runs on real Vulkan across vendors | render test, every mode, every device |
+| The render pipeline runs on real Vulkan across vendors | render test, mode and device coverage |
 | The effects and film-body passes are wired and run | the per-effect render-test modes |
 | The Windows build compiles, warns zero, imports only what it may | `build-mingw.sh`; `dumpbin` guards in `build.ps1` |
 | The GUI stack initialises and presents | the four smoke tests |

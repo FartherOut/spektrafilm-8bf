@@ -93,7 +93,7 @@ Select a pixel layer in the editor and start the plug-in. spektrafilm shows a pr
 | Grain | Film grain: model, amount, saturation, micro structure, particle area, per-channel particle and uniformity, sub-layer scales. |
 | Scanner | Scanner lens blur, unsharp mask, MTF50, glare, black and white levels. |
 | Camera Filters | UV and IR filtering with a cut-off wavelength and an amplitude knob. |
-| Effects | Ten lens profiles, nine measured, over the lens effects (distortion, vignette, bokeh, chromatic aberration, coma, Petzval swirl), plus camera-body effects (film gate, light leaks). |
+| Effects | Ten built-in lens profiles and three lenswright JSON records (five selectable variants), with exact aperture packages, over the lens effects (distortion, vignette, bokeh, chromatic aberration, coma, Petzval swirl), plus camera-body effects (film gate, light leaks). |
 
 Every numeric setting is a slider with an editable number box: hover anything
 for a tooltip naming its default and range, middle- or right-click a slider to
@@ -144,9 +144,11 @@ Inspiration and provenance (the full per-source ledger is `SOURCES.md`):
 - vkdt <https://github.com/hanatos/vkdt> - origin of the Hanatos sensitivity
   model.
 - lensfun <https://github.com/lensfun/lensfun> - the measured lens
-  coefficients behind the lens profile library (database data, CC BY-SA 3.0);
-  its radial distortion, TCA and vignetting models are reimplemented here, the
-  library itself is not linked.
+  coefficients behind the built-in lens profile library (database data, CC
+  BY-SA 3.0); its radial distortion, TCA and vignetting models are reimplemented
+  here, the library itself is not linked.
+- lenswright (FartherOut/lenswright) - profile digitisation, fitting and
+  provenance; its version 1 JSON records are used under CC BY-SA 4.0.
 
 Built with and consulted:
 

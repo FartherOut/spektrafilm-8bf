@@ -9,6 +9,8 @@
 
 #include <cstdint>
 
+#include "SpektraProfileCurves.h"
+
 namespace spektrafilm {
 
 enum class ProcessMode : int32_t {
@@ -145,8 +147,8 @@ struct RenderParams {
   bool colorAdaptationCurveSmoothing = true;
   bool colorAdaptationOutputLightnessCompression = true;
   bool colorAdaptationOutputChromaCompression = true;
-  int32_t film = 2;
-  int32_t paper = 3;
+  int32_t film = kSpektraDefaultFilmIndex;
+  int32_t paper = kSpektraDefaultPaperIndex;
 
   bool cameraUvFilterEnabled = false;
   float cameraUvCutNm = 410.0f;

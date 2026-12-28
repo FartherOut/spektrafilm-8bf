@@ -1,10 +1,13 @@
 # Findings — the "Effects" family (vignette / bokeh / coma / CA / film gate / timing shift …)
 
-Status: **investigation complete, updated 2026-12-09**. This document records what the
-supplied runtime bundles actually contain, so the `.8bf` port scope is grounded in
-evidence rather than guesses. The tree was reorganized on 2026-10-16 (everything
-under `docs/spektrafilm-*` moved into the upstream checkouts, which now live under
-`upstream/`); the paths below are the current ones.
+Status: **historical investigation, updated 2026-12-09**. This document records
+what the supplied upstream runtime bundles contained at that time. The
+still-image Effects family has since been implemented independently in this
+project's GPU renderer; see `ARCHITECTURE.md` and `USER_GUIDE.md` for current
+behaviour. The body below is retained as the upstream investigation record. The
+tree was reorganized on 2026-10-16 (everything under `docs/spektrafilm-*` moved
+into the upstream checkouts, which now live under `upstream/`); the paths below
+are the ones used by that investigation.
 
 **Update 2026-12-09:** The upstream GitHub repository (`chaert-s/spektrafilm-ofx`) was
 fetched and searched exhaustively. The repository is stale at v0.2.8 (macOS) / v0.1.9

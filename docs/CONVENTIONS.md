@@ -1,6 +1,6 @@
 # Conventions
 
-Status: **current-state, 2026-12-13.** The rules a contributor (human or
+Status: **current-state, 2026-12-28.** The rules a contributor (human or
 agent) must follow, and the release process. If you are catching yourself up
 on this project: read `docs/README.md`, then this file, before changing
 anything.
@@ -99,6 +99,13 @@ the disable covers that declaration only and cannot leak.
   CPU render path it powered are removed (restructuring,
   `docs/DEVELOPMENT_PLAN.md` item 16); the Vulkan GPU renderer is the only
   render path.
+- Lenswright JSON records under `spektra-core/gpu/data/lens_profiles/` are also
+  build inputs. `gen_lens_profiles.py` compiles their version 1 single-lens and
+  family records into `lens_profiles_generated.h`; the generated header is never
+  committed. The legacy built-in lens table and the plug-in preset system stay
+  unchanged. The packaging script includes every lens JSON present in the
+  working tree, including untracked ones, so the intended release profile set
+  must be settled before creating a source bundle.
 - Anything **reference-only** lives in the git-ignored `upstream/` via
   `tools/fetch-sources.sh` and stays unpinned.
 
@@ -178,8 +185,9 @@ the disable covers that declaration only and cannot leak.
 
 ## Testing expectations
 
-Both Linux gates (`test/run.sh`, `build-mingw.sh`) pass before a change is
-called done; the Windows `build.ps1` report is checked against the baseline.
+All three Linux gates (`build-mingw.sh`, `test/run.sh` and
+`spektra-core/gpu/test/run_render_test.sh`) pass before a change is called
+done; the Windows `build.ps1` report is checked against the baseline.
 Windows-only behaviour is verified by the maintainer on Windows 11 + Affinity
 Photo - never claim a visual or in-host verification you did not perform;
 say what is pending and what the user should look at.
@@ -195,7 +203,7 @@ shows only the ISO date.
 
 **Pre-release checklist.**
 
-1. Both Linux gates green.
+1. All three Linux gates green, including the full Vulkan render suite.
 2. `build.ps1` on Windows: report shows the zero-warning baseline, 0 errors,
    imports `KERNEL32/USER32/GDI32` only; `dist\` holds the `.8bf` plus both
    notice files.
@@ -205,9 +213,21 @@ shows only the ISO date.
 5. Version bump committed as its own commit.
 6. Tag `vX.Y.Z` on that commit.
 
-**Transfer to the Windows machine**: `tools/package-for-windows.sh` builds
-the source bundle (the plain tracked tree, vendored data included); the
-Windows side builds from it, which also proves the vendored-data build route.
+**Transfer to the Windows machine**: `tools/package-for-windows.sh` builds a
+fresh source bundle from the tracked tree plus every lens JSON currently present
+in `spektra-core/gpu/data/lens_profiles/`. Build output and generated assets are
+excluded. The Windows side builds from the bundle, which also proves the
+vendored-data build route. An older bundle can contain lens records that have
+since been removed; regenerate and inspect it after profile cleanup rather than
+treating an existing zip as current.
+
+**Current release state (2026-12-28).** v0.3.0 is the latest tag; 0.4.0 is in
+preparation, but `version.h` and `resource.rc` still say 0.3.0. The full render
+suite still has the `effects` and `film` failures listed in `docs/TESTING.md`,
+and the MSVC shipping build and full Affinity Photo sign-off are pending. The
+existing local `sf-win-src.zip` predates the removal of 16 untracked lens
+records and still contains 19 lens JSONs; it remains unchanged until the release
+profile scope is settled.
 
 **Publication state (2026-11-09).** v0.1.0 publishes to GitHub as
 `FartherOut/spektrafilm-8bf` from a single squashed root commit: the published

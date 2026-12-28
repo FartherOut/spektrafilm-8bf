@@ -1,11 +1,12 @@
 # Building
 
-Status: **current-state, 2026-12-13.** The shipping build is MSVC on Windows;
+Status: **current-state, 2026-12-28.** The shipping build is MSVC on Windows;
 the Linux cross build is a validation route, never the artifact. The tree is
 self-contained: the film data is vendored under
-`spektra-core/gpu/data/spektrafilm/`, the compute shaders ship as committed
+`spektra-core/gpu/data/spektrafilm/`, the lenswright JSON records under
+`spektra-core/gpu/data/lens_profiles/`, the compute shaders ship as committed
 SPIR-V modules under `spektra-core/gpu/resources/shaders/`, and there are no
-submodules to initialise. A plain clone carries everything.
+submodules to initialise. A plain clone carries the tracked build inputs.
 
 ## Prerequisites (Windows, shipping)
 
@@ -18,8 +19,8 @@ submodules to initialise. A plain clone carries everything.
 - Python 3 on PATH with `numpy`, `scipy` and `colour-science` importable
   (`pip install numpy scipy colour-science`): the build generates the GPU
   profile-curve tables and the spectra LUTs at build time from the vendored
-  film data (`spektra-core/gpu/tools/generate_profile_curves.py`). The
-  PiPL, stock lists and asset tables are pure-stdlib generators.
+  film data (`spektra-core/gpu/tools/generate_profile_curves.py`). The PiPL,
+  stock lists, lens tables and asset tables are pure-stdlib generators.
 
 ## Shipping build (MSVC)
 
@@ -51,14 +52,18 @@ At configure/build time the scripts derive everything the DLL carries:
    (the host's film/paper combos, index-aligned with the renderer's stock
    tables) and `gen_ofx_stock_order.py` -> `sf_ofx_stock_order.h` (the
    parameter bridge's name-based stock mapping).
-2. `spektra-core/gpu/tools/generate_profile_curves.py` -> the profile-curve
+2. `spektra-core/gpu/tools/gen_lens_profiles.py` ->
+   `build/gen/lens_profiles_generated.h`, compiled from the version 1 lenswright
+   JSON records with exact aperture packages and discrete focal variants. The
+   legacy built-in lens table and plug-in presets are unchanged.
+3. `spektra-core/gpu/tools/generate_profile_curves.py` -> the profile-curve
    tables and the three spectra LUTs (Arctic 2026 beta, Athanor 2027, Hanatos),
    as float32.
-3. `spektra-core/gpu/tools/gen_gpu_assets.py` -> `gpu_asset_ids.h` +
+4. `spektra-core/gpu/tools/gen_gpu_assets.py` -> `gpu_asset_ids.h` +
    `gpu_assets.rc`, embedding the committed SPIR-V shader modules, the
    generated profile curves and LUTs, and the output-gamut LUT
    (`SpektraOutputGamutCompression.f32`) as RCDATA.
-4. `hosts/ps8bf/tools/gen_pipl.py` -> `res/pipl.bin` (PiPL resource id
+5. `hosts/ps8bf/tools/gen_pipl.py` -> `res/pipl.bin` (PiPL resource id
    16000, layout verified against Adobe's `Cnvtpipl.exe`).
 
 The committed artefacts (SPIR-V modules, output-gamut LUT) are regenerated
@@ -118,6 +123,14 @@ above are what keep the two apart). The script ends with a `== build report
 and sha256, imports, entry point. The Linux test gates
 (`hosts/ps8bf/test/run.sh` and `spektra-core/gpu/test/run_render_test.sh`,
 see `docs/TESTING.md`) are the real Linux gate.
+
+## Windows source bundle
+
+`tools/package-for-windows.sh` creates a fresh zip from the tracked tree plus
+every lens JSON currently present in `spektra-core/gpu/data/lens_profiles/`.
+It excludes build output and generated assets. The bundle therefore reflects
+the working tree's lens records, not an older archive; regenerate and inspect it
+after the release profile set is settled.
 
 ## Known traps
 

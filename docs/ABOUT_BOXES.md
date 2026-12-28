@@ -1,6 +1,6 @@
 # Findings — the two About boxes
 
-Status: **verified on Windows 11 + Affinity Photo, 2026-11-06.**
+Status: **findings verified on Windows 11 + Affinity Photo, 2026-11-06; backend references reviewed 2026-12-28.**
 
 The plug-in exposes two separate About surfaces. They are easy to confuse, and
 one of them is invisible on our primary host, so this records what each is,
@@ -11,9 +11,9 @@ where it comes from, and how to see it.
 The **About** button at the bottom of the plug-in's own settings window opens a
 modal dialog (`hosts/ps8bf/src/sf_gui_imgui.cpp`): product name and version,
 build date (EN ISO 8601), acknowledgements, the GPL-3.0-or-later notice, and
-the data-pack attribution with its modification note. It is wrapped and styled
-by the dialog itself and needs the dialog's window and D3D device, so it only
-exists while the plug-in window is open.
+the film and lens data attribution. It is wrapped and styled by the dialog
+itself and needs the dialog's window and Vulkan device, so it only exists while
+the plug-in window is open.
 
 ## 2. The host-side About box (invisible in Affinity)
 
@@ -26,8 +26,8 @@ the host draws nothing itself, the plug-in answers with its own dialog.
 Ours (`sf_about()` in `hosts/ps8bf/src/plugin_main.c`) is deliberately a
 pointer, not a copy of the modal: build date, a one-line description, and a
 note that full credits and licence live behind the About button of the
-spektrafilm window. It is a single `MessageBoxA`, so the answer always works —
-no D3D device, no assets, no parameter block — and the import table stays
+spektrafilm window. It is a single `MessageBoxA`, so the answer always works
+without a graphics device, assets or parameter block, and the import table stays
 USER32/GDI32/KERNEL32.
 
 **Affinity never sends the selector.** It has no per-plug-in About menu (its

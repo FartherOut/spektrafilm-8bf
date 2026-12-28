@@ -14,19 +14,21 @@ plug-in) are documented here. The format follows
   Arctic. It uses the shared D65 reflectance response path with its own
   build-generated, embedded LUT; Hanatos 2026 remains the default. The table is
   vendored under CC BY-SA 4.0 with attribution and provenance notices.
-- **JSON-driven lens profiles with exact aperture steps.** Lenswright profiles
-  can be copied into `spektra-core/gpu/data/lens_profiles/` and are compiled into
-  the host by a validated build-time generator. The first entry is the Leica
-  Summicron-M 35 mm f/2 ASPH., with one lens-list item and discrete f/2, f/2.8
-  and f/5.6 choices. Aperture selection changes lens-effect fields only; the
-  legacy built-in profiles and preset/parameter-block formats are unchanged.
+- **JSON-driven lens profiles with exact aperture steps.** Lenswright version 1
+  profiles can be copied into `spektra-core/gpu/data/lens_profiles/` and are
+  compiled into the host by a validated build-time generator. The tracked
+  records are the Leica Summicron-M 35 mm f/2 ASPH., the G-CLARON WA 210, 240
+  and 270 mm family, and the Zeiss Planar T* 1.4/50 ZF. Single-lens and family
+  records retain their descriptive metadata and complete aperture packages.
+  The generator emits exact stops and focal variants without interpolation or
+  extrapolation. Aperture selection changes lens-effect fields only; the legacy
+  built-in profiles and preset/parameter-block formats are unchanged.
 - **Lenswright family profiles and a searchable lens menu.** Family JSON records
   contain discrete focal-length variants with complete per-variant charts,
   provenance and aperture packages. Existing version 1 records remain supported.
-  The lens selector now filters and groups lenswright families by manufacturer,
-  with separate focal-length and aperture dropdowns. The G-CLARON WA 210, 240
-  and 270 mm records are included as one family. No interpolation or
-  extrapolation is performed, and continuous zoom ranges are not covered.
+  The lens selector filters and groups lenswright records by manufacturer, with
+  separate focal-length and aperture dropdowns for families. Continuous zoom
+  ranges are not covered.
 
 ### Changed
 
@@ -52,6 +54,19 @@ plug-in) are documented here. The format follows
   them (the host default, the presets and the bridge all resolve stocks by
   name). `ofx_stock_lists.py` stays in the tree as provenance only; nothing in
   the build imports it.
+
+### Fixed
+
+- **Film-gate softness and leaks stay inside the gate.** The soft gate and soft
+  leak masks now use a continuous inward feather that reaches zero at the hard
+  boundary, while the hard inside test prevents spill into the blacked-out
+  surround. Earlier film-gate black behaviour is unchanged. The newest Windows
+  build confirmed the original spill fix; the updated `softgate` regression
+  also covers boundary continuity.
+- **Default stocks follow the generated tables.** `RenderParams` now uses the
+  generated film and paper indices instead of stale positional constants. The
+  film regression selects its fixture by stock name and recognises the
+  seed-driven palette's spectral fringe.
 
 ## 0.3.0 — 2026-12-17
 

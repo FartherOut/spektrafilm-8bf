@@ -1,6 +1,6 @@
 # docs/ - index
 
-Status: **current-state, 2026-12-17.** If you are an agent (or human)
+Status: **current-state, 2026-12-28.** If you are an agent (or human)
 catching yourself up on this project: start here, then read
 `ARCHITECTURE.md` and `CONVENTIONS.md`. That trio is the whole current
 truth; everything else is detail or history.
@@ -15,13 +15,15 @@ there. Everything else in this folder is about the code.
 | `ARCHITECTURE.md` | How the thing works: layers, the .8bf contract, render/preview/pack data flows, threading, the load-bearing invariants, where each concern lives. |
 | `CONVENTIONS.md` | What you must not break: output style, warnings policy, git and changelog discipline, licensing wording, locked GUI decisions, doc rules - and the release process with the honest publication state. |
 | `BUILDING.md` | How to build on Windows (shipping) and Linux (validation), what the build embeds and enforces, the warning baseline, known traps. |
-| `TESTING.md` | What verifies what: the two Linux gates and every check inside them, the Windows gate, optional probes, which guarantee rests on which test. |
+| `TESTING.md` | What verifies what: the three Linux gates and every check inside them, the Windows gate, optional probes, which guarantee rests on which test. |
 | `PARAMETERS.md` | The parameter contract: one block with four faces, the complete validator code table, the guardrail layers, European number formatting. |
 | `USER_GUIDE.md` | The one doc for users rather than developers: what each control does to the picture, a sensible order of work, recipes, and what to check when a render looks wrong. |
 | `DEVELOPMENT_PLAN.md` | The live plan, and the only place new work is proposed: what is worth doing next, what is blocked on an input we do not have, what is parked with a reason, what is out. |
-| `VULKAN_GPU_PLAN.md` | Research and phased plan for the all-Vulkan milestone: GPU simulation seeded from the OFX renderer, the dialog on the ImGui Vulkan backend, the D3D12 assessment, and the decisions taken. |
-| `EFFECTS_FAMILY_REFERENCES.md` | The Effects family's evidence base: the open-source references to reimplement against, the licence gate, the per-effect optical research and the decisions taken. |
 | `ABOUT_BOXES.md` | Findings: the plug-in's two About surfaces, why one is invisible in Affinity, how to force it anyway. |
+
+The Vulkan migration, Effects optical research and lens simulation research are
+historical records rather than current-state descriptions; they are indexed
+below with status banners pointing to the live documents.
 
 `DEVELOPMENT_PLAN.md` is the one exception in this table: maintained like a
 current-state doc, dated the same way, but about work that has not happened.
@@ -38,9 +40,12 @@ lives now; the findings docs carry a dated status header of their own.
 | `GRAIN_SYSTEM_ROADMAP.md` | Porting the grain surface to the CPU path (shipped). |
 | `HALATION_SYSTEM_ROADMAP.md` | Porting halation/scatter (shipped). |
 | `PORT_PARITY_ROADMAP.md` | Inventorying the gaps to upstream (largely closed; the genuinely-open items are named in its banner). |
-| `EFFECTS_FAMILY_FINDINGS.md` | Evidence that the OFX "Effects" family is GPU-only; the mirror target it records. |
+| `EFFECTS_FAMILY_FINDINGS.md` | Historical evidence that the upstream OFX "Effects" family is GPU-only; the mirror target it records. |
 | `DIR_COUPLER_EDGE_FINDINGS.md` | How large the DIR coupler edge band really is, and the measurement. |
 | `OFX_FEATURES.md` | Extraction of the OFX user-facing parameter surface (reference for what upstream exposes). |
+| `VULKAN_GPU_PLAN.md` | The phased Vulkan migration and its dated validation record; current architecture is in `ARCHITECTURE.md`. |
+| `EFFECTS_FAMILY_REFERENCES.md` | The Effects family's optical references and implementation decisions; current behaviour is in `USER_GUIDE.md` and `ARCHITECTURE.md`. |
+| `LENS_SIMULATION_RESEARCH.md` | The legacy lens research and lenswright integration record; current schema and workflow are in `spektra-core/gpu/data/lens_profiles/README.md`. |
 
 ## Suggested reading order
 

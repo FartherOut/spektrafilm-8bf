@@ -83,16 +83,18 @@ The JSON-driven lens library is a separate, lenswright-derived data set at
 `spektra-core/gpu/data/lens_profiles/`; it is not part of Andrea Volpato's
 upstream `data/spektrafilm/` film/paper pack. One lenswright single-lens or
 family JSON record is copied manually into that folder and the build generates a
-compiled C++ table. The Leica record cites Leica Camera AG's January 2016
-technical data. The G-CLARON WA family record cites Jos. Schneider Optische
-Werke AG's family chart and design notes. The raw datasheets and lenswright's
-trace/fit reports remain outside this repository. The profile data carries the
-lenswright CC BY-SA 4.0 notice and the manufacturer and FartherOut/lenswright
-attributions recorded in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) and
-in the data folder's `README.md`. Lenswright's vector approach is adapted from
-stockwright; its separate film/paper profile schema and Andrea Volpato's
-film/paper data notices are not part of this lens data. Compatibility references
-are recorded in §§3–4 and §14 of the notices.
+compiled C++ table. The tracked set currently contains three version 1 records:
+the Leica Summicron-M 35 mm f/2 ASPH., the G-CLARON WA 210, 240 and 270 mm
+family, and the Zeiss Planar T* 1.4/50 ZF. The Leica, G-CLARON WA and Zeiss
+Planar records cite their manufacturers' technical data. The raw datasheets and
+lenswright's trace/fit reports remain outside this repository. The profile data
+carries the lenswright CC BY-SA 4.0 notice and the manufacturer and
+FartherOut/lenswright attributions recorded in
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) and in the data folder's
+`README.md`. Lenswright's vector approach is adapted from stockwright; its
+separate film/paper profile schema and Andrea Volpato's film/paper data notices
+are not part of this lens data. Compatibility references are recorded in
+§§3–4 and §14 of the notices.
 
 ## Build-time colour-science dependency
 
