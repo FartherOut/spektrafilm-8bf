@@ -221,13 +221,13 @@ vendored-data build route. An older bundle can contain lens records that have
 since been removed; regenerate and inspect it after profile cleanup rather than
 treating an existing zip as current.
 
-**Current release state (2026-12-28).** v0.3.0 is the latest tag; 0.4.0 is in
-preparation, but `version.h` and `resource.rc` still say 0.3.0. The full render
-suite still has the `effects` and `film` failures listed in `docs/TESTING.md`,
-and the MSVC shipping build and full Affinity Photo sign-off are pending. The
-existing local `sf-win-src.zip` predates the removal of 16 untracked lens
-records and still contains 19 lens JSONs; it remains unchanged until the release
-profile scope is settled.
+**Current release state (2026-12-28).** v0.3.0 remains the latest tag. The 0.4.0
+release cutoff has the changelog folded into a dated section and the version
+resources set to 0.4.0; no 0.4.0 tag or published release exists yet. The full
+Vulkan render suite, MSVC shipping build and Affinity Photo sign-off remain
+pending before tagging. The final Windows source bundle is
+`sf-win-src-0.4.0.zip`. The older `sf-win-src.zip` predates the lens-profile
+cleanup and is not the release bundle.
 
 **Publication state (2026-11-09).** v0.1.0 publishes to GitHub as
 `FartherOut/spektrafilm-8bf` from a single squashed root commit: the published

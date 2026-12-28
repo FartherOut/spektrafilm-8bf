@@ -13,6 +13,11 @@ exceeds the card's device-local memory spills to host memory).
 
 ## Status
 
+> **0.4.0 release cutoff 2026-12-28:** the changelog and version resources are
+> updated for the final Windows source bundle. The 0.3.0 release remains the
+> latest tagged release until the 0.4.0 MSVC build and in-host sign-off are
+> complete.
+>
 > **0.3.0 released 2026-12-17:** the GPU render path and the Vulkan GUI are
 > the shipped paths (cutover 2026-12-09, validated in Affinity Photo on
 > Windows 11 with a 48 MP frame), the Effects family (E1-E6) and the film-body

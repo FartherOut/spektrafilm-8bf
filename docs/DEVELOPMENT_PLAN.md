@@ -1,8 +1,8 @@
 # Development plan
 
 Status: **current, 2026-12-28.** The forward-looking list: what is worth doing,
-what is waiting on something, and what is parked with a reason. **0.4.0 is in
-preparation**; nothing here is committed to a date.
+what is waiting on something, and what is parked with a reason. **0.4.0 is the
+release cutoff**; nothing here is committed to a date.
 
 This is the only place new work is proposed. `docs/ROADMAP.md` is frozen as the
 record of how the plug-in got to v0.1.0, and the other roadmaps under `docs/`
@@ -15,16 +15,14 @@ lives. When an item ships, delete it here and let `CHANGELOG.md` carry it. When
 an item is refused, move it to *Out* with the reason, so the answer is on the
 record the next time someone asks.
 
-**Release state (2026-12-28).** v0.3.0 was released on 2026-12-17 and is the
-latest tag. The next release is planned as **0.4.0**, but `version.h` and
-`resource.rc` still identify the product as 0.3.0 and no 0.4.0 tag or release
-exists. Before tagging, fold the changelog into a dated 0.4.0 section, bump the
-version files in their own commit, make all three Linux gates green, and
-complete the MSVC shipping build and full Affinity Photo sign-off. The current
-`effects` and `film` render-test failures are listed in `docs/TESTING.md`. The
-existing `sf-win-src.zip` still contains the 16 untracked lens records removed
-from the working tree; it has not been regenerated, and its profile scope needs
-a release decision before another bundle is made.
+**Release state (2026-12-28).** v0.3.0 remains the latest tag. The 0.4.0 source
+cutoff has the changelog folded into a dated section and the version files set
+to 0.4.0 in their own commit. No 0.4.0 tag or published release exists yet. The
+full Vulkan render suite, MSVC shipping build and Affinity Photo sign-off remain
+the final gate before tagging. The final Windows source bundle is
+`sf-win-src-0.4.0.zip`, containing the three current lens records. The older
+`sf-win-src.zip` still contains the removed untracked records and is not the
+release bundle.
 
 **Version decision (2026-12-13, historical).** The 0.3.0 release was the
 honest number while the GPU path was new, with 1.0.0 reserved for once the GPU

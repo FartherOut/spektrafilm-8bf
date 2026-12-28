@@ -1,8 +1,8 @@
 # Architecture
 
-Status: **current-state, 2026-12-28.** Describes the current dev tree. The
-latest released version is 0.3.0 and 0.4.0 is in preparation. Historical design
-records live in the dated roadmaps in this folder.
+Status: **current-state, 2026-12-28.** Describes the tree at the 0.4.0 release
+cutoff. The latest tagged release remains 0.3.0 until the Windows validation is
+complete. Historical design records live in the dated roadmaps in this folder.
 
 spektrafilm is a Photoshop-compatible `.8bf` stills filter for Windows x64
 (primary host: Affinity Photo) that renders spectral film simulations on a

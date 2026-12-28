@@ -5,13 +5,14 @@ what only Windows can verify. The CPU render path, the byte-parity harness and
 the reference-renderer comparison are retired; the Vulkan GPU renderer is the
 source of truth, so the GPU tests are the tests.
 
-## Validation status (2026-12-28)
+## 0.4.0 release-cutoff validation (2026-12-28)
 
 MinGW builds from both the working tree and the extracted source archive
 completed with zero warnings. The updated `softgate`, `effects` and `film`
 regressions pass on the NVIDIA GeForce GTX 960 and AMD Radeon Graphics. The
 host-side and Vulkan smoke gate passes as well. The newest Windows build
-confirmed the original spill fix; this is not a complete 0.4.0 release sign-off.
+confirmed the original spill fix. This is the 0.4.0 source cutoff, not a complete
+release sign-off.
 
 The earlier `effects` failure came from stale positional stock defaults.
 `RenderParams` now uses the generated default indices. The `film` probe selects
@@ -19,7 +20,7 @@ its fixture stocks by name, locates the seeded leak edge and measures colour
 separation rather than assuming a green-minus-blue fringe.
 
 The complete render-suite run, the MSVC shipping build and full Affinity Photo
-0.4.0 validation remain pending.
+0.4.0 validation remain pending before the release is tagged or published.
 
 ## The Linux gates
 
