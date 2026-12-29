@@ -25,7 +25,8 @@
 #      film-pitch paths, "chromatic" the E4 pass
 #      (Chromatic Aberration), "coma" the E5 pass (Coma), "swirl" the E6 pass
 #      (Petzval swirl, which extends the E3 Bokeh pass), "film" the film-body
-#      effects family (F1 light leaks), "tiling" the tiled planner's consistency against
+#      effects family (F1 light leaks), "filmgate" gate-relative leak edges,
+#      "tiling" the tiled planner's consistency against
 #      the full-frame path on a large frame, and "lenscrop" the lens-package
 #      parity of host-style crop windows with legacy and native-image mapping,
 #      and "overscan" the shared uniform zoom against a CPU reference.
@@ -43,7 +44,7 @@
 # default is python3. See regenerate_profile_curves.sh for the remedy message.
 #
 # Usage:
-#   run_render_test.sh [copy|full|athanor|athanorscanneg|space|effects|distortion|bokeh|pitch|chromatic|coma|swirl|tiling|lenscrop|overscan|film|softgate|processneg|athanorprocessneg]   (default: full)
+#   run_render_test.sh [copy|full|athanor|athanorscanneg|space|effects|distortion|bokeh|pitch|chromatic|coma|swirl|tiling|lenscrop|overscan|film|filmgate|softgate|processneg|athanorprocessneg]   (default: full)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

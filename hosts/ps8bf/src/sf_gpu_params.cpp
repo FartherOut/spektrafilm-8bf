@@ -391,7 +391,7 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->filmGateAffectVignette = b->film_gate_affect_vignette != 0;
   out->filmGateAffectBokeh = b->film_gate_affect_bokeh != 0;
   out->filmGateAffectComa = b->film_gate_affect_coma != 0;
-  /* Zero is the legacy/default clipped state; one allows full-frame leaks. */
+  /* Zero follows and clips to the gate; one allows full-frame leaks. */
   out->filmGateAffectLightLeaks = b->film_gate_leaks_full_frame == 0;
 
   out->vignetteEnabled = b->vignette_on != 0;

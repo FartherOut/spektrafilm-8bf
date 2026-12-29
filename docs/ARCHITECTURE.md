@@ -158,8 +158,9 @@ code (see `docs/PARAMETERS.md`); `sf_gpu_params.cpp` maps it onto the
 renderer's `RenderParams` by stock name, enum and field. The film-body fields
 and the later additions (k3, the fitted gate extents, the astigmatic stretch)
 travel in `effectsParams` (float buffer slots 66-77). Optional native-image
-geometry occupies slots 78-82, light-leak clipping occupies slot 83 and the
-shared lens overscan scale occupies slot 84, so `kCoreEffectsParamCount` is 85;
+geometry occupies slots 78-82, the light-leak follow-gate flag occupies slot
+83 and the shared lens overscan scale occupies slot 84, so
+`kCoreEffectsParamCount` is 85;
 seeds are unvalidated. Presets (`preset.c`) are
 hand-editable JSON written field-by-field through an offset table, in the
 shortest decimal form

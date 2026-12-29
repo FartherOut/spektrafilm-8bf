@@ -29,10 +29,12 @@ plug-in) are documented here. The format follows
   The lens selector filters and groups lenswright records by manufacturer, with
   separate focal-length and aperture dropdowns for families. Continuous zoom
   ranges are not covered.
-- **Film-gate light-leak clipping can be switched off.** The film-gate controls
-  now include *Clip light leaks to gate*, on by default. Switching it off allows
-  full-frame leaks, including over *Black outside*. Existing parameter blocks
-  and presets retain the clipped behaviour.
+- **Light leaks follow the film gate.** The film-gate controls now include
+  *Follow film gate*, on by default. On uses the gate interior as the leak
+  field's coordinate world and clips the leak to its edges, so an edge burn
+  travels inwards from the gate rather than disappearing outside it. Switching
+  it off allows full-frame leaks, including over *Black outside*. The persisted
+  parameter field and presets are unchanged.
 
 ### Changed
 
@@ -58,15 +60,22 @@ plug-in) are documented here. The format follows
   them (the host default, the presets and the bridge all resolve stocks by
   name). `ofx_stock_lists.py` stays in the tree as provenance only; nothing in
   the build imports it.
+- **Neutral bokeh starting point.** Initialisation, lens reset and direct
+  renderer defaults now use a 100 µm peak radius and a linear field profile
+  (field power 1.0), rather than 435.6 µm and 2.0. Stored presets and lens JSON
+  records are unchanged; the built-in Petzval, Helios and Biotar selections
+  retain their lens-specific radii and quadratic profile.
 
 ### Fixed
 
 - **Film-gate softness and leaks stay inside the gate.** The soft gate and soft
   leak masks now use a continuous inward feather that reaches zero at the hard
   boundary, while the hard inside test prevents spill into the blacked-out
-  surround. Earlier film-gate black behaviour is unchanged. The newest Windows
-  build confirmed the original spill fix; the updated `softgate` regression
-  also covers boundary continuity.
+  surround. With *Follow film gate* on, directional leaks also start at the
+  gate edges instead of being clipped from the original frame. Earlier
+  film-gate black behaviour is unchanged. The newest Windows build confirmed
+  the original spill fix; the updated `softgate` regression also covers
+  boundary continuity.
 - **Default stocks follow the generated tables.** `RenderParams` now uses the
   generated film and paper indices instead of stale positional constants. The
   film regression selects its fixture by stock name and recognises the

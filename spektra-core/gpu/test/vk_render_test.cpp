@@ -66,6 +66,8 @@
  *                     response of a busy scene, and keeps the exposure-domain
  *                     work away from the print simulation's flat near-white
  *                     response), all staying finite.
+ *   filmgate         widescreen/Square gate-world regression: each seeded
+ *                     cassette burn must start at all four inset gate edges.
  *   softgate         focused film-gate softness regression: soft gate and
  *                     leak coverage must stay inside the hard rounded mask,
  *                     with a continuous inward feather at its boundary. The
@@ -3294,7 +3296,7 @@ bool runFilmRender(const char *resourceDir) {
       return false;
     }
 
-    /* Clipping is the default. Switching it off must deliberately restore a
+    /* Following is the default. Switching it off must deliberately restore a
      * full-frame leak, even when Black outside is on. Use a weak roll fog so
      * the tone response does not saturate and conceal the exterior change. */
     spektrafilm::RenderParams fullFrameLeakParams = gateLeakParams;
@@ -3303,7 +3305,7 @@ bool runFilmRender(const char *resourceDir) {
     fullFrameLeakParams.filmGateAffectLightLeaks = false;
     std::vector<float> fullFrameLeak;
     if (!renderWith(grey, fullFrameLeakParams, fullFrameLeak,
-                    "gate, light-leak clipping off")) {
+                    "gate, light-leak following off")) {
       return false;
     }
     double fullFrameOutside = 0.0;
@@ -3317,10 +3319,10 @@ bool runFilmRender(const char *resourceDir) {
         }
       }
     }
-    std::printf("  gate clip off: outside %g\n", fullFrameOutside);
+    std::printf("  gate follow off: outside %g\n", fullFrameOutside);
     if (!(fullFrameOutside > 1e-4)) {
       std::fprintf(stderr,
-                   "disabling light-leak clipping did not restore the full-frame leak\n");
+                   "disabling light-leak following did not restore the full-frame leak\n");
       return false;
     }
   }
@@ -3336,6 +3338,190 @@ bool runFilmRender(const char *resourceDir) {
 
   std::printf("film render OK\n");
   (void)resourceDir;
+  return true;
+}
+
+/* Focused regression for gate-relative light leaks. A 2:1 source and a padded
+ * Square gate put every gate edge inside the original frame. Each directional
+ * cassette burn must therefore appear at its selected gate edge, not merely
+ * survive clipping somewhere in the gate interior. */
+bool runFilmGateWorldRender(const char *resourceDir) {
+  (void)resourceDir; /* the renderer reads SPEKTRAFILM_RESOURCE_DIR itself */
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 192, height = 96;
+  std::vector<float> source(static_cast<size_t>(width) * height * 4, 0.0f);
+  for (size_t i = 0; i < source.size(); i += 4) {
+    source[i] = 0.35f;
+    source[i + 1] = 0.35f;
+    source[i + 2] = 0.35f;
+    source[i + 3] = 1.0f;
+  }
+
+  auto renderWith = [&](const spektrafilm::RenderParams &params, std::vector<float> &out,
+                        const char *label) -> bool {
+    std::vector<float> destination(source.size(), 0.0f);
+    spektrafilm::ImageView src{};
+    src.data = source.data();
+    src.width = width;
+    src.height = height;
+    src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    src.components = 4;
+    src.bytesPerComponent = 4;
+    spektrafilm::MutableImageView dst{};
+    dst.data = destination.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+    spektrafilm::RenderWindow window{};
+    window.x1 = 0;
+    window.y1 = 0;
+    window.x2 = width;
+    window.y2 = height;
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "gate-world render (%s) failed: %s\n", label,
+                   renderer.lastError().c_str());
+      return false;
+    }
+    for (size_t i = 0; i < destination.size(); i += 4) {
+      for (int c = 0; c < 4; ++c) {
+        if (!std::isfinite(destination[i + c])) {
+          std::fprintf(stderr, "gate-world render (%s) produced a non-finite component\n", label);
+          return false;
+        }
+      }
+    }
+    out = std::move(destination);
+    return true;
+  };
+
+  spektrafilm::RenderParams gate;
+  gate.filmGateEnabled = true;
+  gate.filmGateRatio = 2; /* Square, 1:1 */
+  gate.filmGatePadding = 0.2f; /* inset all four edges in the 2:1 source */
+  gate.filmGateSoftness = 0.0f;
+  gate.filmGateCornerRadius = 0.0f;
+  gate.filmGateBlackOutside = true;
+  gate.filmGateAffectLightLeaks = true;
+  gate.printAutoExposure = 0.0f;
+  std::vector<float> gateNoLeak;
+  if (!renderWith(gate, gateNoLeak, "gate without leak")) {
+    return false;
+  }
+
+  /* Mirror the renderer's centred gate fit for the 2:1 source. A Square gate
+   * fits the height, and padding scales both dimensions by 0.8. */
+  const float gateW = static_cast<float>(height) * (1.0f - gate.filmGatePadding);
+  const float gateH = gateW;
+  const float left = static_cast<float>(width) * 0.5f - gateW * 0.5f;
+  const float right = static_cast<float>(width) * 0.5f + gateW * 0.5f;
+  const float top = static_cast<float>(height) * 0.5f - gateH * 0.5f;
+  const float bottom = static_cast<float>(height) * 0.5f + gateH * 0.5f;
+
+  auto pixelDiff = [&](const std::vector<float> &a, const std::vector<float> &b,
+                       int x, int y) -> double {
+    const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+    double result = 0.0;
+    for (int c = 0; c < 3; ++c) {
+      result = std::max(result, static_cast<double>(std::abs(a[i + c] - b[i + c])));
+    }
+    return result;
+  };
+
+  /* The shader chooses its directional edge with this hash. Select one seed
+   * for each edge so the test does not depend on a particular seed's look. */
+  auto leakEdgeForSeed = [](int32_t seed) -> uint32_t {
+    uint32_t x = static_cast<uint32_t>(seed) ^ 0x51ed270bu;
+    x ^= x >> 16u;
+    x *= 0x7feb352du;
+    x ^= x >> 15u;
+    x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return x & 3u;
+  };
+  int seeds[4] = {0, 0, 0, 0};
+  for (int seed = 1; seed <= 256; ++seed) {
+    const uint32_t edge = leakEdgeForSeed(seed);
+    if (seeds[edge] == 0) seeds[edge] = seed;
+  }
+  for (int edge = 0; edge < 4; ++edge) {
+    if (seeds[edge] == 0) {
+      std::fprintf(stderr, "could not select a cassette-burn seed for edge %d\n", edge);
+      return false;
+    }
+  }
+
+  double outside = 0.0;
+  double edgeMean[4] = {0.0, 0.0, 0.0, 0.0};
+  for (int edge = 0; edge < 4; ++edge) {
+    spektrafilm::RenderParams params = gate;
+    params.filmLeaksEnabled = true;
+    params.filmLeakAmount = 1.0f;
+    params.filmLeakType = 1;
+    params.filmLeakSeed = seeds[edge];
+    params.filmLeakColorR = 1.0f;
+    params.filmLeakColorG = 0.85f;
+    params.filmLeakColorB = 0.6f;
+    std::vector<float> leaked;
+    if (!renderWith(params, leaked, "gate-relative cassette burn")) {
+      return false;
+    }
+
+    double sum = 0.0;
+    int count = 0;
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x) {
+        const float px = static_cast<float>(x) + 0.5f;
+        const float py = static_cast<float>(y) + 0.5f;
+        const bool inside = px >= left && px <= right && py >= top && py <= bottom;
+        const double diff = pixelDiff(leaked, gateNoLeak, x, y);
+        if (!inside) {
+          outside = std::max(outside, diff);
+          continue;
+        }
+        const bool centralX = px >= left + 8.0f && px <= right - 8.0f;
+        const bool centralY = py >= top + 8.0f && py <= bottom - 8.0f;
+        bool witness = false;
+        if (edge == 0) {
+          witness = centralX && py >= top && py < top + 4.0f;
+        } else if (edge == 1) {
+          witness = centralX && py <= bottom && py > bottom - 4.0f;
+        } else if (edge == 2) {
+          witness = centralY && px >= left && px < left + 4.0f;
+        } else {
+          witness = centralY && px <= right && px > right - 4.0f;
+        }
+        if (witness) {
+          sum += diff;
+          ++count;
+        }
+      }
+    }
+    edgeMean[edge] = count > 0 ? sum / static_cast<double>(count) : 0.0;
+    std::printf("  gate world edge %d seed %d mean %g\n",
+                edge, seeds[edge], edgeMean[edge]);
+  }
+  std::printf("  gate world outside %g\n", outside);
+  for (int edge = 0; edge < 4; ++edge) {
+    if (!(edgeMean[edge] > 0.01)) {
+      std::fprintf(stderr,
+                   "light leak did not travel inwards from gate edge %d (mean %g)\n",
+                   edge, edgeMean[edge]);
+      return false;
+    }
+  }
+  if (!(outside < 1e-4)) {
+    std::fprintf(stderr, "gate-relative light leak crossed the hard gate (outside %g)\n", outside);
+    return false;
+  }
+
+  std::printf("film gate world render OK\n");
   return true;
 }
 
@@ -3811,7 +3997,7 @@ bool runBokehProbe(const char *resourceDir) {
     params.outputColorSpace = spektrafilm::ColorSpace::LinearRec709;
     params.bokehEnabled = true;
     params.bokehRadius = 48.0f;      /* Petzval profile: 48 px peak defocus */
-    params.bokehFieldPower = 2.0f;   /* renderer default radial profile */
+    params.bokehFieldPower = 2.0f;   /* Petzval quadratic radial profile */
     params.bokehBlades = 8;          /* Petzval replica diaphragm */
     params.bokehCurvature = 0.0f;    /* straight blades */
     params.bokehCatEye = catEye;     /* Petzval profile: 0.70 */
@@ -4027,6 +4213,7 @@ int main(int argc, char **argv) {
   const bool lensCrop = std::strcmp(mode, "lenscrop") == 0;
   const bool overscan = std::strcmp(mode, "overscan") == 0;
   const bool film = std::strcmp(mode, "film") == 0;
+  const bool filmGateWorld = std::strcmp(mode, "filmgate") == 0;
   const bool softgate = std::strcmp(mode, "softgate") == 0;
   const bool processneg = std::strcmp(mode, "processneg") == 0;
   const bool athanorProcessNeg = std::strcmp(mode, "athanorprocessneg") == 0;
@@ -4105,6 +4292,8 @@ int main(int argc, char **argv) {
     ok = runOverscanRender(resourceDir);
   } else if (film) {
     ok = runFilmRender(resourceDir);
+  } else if (filmGateWorld) {
+    ok = runFilmGateWorldRender(resourceDir);
   } else if (softgate) {
     ok = runGateSoftnessRender(resourceDir);
   } else if (processneg || athanorProcessNeg) {

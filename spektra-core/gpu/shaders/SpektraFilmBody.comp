@@ -32,7 +32,8 @@
  * Indexing follows the vendored ScannerPost convention: the active rect is the
  * sub-rectangle of the tile buffer that needs processing, and full-frame pixel
  * coordinates are recovered as gid + (tileOriginX, tileOriginY). The leak
- * field is frame-wide, so it is evaluated in full-frame space.
+ * field uses full-frame space by default. When the gate follow flag is on,
+ * the fitted gate rectangle instead supplies gate-relative coordinates.
  */
 
 layout(local_size_x = 32, local_size_y = 8, local_size_z = 1) in;
@@ -53,16 +54,18 @@ const uint kFilmLeakColorB = 72u;
 
 /* The same buffer carries the film gate at 0..6 and the renderer-fitted gate
  * world rect at 74..76 (active flag, half width, half height in pixels). The
- * leak runs after the E1 gate and clips to that rounded rectangle by default;
- * the corner radius and the feather come from indices 3 and 4, mirroring
- * SpektraEffects.comp. Index 83 optionally disables that clipping. */
+ * leak runs after the E1 gate and, by default, uses that rounded rectangle as
+ * its coordinate world and clipping mask; the corner radius and feather come from
+ * indices 3 and 4, mirroring SpektraEffects.comp. Index 83 optionally restores
+ * full-frame coordinates and no gate clip. */
 const uint kFilmGateCornerRadius = 3u;
 const uint kFilmGateSoftness = 4u;
 const uint kGateRectActive = 74u;
 const uint kGateRectHalfW = 75u;
 const uint kGateRectHalfH = 76u;
-/* Slot 83 is appended after the native-image geometry. When on, the leak is
- * clipped to the gate; when off, it spans the full frame. */
+/* Slot 83 is appended after the native-image geometry. When on, the leak field
+ * and palette use gate-relative coordinates and the leak is clipped to the
+ * gate; when off, both span the full frame. */
 const uint kFilmGateAffectLightLeaks = 83u;
 
 layout(std430, binding = 0) buffer FilmRawPixels {
@@ -216,7 +219,7 @@ vec3 leakPalette(uint seed, float field, vec2 uv) {
   return col;
 }
 
-/* F1: the leak field in normalised full-frame coordinates, per archetype.
+/* F1: the leak field in normalised frame or gate coordinates, per archetype.
  *
  * The field is built from the physics of a leak: light entering through a gap
  * forms a hot lip right where it enters, a body that decays into the frame,
@@ -250,7 +253,7 @@ float leakField(vec2 uv, uint type, uint seed) {
   float d = 0.0;     /* depth from the edge, 0 at the edge, increasing inward */
   float along = 0.0; /* coordinate along the edge */
   if (type == 4u) {
-    /* Corner burn: radial from one corner of the frame. */
+    /* Corner burn: radial from one corner of the coordinate world. */
     const uint cx = spektraHash(seed ^ 0x1c695bd3u) & 1u;
     const uint cy = spektraHash(seed ^ 0x77e3d9a1u) & 1u;
     const vec2 corner = vec2(cx > 0u ? 1.0 : 0.0, cy > 0u ? 1.0 : 0.0);
@@ -402,22 +405,25 @@ void main() {
     const float amount = f(kFilmLeakAmount) * (type == 1u ? 1.0f : 0.25f);
     const vec3 userColor = vec3(f(kFilmLeakColorR), f(kFilmLeakColorG), f(kFilmLeakColorB));
     const vec2 uv = (absoluteGid + 0.5) / dims;
-    /* By default, clip the leak to the film gate: the leak pass runs after the
-     * E1 gate, so an unclipped leak paints over the black surround the gate
-     * just masked. The rounded rectangle mirrors SpektraEffects.comp exactly
-     * (same corner radius and feather from the same indices). The feather ends
-     * at sdf == 0, so the leak fades to zero continuously at the hard boundary.
-     * The hard inside test keeps both the leak and its feather out of the
-     * blacked-out surround. Switching the gate's light-leak clipping flag off
-     * deliberately allows a full-frame leak. With the gate off or at Original
-     * the leak spans the full frame as before. */
+    /* Follow film gate makes the gate interior the leak's coordinate world:
+     * the field and palette use UVs measured from its rectangle, so a burn
+     * starts at the gate edge and travels inwards. The leak pass still runs
+     * after E1, and the same rounded rectangle and inward feather clip it.
+     * The feather ends at sdf == 0, so the leak fades to zero continuously at
+     * the hard boundary. The hard inside test keeps both the leak and its
+     * feather out of the blacked-out surround. Switching the follow flag off
+     * restores full-frame coordinates and no gate clip. With the gate off or
+     * at Original the leak spans the full frame as before. */
+    vec2 leakUv = uv;
     float leakClip = 1.0;
+    const vec2 p = absoluteGid + 0.5 - dims * 0.5;
     if (f(kGateRectActive) > 0.5 && flag(kFilmGateAffectLightLeaks)) {
       const vec2 halfExtent = vec2(f(kGateRectHalfW), f(kGateRectHalfH));
+      const vec2 gateSize = max(halfExtent * 2.0, vec2(1.0e-5));
+      leakUv = (p + halfExtent) / gateSize;
       const float shortHalf = min(halfExtent.x, halfExtent.y);
       const float cornerRadius = clamp(f(kFilmGateCornerRadius), 0.0, 1.0) * shortHalf;
       const float feather = max(f(kFilmGateSoftness), 0.0) * shortHalf * 0.5;
-      const vec2 p = absoluteGid + 0.5 - dims * 0.5;
       const vec2 d = abs(p) - halfExtent + vec2(cornerRadius);
       const float sdf = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - cornerRadius;
       const float gateInside = sdf <= 0.0 ? 1.0 : 0.0;
@@ -427,13 +433,13 @@ void main() {
         leakClip = gateInside * clamp(1.0 - smoothstep(-feather, 0.0, sdf), 0.0, 1.0);
       }
     }
-    const float field = leakField(uv, type, seed) * leakClip;
+    const float field = leakField(leakUv, type, seed) * leakClip;
     /* The user colour tints the generated palette without flattening it:
      * normalised to its peak so a dark or saturated pick shifts the hue,
      * blended halfway so the seed palette keeps its structure. */
     const float userPeak = max(max(userColor.r, userColor.g), max(userColor.b, 1.0e-4));
     const vec3 tint = mix(vec3(1.0), userColor / userPeak, 0.55);
-    const vec3 color = leakPalette(seed, field, uv) * tint;
+    const vec3 color = leakPalette(seed, field, leakUv) * tint;
     /* The leak exposure in linear units. A leak is raw light on the film for
      * a long time, so it is many stops over: a full amount drives the dye
      * layers into the shoulder of the H&D curve (a white core with a spectral

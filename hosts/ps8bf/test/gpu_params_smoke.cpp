@@ -17,6 +17,28 @@ static int failures = 0;
 
 int main()
 {
+  /* Factory bokeh values are neutral and match the renderer's own defaults. */
+  sf_params_block factory;
+  sf_params_init(&factory);
+  CHECK(factory.bokeh_on == 0);
+  CHECK(factory.bokeh_radius == 100.0);
+  CHECK(factory.bokeh_field_power == 1.0f);
+  CHECK(factory.bokeh_blades == 0);
+  CHECK(factory.bokeh_curvature == 0.0f);
+  CHECK(factory.bokeh_rotation == 0.0f);
+  CHECK(factory.bokeh_cat_eye == 0.0f);
+  CHECK(factory.bokeh_rim_bias == 0.0f);
+  CHECK(factory.bokeh_highlight_response == 0.0f);
+  CHECK(factory.bokeh_obstruction == 0.0f);
+  CHECK(factory.bokeh_softness == 0.1f);
+
+  spektrafilm::RenderParams factory_params;
+  CHECK(factory_params.bokehRadius == 100.0f);
+  CHECK(factory_params.bokehFieldPower == 1.0f);
+  sf_gpu_params_from_block(&factory, &factory_params);
+  CHECK(factory_params.bokehRadius == 100.0f);
+  CHECK(factory_params.bokehFieldPower == 1.0f);
+
   sf_params_block block = {};
   block.film_index = 0;
   block.paper_index = 0;
@@ -62,6 +84,6 @@ int main()
 
   if(failures != 0)
     return 1;
-  std::puts("GPU parameter projection: legacy Custom and gauge formats OK");
+  std::puts("GPU parameter projection and neutral bokeh defaults OK");
   return 0;
 }

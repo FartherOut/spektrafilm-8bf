@@ -1010,8 +1010,8 @@ static const sf_lens_profile SF_LENS_PROFILES[] = {
   /* 1: Helios-44 58 mm, ptlens (-0.00006, -0.00202, 0.00992) at f/2. The
    * swirl of the double-Gauss is its signature; the swirl strength and
    * direction are an artistic approximation, not a measurement. The melt
-   * values are the renderer defaults, which is what this profile always
-   * rendered with before the profile owned them. */
+   * values retain the legacy canonical-pitch look, which is what this profile
+   * always rendered with before the profile owned them. */
   { +0.01486f, -0.01477f, +0.00633f, 1.006343f,
     1, 0.409f, 0.45f, 0.90f, 0.6462f, 1.0000f,
     1, +0.000070f, -0.000172f, 1, 8, 0.60f, 90.0f, 435.6f, 0.1f, 0.0f },
@@ -1134,11 +1134,15 @@ static void sf_apply_lens_profile(sf_params_block *b, int idx, int variant, int 
    * nothing; the profile's blade count and cat's-eye clip give the rotation
    * something to turn. Written unconditionally with the profile's melt and
    * swirl values, or the neutral defaults: selecting Helios after Petzval
-   * restores 90 deg / 435.6 um / 0.1 softness rather than inheriting
-   * Petzval's stronger values, and a non-swirl profile switches the pass
-   * off. The astigmatic stretch follows the same rule. */
+   * restores 90 deg / 435.6 um / quadratic field power / 0.1 softness rather
+   * than inheriting Petzval's stronger values. A non-swirl profile switches
+   * the pass off and restores the neutral radius and linear field power. The
+   * astigmatic stretch follows the same rule. */
   b->bokeh_on = p->swirl;
-  b->bokeh_radius = p->swirl ? p->bokeh_radius : 435.6f;
+  b->bokeh_radius = p->swirl ? p->bokeh_radius : 100.0f;
+  /* The established swirl looks use the quadratic Petzval sag. Keep that
+   * profile-owned value explicit now that Custom defaults to linear. */
+  b->bokeh_field_power = p->swirl ? 2.0f : 1.0f;
   b->bokeh_blades = p->blades;
   b->bokeh_cat_eye = p->cat_eye;
   b->bokeh_softness = p->swirl ? p->bokeh_softness : 0.1f;
@@ -1277,8 +1281,8 @@ static void sf_reset_lens_effects(sf_params_block *b)
   b->distortion_ay = 0.0f;
 
   b->bokeh_on = 0;
-  b->bokeh_radius = 435.6f;
-  b->bokeh_field_power = 2.0f;
+  b->bokeh_radius = 100.0f;
+  b->bokeh_field_power = 1.0f;
   b->bokeh_blades = 0;
   b->bokeh_curvature = 0.0f;
   b->bokeh_rotation = 0.0f;
@@ -2681,12 +2685,13 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
           if(changed != ch0) sf_lens_profile_custom(c);
         }
         ImGui::BeginDisabled(b->bokeh_on == 0);
-        sf_row_f("Radius um", &b->bokeh_radius, 0.0f, 2400.0f, 435.6f, "%.1f",
+        sf_row_f("Radius um", &b->bokeh_radius, 0.0f, 2400.0f, 100.0f, "%.1f",
                  "Peak defocus radius in micrometres on the film; the pixel "
-                 "extent follows the render resolution. Default 435,6.", &changed);
-        sf_row_f("Field power", &b->bokeh_field_power, 0.0f, 4.0f, 2.0f, "%.2f",
-                 "Radial profile exponent of the defocus; 2 is the Petzval "
-                 "r-squared sag. Default 2,00.", &changed);
+                 "extent follows the render resolution. Default 100,0.", &changed);
+        sf_row_f("Field power", &b->bokeh_field_power, 0.0f, 4.0f, 1.0f, "%.2f",
+                 "Radial profile exponent of the defocus; 1 is the neutral "
+                 "linear profile, and 2 is the Petzval r-squared sag. "
+                 "Default 1,00.", &changed);
         sf_row_i("Blades", &b->bokeh_blades, 0, 20, 0,
                  "Aperture blade count; 0 is a circular aperture, 3 to 20 a "
                  "polygon. Default 0.", &changed);
@@ -2876,9 +2881,10 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         sf_row_check("Affect coma", &b->film_gate_affect_coma,
                      "Measure the coma field profile from the gate interior. "
                      "Off uses the full frame. Default on.", &changed);
-        sf_row_check_inverted("Clip light leaks to gate", &b->film_gate_leaks_full_frame,
-                     "Clip the light-leak pass to the gate interior. Off allows "
-                     "full-frame leaks, including over Black outside. Default on.", &changed);
+        sf_row_check_inverted("Follow film gate", &b->film_gate_leaks_full_frame,
+                     "Use the gate interior as the light-leak coordinate world "
+                     "and clip to its edges. Off allows full-frame leaks, including "
+                     "over Black outside. Default on.", &changed);
         ImGui::EndDisabled();
         ImGui::PopID();
       }
@@ -2899,8 +2905,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
                      "seal, gate and transport, or the whole roll. Default "
                      "Seal: veiled glow.", &changed);
         sf_row_i("Seed", &b->film_leak_seed, 0, 1000000, 1,
-                 "Leak field seed; for directional leaks it picks the frame "
-                 "edge and drives the palette's warm hue. Default 1.", &changed);
+                 "Leak field seed; for directional leaks it picks the edge of "
+                 "the active leak world and drives the palette's warm hue. "
+                 "Default 1.", &changed);
         sf_row_f("Colour R", &b->film_leak_color_r, 0.0f, 1.0f, 1.0f, "%.3f",
                  "Tint for the leak palette, normalised to its peak: shifts "
                  "hue without flattening. Default: bad-seal warm tone. "

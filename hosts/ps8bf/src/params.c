@@ -278,8 +278,8 @@ void sf_params_init(sf_params_block *b)
   /* Effects family (E1): both off by default, so an unedited block renders
    * exactly as before. The gate's "black outside" and the four affect flags
    * default on (matching the renderer's RenderParams defaults); light-leak
-   * clipping also defaults on. The vignette carries a moderate default shape
-   * for when it is switched on. */
+   * following also defaults on. The vignette carries a moderate default
+   * shape for when it is switched on. */
   b->film_gate_on = 0;
   b->film_gate_ratio = 0;
   b->film_gate_orientation = 0;
@@ -291,7 +291,7 @@ void sf_params_init(sf_params_block *b)
   b->film_gate_affect_vignette = 1;
   b->film_gate_affect_bokeh = 1;
   b->film_gate_affect_coma = 1;
-  b->film_gate_leaks_full_frame = 0; /* legacy/default: clip to the gate */
+  b->film_gate_leaks_full_frame = 0; /* legacy/default: follow and clip to the gate */
   b->vignette_on = 0;
   b->vignette_amount = 0.5f;
   b->vignette_roundness = 1.0f;
@@ -319,12 +319,12 @@ void sf_params_init(sf_params_block *b)
   b->distortion_ay = 0.0f;
   /* Effects family (E3): off by default, so an unedited block renders exactly
    * as before. The neutral defaults match the renderer's RenderParams: a modest
-   * peak radius, a quadratic field-curvature profile (sharp centre, dissolving
-   * corners), a circular aperture with no cat's-eye, rim bias, highlight
-   * response or obstruction, and a soft aperture edge. */
+   * peak radius, a linear radial defocus profile (sharp centre, gently
+   * dissolving corners), a circular aperture with no cat's-eye, rim bias,
+   * highlight response or obstruction, and a soft aperture edge. */
   b->bokeh_on = 0;
-  b->bokeh_radius = 435.6f;
-  b->bokeh_field_power = 2.0f;
+  b->bokeh_radius = 100.0f;
+  b->bokeh_field_power = 1.0f;
   b->bokeh_blades = 0;
   b->bokeh_curvature = 0.0f;
   b->bokeh_rotation = 0.0f;
@@ -611,7 +611,7 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->film_gate_softness)) return 61;
   if(!(b->film_gate_padding >= 0.0f && b->film_gate_padding <= 0.95f) ||
      !isfinite(b->film_gate_padding)) return 62;
-  /* Zero is the legacy/default clipped state, so old blocks need no migration. */
+  /* Zero is the legacy/default follow-gate state, so old blocks need no migration. */
   if(b->film_gate_leaks_full_frame < 0 || b->film_gate_leaks_full_frame > 1) return 145;
   if(b->vignette_on < 0 || b->vignette_on > 1) return 63;
   if(!(b->vignette_amount >= 0.0f && b->vignette_amount <= 1.0f) ||

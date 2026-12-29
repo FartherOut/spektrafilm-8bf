@@ -224,11 +224,12 @@ stand-in for the chroma blur of a strongly defocused channel.
 This is a rounded-rectangle mask, not optics. No external reference needed;
 darktable `borders.c` / `crop.c` are adequate references for the mask and
 soft-edge maths. The gate interior is the reference "world" for the lens
-effects: "Affect Distortion/Vignette/Bokeh/Coma" makes each of those passes
-measure its radial geometry from the gate (centred and scaled to it), and the
-vignette is additionally clipped to the gate region; chromatic aberration has
-no flag and always follows the gate. The renderer publishes the gate rect at
-buffer indices 89..91 for the lens passes to anchor to.
+effects and, with *Follow film gate* on, for light leaks: "Affect
+Distortion/Vignette/Bokeh/Coma" makes each of those passes measure its radial
+geometry from the gate (centred and scaled to it), and the vignette is
+additionally clipped to the gate region; chromatic aberration has no flag and
+always follows the gate. The renderer publishes the gate rect at buffer indices
+74..76 for the lens passes and F1 to anchor to.
 
 #### Aspect-ratio set (decided 2026-12-10)
 
@@ -543,8 +544,8 @@ corner burn rays spokes of varying width from the corner, the cassette burn
 carries a fibrous mottle instead of lines. Seven archetypes, grouped by where
 the light enters: the back seal (veiled glow, cassette burn, long fringe), the
 gate and transport (hinge streak, corner burn, start-of-roll flash) and the
-whole roll (full-frame fog). The seed picks which frame edge or corner a
-directional leak comes from, and also drives the leak palette: warm amber and
+whole roll (full-frame fog). The seed picks which edge or corner of the active
+coordinate world a directional leak comes from, and also drives the leak palette: warm amber and
 reds for the body, a white-hot amber core where every layer saturates, a
 crimson or magenta fringe at the torn boundary, a rare pale cyan fringe, kept
 multi-coloured across the leak by a regional shift and tinted by the user
@@ -555,7 +556,11 @@ per-stock leak code. Amount at full drives the dye layers into the shoulder
 (white core). The soft archetypes develop inside the first quarter of the
 amount range, so the slider is compressed into that window (the cassette
 burn's narrow torn band keeps the full range), and its full travel then
-takes fine steps where the leak develops.
+takes fine steps where the leak develops. With *Follow film gate* on, the
+field and palette are evaluated in coordinates normalised to the fitted gate
+rectangle, so the selected edge or corner belongs to the gate rather than the
+original frame. The pass remains after E1 and uses the same inward-only gate
+clip. Switching following off restores full-frame coordinates and no gate clip.
 
 ### F2 dust, scratches and hairs (removed): one effect, a stage control
 
@@ -626,7 +631,7 @@ F2 and F3 slots were removed with the features. At that historical point
 `kCoreEffectsParamCount` was 78 and `SF_PARAMS_BLOCK_VERSION` was 34 (the
 2026-12-15 astigmatic stretch appended at 77), so stale blocks reset to
 defaults. Optional native-image geometry now occupies slots 78..82, the
-light-leak clipping flag occupies slot 83 and the shared lens overscan scale
+light-leak follow-gate flag occupies slot 83 and the shared lens overscan scale
 occupies slot 84, making the current count 85 while the parameter block remains
 version 36. The original
 allocation, historical: F2 75..84 (on, stage, seed,

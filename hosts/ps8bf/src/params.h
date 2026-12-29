@@ -364,9 +364,10 @@ typedef struct sf_params_block
   float lens_native_frame_height_mm;
   float lens_native_image_circle_radius_mm;
   int32_t lens_native_image_mapping; /* 0 frame, 1 image circle */
-  /* Film-gate light-leak clipping. Zero is the legacy/default clipped
-   * behaviour; one allows full-frame leaks. This occupies the old reserved
-   * tail, so the block size and version stay stable. */
+  /* Film-gate light-leak coordinate mode. Zero is the legacy/default: use the
+   * gate interior as the leak world and clip to it; one allows full-frame
+   * leaks. This occupies the old reserved tail, so the block size and version
+   * stay stable. */
   int32_t film_gate_leaks_full_frame;
   /* pad to a fixed, stable size */
   uint8_t reserved[36];

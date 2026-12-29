@@ -111,7 +111,8 @@ across vendors and driver implementations rather than one card. Modes:
 | `tiling` | Tiled planner consistency against the full-frame path on a large frame |
 | `lenscrop` | Lens-package parity in tiled full-frame renders and host-style crop windows at landscape and portrait sizes, with legacy and native-image mapping |
 | `overscan` | Shared uniform lens-family zoom against a CPU reference for distortion, Petzval bokeh and the combined family, with tiled parity |
-| `film` | F1 (light leaks) |
+| `film` | F1 (light leaks), including the optional full-frame mode |
+| `filmgate` | widescreen/Square gate-world regression at all four inset leak edges |
 | `softgate` | focused soft-gate and soft-leak clipping against the hard rounded mask |
 | `processneg` | Process-negative (mode 2) path: reports the per-channel output range for a gradient and checks tiled crop/full-frame consistency |
 

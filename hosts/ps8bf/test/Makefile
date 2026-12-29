@@ -124,10 +124,21 @@ build/gen/sf_ofx_stock_order.h: $(CORE)/gpu/tools/gen_ofx_stock_order.py \
 build/lens_profile_smoke: lens_profile_smoke.cpp $(LENS_GEN) $(PSRC)/params.h
 	$(CXX) $(CXXFLAGS) -I$(PSRC) -Ibuild/gen $< -o $@
 
+build/params_test.o: $(PSRC)/params.c $(PSRC)/params.h \
+                     build/gen/stock_lists.h $(CORE)/sim_port/sp_color.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -I$(PSRC) -I$(CORE)/sim_port -Ibuild/gen -c $< -o $@
+
+build/sp_color_test.o: $(CORE)/sim_port/sp_color.c $(CORE)/sim_port/sp_color.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -I$(CORE)/sim_port -c $< -o $@
+
 build/gpu_params_smoke: gpu_params_smoke.cpp $(PSRC)/sf_gpu_params.cpp \
-                        $(PSRC)/sf_gpu_params.h $(PSRC)/params.h $(STOCK_GEN)
+                        $(PSRC)/sf_gpu_params.h $(PSRC)/params.h $(STOCK_GEN) \
+                        build/params_test.o build/sp_color_test.o
 	$(CXX) $(CXXFLAGS) -I$(PSRC) -I$(GPU) -Ibuild/gen \
-	  gpu_params_smoke.cpp $(PSRC)/sf_gpu_params.cpp -o $@
+	  gpu_params_smoke.cpp $(PSRC)/sf_gpu_params.cpp \
+	  build/params_test.o build/sp_color_test.o -lm -o $@
 
 build/gui_controls_smoke: $(GUI_TEST_CXX_SRC) $(PSRC)/sf_gui_controls.h \
                           $(IMGUI)/imgui.h $(IMGUI)/imgui_internal.h

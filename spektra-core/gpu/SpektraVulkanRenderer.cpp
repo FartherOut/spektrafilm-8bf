@@ -6776,12 +6776,12 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
      * are stored as 0.0 / 1.0 and the ratio, orientation and type indices as
      * floats so the buffer stays homogeneous. Index 73 is the E2 k3 radial
      * term; indices 74..76 are the film gate world rect (active flag, half
-     * width and half height in pixels), so the lens passes can treat the gate
-     * interior as the image area. Indices 78..82 carry optional native-image
-     * geometry: enabled, frame width, frame height, image-circle radius and
-     * mapping (0 frame, 1 image circle). Index 83 controls whether the film
-     * body clips light leaks to the gate. Index 84 is the single uniform
-     * lens-family overscan scale (1 means no zoom). */
+     * width and half height in pixels), so the lens passes and following light
+     * leaks can treat the gate interior as the image area. Indices 78..82 carry
+     * optional native-image geometry: enabled, frame width, frame height,
+     * image-circle radius and mapping (0 frame, 1 image circle). Index 83
+     * controls whether light leaks follow and clip to the gate. Index 84 is
+     * the single uniform lens-family overscan scale (1 means no zoom). */
     std::array<float, kCoreEffectsParamCount> effectsParams{};
     effectsParams[0] = params.filmGateEnabled ? 1.0f : 0.0f;
     effectsParams[1] = static_cast<float>(params.filmGateRatio);
@@ -6868,11 +6868,11 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     effectsParams[73] = params.distortionK3;
 
     /* The gate world rect: the gate interior is the image area the lens
-     * effects measure from (the "world"), published so E2..E5 can anchor
-     * their radial geometry to it. Mirrors the gate fit in
-     * SpektraEffects.comp exactly (same ratio table, same fit and padding);
-     * the gate is always centred on the frame, so only the half-extents are
-     * needed. */
+     * effects and following light leaks measure from (the "world"), published
+     * so E2..E5 can anchor their radial geometry and F1 can anchor its field
+     * to it. Mirrors the gate fit in SpektraEffects.comp exactly (same ratio
+     * table, same fit and padding); the gate is always centred on the frame,
+     * so only the half-extents are needed. */
     {
       const int32_t gateRatioIndex = params.filmGateRatio;
       if (params.filmGateEnabled && gateRatioIndex > 0 && gateRatioIndex < 10) {

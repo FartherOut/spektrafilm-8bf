@@ -447,7 +447,12 @@ Petzval's mottly, wavy and curvy bokeh character is preserved.
   character. *Astigmatism* stretches the off-axis blur tangentially, the
   concave-field signature of the Petzval lenses: the kernel ellipse grows
   towards the corners with the orientation following the field. This is the
-  expensive one: it gathers a fixed number of samples per pixel.
+  expensive one: it gathers a fixed number of samples per pixel. The neutral
+  starting point is *Radius um* 100 µm and *Field power* 1.0, with the other
+  aperture and character controls at their existing neutral defaults. Field
+  power 1 grows the defocus linearly towards the corners; 2 gives the quadratic
+  Petzval sag and is retained by the Petzval, Helios and Biotar profile
+  selections. These are artistic defaults, not lensfun measurements.
 - *Chromatic aberration*: colour fringing. *Lateral R* and *Lateral B* pull the
   red and blue channels apart radially (an asymmetric split is possible, as on
   real lenses); *Edge bias* and *Tangential* shape it. *Axial amount*, *Axial
@@ -486,20 +491,22 @@ Petzval's mottly, wavy and curvy bokeh character is preserved.
   for the lens effects: with an *Affect* switch on, that effect (distortion,
   vignette, bokeh or coma) measures its geometry from the gate, so the gate
   edge behaves like the frame edge did; turn a switch off and that pass goes back to the
-  full frame. Chromatic aberration always follows the gate.
+  full frame. Chromatic aberration always follows the gate. Light leaks use
+  the same gate world when *Follow film gate* is on.
 - *Light leaks*: stray light reaching the film through a bad seal or a leak in
   the body. It is added to the scene exposure before the film's tone response,
   so the stock's own curve decides how it renders: a strong burn shows a white
   core and a warm fringe, like a real frame burn. *Amount* is how much light
   comes in, *Type* the archetype, grouped by where the light enters (the back
   seal, the gate and transport, the whole roll), *Seed* a different shape,
-  frame edge and colour scheme: each seed carries its own warm palette, amber
+  edge and colour scheme: each seed carries its own warm palette, amber
   and reds with a white-hot core and a crimson fringe at the torn edge, and
   the three *Colour* rows tint that palette rather than replace it.
-  *Clip light leaks to gate* is on by default and keeps leaks inside the film
-  gate, so they do not spill over the blacked-out surround; switch it off for
-  a full-frame leak, including over *Black outside*. With the gate off or at
-  Original they span the full frame.
+  *Follow film gate* is on by default. It uses the gate interior as the light
+  leak's coordinate world, so an edge burn starts at the gate edge and travels
+  inwards, and keeps the leak inside the film gate rather than spilling over
+  the blacked-out surround. Switch it off for a full-frame leak, including over
+  *Black outside*. With the gate off or at *Original* they span the full frame.
 
 ## A sensible order of work
 

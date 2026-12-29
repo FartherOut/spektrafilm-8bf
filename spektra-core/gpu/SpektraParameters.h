@@ -320,7 +320,7 @@ struct RenderParams {
   bool filmGateAffectVignette = true;
   bool filmGateAffectBokeh = true;
   bool filmGateAffectComa = true;
-  bool filmGateAffectLightLeaks = true; /* clip the leak pass to the gate */
+  bool filmGateAffectLightLeaks = true; /* follow the gate and clip the leak pass */
 
   bool vignetteEnabled = false;
   float vignetteAmount = 0.5f;        /* overall darkening strength */
@@ -378,8 +378,8 @@ struct RenderParams {
    * distance from the frame centre. Defaults to off, so an unedited parameter
    * set renders exactly as before. See docs/DEVELOPMENT_PLAN.md item 9. */
   bool bokehEnabled = false;
-  float bokehRadius = 435.6f;           /* peak defocus radius, um (0..2400) */
-  float bokehFieldPower = 2.0f;        /* radial profile exponent (0..4) */
+  float bokehRadius = 100.0f;           /* peak defocus radius, um (0..2400) */
+  float bokehFieldPower = 1.0f;        /* radial profile exponent (0..4) */
   int32_t bokehBlades = 0;             /* 0 = circular, >= 3 = polygon */
   float bokehCurvature = 0.0f;         /* blade curvature 0..1 */
   float bokehRotation = 0.0f;          /* degrees */
