@@ -143,6 +143,9 @@ Inspiration and provenance (the full per-source ledger is `SOURCES.md`):
   independent spektrafilm implementation, consulted.
 - vkdt <https://github.com/hanatos/vkdt> - origin of the Hanatos sensitivity
   model.
+- Athanor 2027 <https://github.com/alchemy-color/athanor> - Paulo Cunha Martins /
+  Alchemy Color reflectance table, vendored unmodified under CC BY-SA 4.0; no
+  solver code is included.
 - lensfun <https://github.com/lensfun/lensfun> - the measured lens
   coefficients behind the built-in lens profile library (database data, CC
   BY-SA 3.0); its radial distortion, TCA and vignetting models are reimplemented
