@@ -189,9 +189,10 @@ typedef struct sf_params_block
   double print_shadow_shape;      /* print toe bias, -1..1 (0 = off) */
   double print_highlight_shape;   /* print shoulder bias, -1..1 (0 = off) */
 
-  /* Film format (OFX filmFormat). 0 = "Custom" (use pixel_um directly); else an
-   * index into the host-side gauge table (sf_film_format_mm), from which the
-   * renderer derives the film pixel size and scales the grain. */
+  /* Film format (OFX filmFormat). 0 = "Custom" (manual pixel_um is host-only
+   * in the legacy GPU bridge); else an index into the host-side gauge table
+   * (sf_film_format_mm), from which the renderer derives the film pixel size
+   * and scales the grain. */
   int32_t film_format;
 
   /* RGB -> film raw spectral upsampling method (sf_rgb_to_raw_method_t:
@@ -363,8 +364,12 @@ typedef struct sf_params_block
   float lens_native_frame_height_mm;
   float lens_native_image_circle_radius_mm;
   int32_t lens_native_image_mapping; /* 0 frame, 1 image circle */
+  /* Film-gate light-leak clipping. Zero is the legacy/default clipped
+   * behaviour; one allows full-frame leaks. This occupies the old reserved
+   * tail, so the block size and version stay stable. */
+  int32_t film_gate_leaks_full_frame;
   /* pad to a fixed, stable size */
-  uint8_t reserved[40];
+  uint8_t reserved[36];
 } sf_params_block;
 
 /* Fill *b with the shared defaults (film/paper indices resolved from
@@ -388,8 +393,8 @@ int sf_film_format_count(void);
 /* Label for a film-format index (0..sf_film_format_count()-1). */
 const char *sf_film_format_label(int index);
 
-/* Physical long edge of a film format, in mm. 0 for "Custom" (use pixel_um
- * directly). */
+/* Physical long edge of a film format, in mm. 0 for "Custom" (manual pixel_um
+ * is host-only in the legacy GPU bridge). */
 double sf_film_format_mm(int index);
 
 /* Pixel pitch, in um, for a film format's long edge over a document's long

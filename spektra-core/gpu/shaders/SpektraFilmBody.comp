@@ -42,7 +42,7 @@ const float kLog2To10 = 3.321928094887362;    /* log2(10) */
 const float kLog10To2 = 0.3010299956639812;   /* log10(2) */
 const float kLog10E = 0.4342944819032518;     /* log10(e) */
 
-/* Film-body parameter indices (the effects parameter buffer, 66..72). */
+/* Film-body parameter indices (the effects parameter buffer, 66..72 and 83). */
 const uint kFilmLeaksEnabled = 66u;
 const uint kFilmLeakAmount = 67u;
 const uint kFilmLeakType = 68u;
@@ -53,14 +53,17 @@ const uint kFilmLeakColorB = 72u;
 
 /* The same buffer carries the film gate at 0..6 and the renderer-fitted gate
  * world rect at 74..76 (active flag, half width, half height in pixels). The
- * leak runs after the E1 gate, so it clips to that rounded rectangle; the
- * corner radius and the feather come from indices 3 and 4, mirroring
- * SpektraEffects.comp. */
+ * leak runs after the E1 gate and clips to that rounded rectangle by default;
+ * the corner radius and the feather come from indices 3 and 4, mirroring
+ * SpektraEffects.comp. Index 83 optionally disables that clipping. */
 const uint kFilmGateCornerRadius = 3u;
 const uint kFilmGateSoftness = 4u;
 const uint kGateRectActive = 74u;
 const uint kGateRectHalfW = 75u;
 const uint kGateRectHalfH = 76u;
+/* Slot 83 is appended after the native-image geometry. When on, the leak is
+ * clipped to the gate; when off, it spans the full frame. */
+const uint kFilmGateAffectLightLeaks = 83u;
 
 layout(std430, binding = 0) buffer FilmRawPixels {
   vec4 filmRaw[];
@@ -399,16 +402,17 @@ void main() {
     const float amount = f(kFilmLeakAmount) * (type == 1u ? 1.0f : 0.25f);
     const vec3 userColor = vec3(f(kFilmLeakColorR), f(kFilmLeakColorG), f(kFilmLeakColorB));
     const vec2 uv = (absoluteGid + 0.5) / dims;
-    /* Clip the leak to the film gate: the leak pass runs after the E1 gate,
-     * so an unclipped leak paints over the black surround the gate just
-     * masked. The rounded rectangle mirrors SpektraEffects.comp exactly (same
-     * corner radius and feather from the same indices). The feather ends at
-     * sdf == 0, so the leak fades to zero continuously at the hard boundary.
+    /* By default, clip the leak to the film gate: the leak pass runs after the
+     * E1 gate, so an unclipped leak paints over the black surround the gate
+     * just masked. The rounded rectangle mirrors SpektraEffects.comp exactly
+     * (same corner radius and feather from the same indices). The feather ends
+     * at sdf == 0, so the leak fades to zero continuously at the hard boundary.
      * The hard inside test keeps both the leak and its feather out of the
-     * blacked-out surround. With the gate off or at Original the leak spans
-     * the full frame as before. */
+     * blacked-out surround. Switching the gate's light-leak clipping flag off
+     * deliberately allows a full-frame leak. With the gate off or at Original
+     * the leak spans the full frame as before. */
     float leakClip = 1.0;
-    if (f(kGateRectActive) > 0.5) {
+    if (f(kGateRectActive) > 0.5 && flag(kFilmGateAffectLightLeaks)) {
       const vec2 halfExtent = vec2(f(kGateRectHalfW), f(kGateRectHalfH));
       const float shortHalf = min(halfExtent.x, halfExtent.y);
       const float cornerRadius = clamp(f(kFilmGateCornerRadius), 0.0, 1.0) * shortHalf;

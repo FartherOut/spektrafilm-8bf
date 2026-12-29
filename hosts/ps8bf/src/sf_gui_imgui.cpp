@@ -777,6 +777,16 @@ static void sf_row_check(const char *label, int *v, const char *tip, int *change
   sf_tip(tip);
 }
 
+/* Inverted checkbox for a flag whose zero value is the legacy/default state. */
+static void sf_row_check_inverted(const char *label, int *v, const char *tip, int *changed)
+{
+  bool b = (*v == 0);
+  ImGui::PushID(label);
+  if(ImGui::Checkbox(label, &b) && !sf_item_disabled()) { *v = b ? 0 : 1; *changed = 1; }
+  ImGui::PopID();
+  sf_tip(tip);
+}
+
 /* A read-only text box (used for the auto-detected document profile). Styled to
  * look inert: at full frame strength it reads as a dropdown that has lost its
  * arrow, so the fill is recessed to the tone the palette already uses for
@@ -2866,6 +2876,9 @@ static void sf_imgui_settings_pane(sf_imgui_ctx *c)
         sf_row_check("Affect coma", &b->film_gate_affect_coma,
                      "Measure the coma field profile from the gate interior. "
                      "Off uses the full frame. Default on.", &changed);
+        sf_row_check_inverted("Clip light leaks to gate", &b->film_gate_leaks_full_frame,
+                     "Clip the light-leak pass to the gate interior. Off allows "
+                     "full-frame leaks, including over Black outside. Default on.", &changed);
         ImGui::EndDisabled();
         ImGui::PopID();
       }

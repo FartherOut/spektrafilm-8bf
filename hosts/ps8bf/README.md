@@ -481,8 +481,12 @@ buffer: the lens acts on the camera light, and everything the film stage adds
 afterwards is left unwarped. E2-E5 are not point-wise: each reads the
 destination through its map into a tile-local scratch buffer and a copy-back
 dispatch returns it, joining the renderer's spatial-radius estimate for
-tiling. The in-camera film-body pass (F1 light leaks) is point-wise and acts
-on the film raw buffer in the exposure domain, after the lens passes and
+tiling. Sequential lens gather radii are summed in the active-region budget,
+and crop windows retain overlap from the full source view. A single uniform
+zoom after E2-E5 covers the shared lens sampling bounds before E1; it does not
+alter the individual lens algorithms. The in-camera film-body pass (F1 light
+leaks) is point-wise and acts on the film raw buffer in the exposure domain,
+after the lens passes and
 before halation/develop. Process negative
 (`finalProcessNegative`) skips the exposure and film stages: the lens group
 keeps the destination buffer after the print/scan chain and E1 works in the
@@ -497,8 +501,9 @@ truth shared by the GUI, the host-persisted Handle, presets and the clipboard.
 `docs/PARAMETERS.md`); `sf_gpu_params.cpp` maps it onto the renderer's
 `RenderParams`. The film-body fields and the later additions (k3, the fitted
 gate extents, the astigmatic stretch) live in `effectsParams` (float buffer
-slots 66-77). Optional native-image geometry occupies slots 78-82, so
-`kCoreEffectsParamCount` is 83; seeds are unvalidated.
+slots 66-77). Optional native-image geometry occupies slots 78-82, light-leak
+clipping occupies slot 83 and the shared lens overscan scale occupies slot 84,
+so `kCoreEffectsParamCount` is 85; seeds are unvalidated.
 
 ### Processing mode
 
@@ -542,8 +547,9 @@ the most recent update:
       green on Vulkan-less machines; a genuine failure still fails the gate.
 - [x] The headless render test passes on both GPUs of the development machine
       (NVIDIA and AMD), in every mode: copy, full, space, effects, distortion,
-      bokeh, chromatic, coma, swirl, film, Athanor print/scan-negative (including
-      saturated probes), and process-negative/Athanor process-negative diagnostics.
+      bokeh, pitch, chromatic, coma, swirl, tiling, lenscrop, overscan, film,
+      softgate, Athanor print/scan-negative (including saturated probes), and
+      process-negative/Athanor process-negative diagnostics.
       It compiles all sixteen GLSL shaders with `glslc` and regenerates the profile
       curves from the vendored data first, so a shader or data change cannot hide
       behind a stale artefact.

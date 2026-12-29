@@ -625,8 +625,10 @@ F1 occupies `effectsParams` 66..72 (on, amount, type, seed, colour RGB). The
 F2 and F3 slots were removed with the features. At that historical point
 `kCoreEffectsParamCount` was 78 and `SF_PARAMS_BLOCK_VERSION` was 34 (the
 2026-12-15 astigmatic stretch appended at 77), so stale blocks reset to
-defaults. Optional native-image geometry now occupies slots 78..82, making the
-current count 83 while the parameter block remains version 36. The original
+defaults. Optional native-image geometry now occupies slots 78..82, the
+light-leak clipping flag occupies slot 83 and the shared lens overscan scale
+occupies slot 84, making the current count 85 while the parameter block remains
+version 36. The original
 allocation, historical: F2 75..84 (on, stage, seed,
 density, size, scratch count, scratch width in micrometres, hair on, hair
 count, hair edge), F3 85..87 (on, base density, spare), count 88, version 30,

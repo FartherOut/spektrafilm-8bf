@@ -27,8 +27,9 @@ static int sf_params_find(const char *const *list, int n, const char *stem)
 /* The OFX FilmFormat surface, in mm (SpektraFilmPlugin.cpp filmFormatMm, and
  * the renderer's filmFormatLongEdgeMm in SpektraVulkanRenderer.cpp): each entry
  * is the physical long edge of that format's frame. Index 0 is the host's own
- * "Custom": use pixel_um directly. Mirrors the renderer's FilmFormat enum
- * (SpektraParameters.h), whose indices 0..7 are the eight non-Custom gauges. */
+ * "Custom": its manual pixel_um value remains host-only in the GPU bridge.
+ * Mirrors the renderer's FilmFormat enum (SpektraParameters.h), whose indices
+ * 0..7 are the eight non-Custom gauges. */
 typedef struct
 {
   const char *label;
@@ -137,7 +138,7 @@ void sf_params_init(sf_params_block *b)
   b->coupler_inhibition_interlayer = 1.0;
   b->lut_steps = 17;
   b->pixel_um = 4.0;
-  b->film_format = 0; /* Custom: use pixel_um directly */
+  b->film_format = 0; /* Custom: manual pixel_um stays host-only in the GPU bridge */
   b->input_space = 0;
   b->input_transfer = SP_TRANSFER_SRGB;
   /* On by default. Assuming sRGB for a document that carries another profile is
@@ -276,8 +277,9 @@ void sf_params_init(sf_params_block *b)
   b->color_adaptation_output_chroma_compression = 1;
   /* Effects family (E1): both off by default, so an unedited block renders
    * exactly as before. The gate's "black outside" and the four affect flags
-   * default on (matching the renderer's RenderParams defaults); the vignette
-   * carries a moderate default shape for when it is switched on. */
+   * default on (matching the renderer's RenderParams defaults); light-leak
+   * clipping also defaults on. The vignette carries a moderate default shape
+   * for when it is switched on. */
   b->film_gate_on = 0;
   b->film_gate_ratio = 0;
   b->film_gate_orientation = 0;
@@ -289,6 +291,7 @@ void sf_params_init(sf_params_block *b)
   b->film_gate_affect_vignette = 1;
   b->film_gate_affect_bokeh = 1;
   b->film_gate_affect_coma = 1;
+  b->film_gate_leaks_full_frame = 0; /* legacy/default: clip to the gate */
   b->vignette_on = 0;
   b->vignette_amount = 0.5f;
   b->vignette_roundness = 1.0f;
@@ -608,6 +611,8 @@ int sf_params_validate(const sf_params_block *b)
      !isfinite(b->film_gate_softness)) return 61;
   if(!(b->film_gate_padding >= 0.0f && b->film_gate_padding <= 0.95f) ||
      !isfinite(b->film_gate_padding)) return 62;
+  /* Zero is the legacy/default clipped state, so old blocks need no migration. */
+  if(b->film_gate_leaks_full_frame < 0 || b->film_gate_leaks_full_frame > 1) return 145;
   if(b->vignette_on < 0 || b->vignette_on > 1) return 63;
   if(!(b->vignette_amount >= 0.0f && b->vignette_amount <= 1.0f) ||
      !isfinite(b->vignette_amount)) return 64;

@@ -21,6 +21,8 @@ PYTHON  ?= python3
 LENS_DATA_DIR := $(CORE)/gpu/data/lens_profiles
 LENS_DATA := $(wildcard $(LENS_DATA_DIR)/*.json)
 LENS_GEN := build/gen/lens_profiles_generated.h
+STOCK_GEN := build/gen/stock_lists.h build/gen/sf_ofx_stock_order.h
+STOCK_DATA := $(wildcard $(CORE)/gpu/data/spektrafilm/profiles/*.json)
 
 CC      ?= cc
 CFLAGS  ?= -std=gnu11 -O2 -g -Wall -Wextra
@@ -100,7 +102,7 @@ endif
 
 .PHONY: all clean
 
-all: build/lens_profile_smoke build/gui_controls_smoke build/vk_smoke $(WINDOWED_TARGETS)
+all: build/lens_profile_smoke build/gui_controls_smoke build/gpu_params_smoke build/vk_smoke $(WINDOWED_TARGETS)
 
 # The generated header is also the input to the small host-side lens apply test.
 # It is rebuilt whenever the generator, schema contract or any lens JSON changes.
@@ -109,8 +111,23 @@ $(LENS_GEN): $(CORE)/gpu/tools/gen_lens_profiles.py \
 	@mkdir -p $(dir $@)
 	$(PYTHON) $(CORE)/gpu/tools/gen_lens_profiles.py $@ --data-dir $(LENS_DATA_DIR)
 
+build/gen/stock_lists.h: $(CORE)/gpu/tools/gen_stock_lists.py \
+                         $(CORE)/gpu/tools/data_stock_lists.py $(STOCK_DATA)
+	@mkdir -p $(dir $@)
+	$(PYTHON) $(CORE)/gpu/tools/gen_stock_lists.py $@
+
+build/gen/sf_ofx_stock_order.h: $(CORE)/gpu/tools/gen_ofx_stock_order.py \
+                                $(CORE)/gpu/tools/data_stock_lists.py $(STOCK_DATA)
+	@mkdir -p $(dir $@)
+	$(PYTHON) $(CORE)/gpu/tools/gen_ofx_stock_order.py $@
+
 build/lens_profile_smoke: lens_profile_smoke.cpp $(LENS_GEN) $(PSRC)/params.h
 	$(CXX) $(CXXFLAGS) -I$(PSRC) -Ibuild/gen $< -o $@
+
+build/gpu_params_smoke: gpu_params_smoke.cpp $(PSRC)/sf_gpu_params.cpp \
+                        $(PSRC)/sf_gpu_params.h $(PSRC)/params.h $(STOCK_GEN)
+	$(CXX) $(CXXFLAGS) -I$(PSRC) -I$(GPU) -Ibuild/gen \
+	  gpu_params_smoke.cpp $(PSRC)/sf_gpu_params.cpp -o $@
 
 build/gui_controls_smoke: $(GUI_TEST_CXX_SRC) $(PSRC)/sf_gui_controls.h \
                           $(IMGUI)/imgui.h $(IMGUI)/imgui_internal.h

@@ -20,6 +20,13 @@ make -C "$here" build/lens_profile_smoke
 "$here/build/lens_profile_smoke"
 
 echo
+echo "== GPU parameter projection regression test =="
+# Host-side, no-Vulkan test: Custom pixel_um remains host-only in the legacy
+# bridge, while every gauge format keeps the renderer's derived pitch.
+make -C "$here" build/gpu_params_smoke
+"$here/build/gpu_params_smoke"
+
+echo
 echo "== ImGui disabled-control regression test =="
 # Host-side interaction test: no Vulkan device or window system is required.
 make -C "$here" build/gui_controls_smoke

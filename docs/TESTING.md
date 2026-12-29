@@ -8,19 +8,32 @@ source of truth, so the GPU tests are the tests.
 ## 0.4.0 release-cutoff validation (2026-12-28)
 
 MinGW builds from both the working tree and the extracted source archive
-completed with zero warnings. The updated `softgate`, `effects` and `film`
-regressions pass on the NVIDIA GeForce GTX 960 and AMD Radeon Graphics. The
-host-side and Vulkan smoke gate passes as well. The newest Windows build
-confirmed the original spill fix. This is the 0.4.0 source cutoff, not a complete
-release sign-off.
+completed with zero warnings. The complete headless Vulkan render suite passes
+on the NVIDIA GeForce GTX 960 and AMD Radeon Graphics, including `lenscrop`,
+`overscan`, `processneg` and `athanorprocessneg`. The overscan regression
+checks a single uniform zoom against a CPU reference, and the Process-negative
+regression checks tiled crop/full-frame consistency with zero mismatches. The
+`lenscrop` regression checks landscape and portrait full-frame renders and crop
+windows for the Zeiss, Petzval and combined lens packages, with legacy and
+native-image coordinate mapping. The host-side and Vulkan smoke gate passes as
+well. The newest Windows build confirmed the original spill fix. This is the
+0.4.0 source cutoff, not a complete release sign-off.
+The supplied 2000 x 858 Zeiss and Petzval captures were also checked numerically
+for finite output, legacy/tiled/crop parity and a nonzero-distortion Petzval
+case. These checks do not replace Windows or Affinity visual validation.
 
 The earlier `effects` failure came from stale positional stock defaults.
 `RenderParams` now uses the generated default indices. The `film` probe selects
 its fixture stocks by name, locates the seeded leak edge and measures colour
-separation rather than assuming a green-minus-blue fringe.
+separation rather than assuming a green-minus-blue fringe. The same probe
+checks that gate clipping remains on by default and that switching it off
+restores full-frame leaks without changing the render order.
 
-The complete render-suite run, the MSVC shipping build and full Affinity Photo
-0.4.0 validation remain pending before the release is tagged or published.
+The MSVC shipping build and full Affinity Photo 0.4.0 validation remain pending
+before the release is tagged or published. Negative encoded-channel minima in
+the Process-negative diagnostic are expected signed out-of-gamut transfer
+values, not non-finite errors or tile noise; the preview clips them at byte
+conversion.
 
 ## The Linux gates
 
@@ -29,11 +42,12 @@ and non-interactive; the render test needs a Vulkan device and can take longer.
 Point `SPEKTRAFILM_GPU_PYTHON` at a Python that has
 numpy/scipy/colour-science when the default interpreter does not. The
 `hosts/ps8bf/test/run.sh` gate also builds and runs the host-side JSON lens
-profile and ImGui control regression tests before the Vulkan smokes. The JSON
-test checks exact aperture records and that applying a lens leaves every
-non-lens parameter byte unchanged. The GUI test covers enabled and disabled
-slider, numeric-input, checkbox, wheel and reset interactions without a Vulkan
-device or window system.
+profile, GPU parameter projection and ImGui control regression tests before the
+Vulkan smokes. The JSON test checks exact aperture records and that applying a
+lens leaves every non-lens parameter byte unchanged. The parameter test checks
+legacy Custom-pitch behaviour and every gauge-derived format. The GUI test
+covers enabled and disabled slider, numeric-input, checkbox, wheel and reset
+interactions without a Vulkan device or window system.
 
 ### 1. `hosts/ps8bf/build-mingw.sh` - the Windows build compiles
 
@@ -48,28 +62,30 @@ artifact.
 
 ### 2. `hosts/ps8bf/test/run.sh` - host-side and Vulkan smoke tests
 
-Builds and runs two host-side tests, then four smoke tests against a real
+Builds and runs three host-side tests, then four smoke tests against a real
 Vulkan ICD (`test/Makefile`):
 
 1. **`lens_profile_smoke`** - generated lens records, exact aperture selection
    and preservation of every non-lens parameter byte.
-2. **`gui_controls_smoke`** - headless enabled and disabled slider, numeric
+2. **`gpu_params_smoke`** - legacy Custom-pitch behaviour and all
+   gauge-derived formats.
+3. **`gui_controls_smoke`** - headless enabled and disabled slider, numeric
    input, checkbox, wheel ownership and middle/right-click reset interactions.
-3. **`vk_smoke`** - the Phase 1 compute framework: dynamic loader, device
+4. **`vk_smoke`** - the Phase 1 compute framework: dynamic loader, device
    selection, compute pipeline and dispatch, headless end to end.
-4. **`vk_gui_smoke`** - the Phase 3 GUI framework: instance + X11 surface +
+5. **`vk_gui_smoke`** - the Phase 3 GUI framework: instance + X11 surface +
    swapchain + render pass + two presented frames.
-5. **`vk_imgui_smoke`** - the Dear ImGui Vulkan backend through the
+6. **`vk_imgui_smoke`** - the Dear ImGui Vulkan backend through the
    `sf_vulkan_imgui` integration: context + backend init via the dynamic
    loader, three frames of NewFrame -> build UI -> Render -> submit, font
    atlas upload on the first frame.
-6. **`vk_tex_smoke`** - the preview-texture upload path the dialog's Vulkan
+7. **`vk_tex_smoke`** - the preview-texture upload path the dialog's Vulkan
    preview uses (`sf_vulkan_tex.cpp`): create, upload, descriptor-set
    registration, ImGui draw, then resize and re-register.
 
 Each Vulkan test skips (exit 0) when no Vulkan runtime, device or display is
 present, so the gate stays green on Vulkan-less machines; a genuine failure
-still fails the gate. The two host-side tests always run.
+still fails the gate. The three host-side tests always run.
 
 ### 3. `spektra-core/gpu/test/run_render_test.sh` - the render test
 
@@ -88,13 +104,16 @@ across vendors and driver implementations rather than one card. Modes:
 | `effects` | E1 pass (Film Gate + Vignette) |
 | `distortion` | E2 pass (Lens Distortion) |
 | `bokeh` | E3 pass (Bokeh) |
+| `pitch` | Custom explicit film pitch and every gauge-derived pitch path |
 | `chromatic` | E4 pass (Chromatic Aberration) |
 | `coma` | E5 pass (Coma) |
 | `swirl` | E6 pass (Petzval swirl, extends the E3 Bokeh pass) |
 | `tiling` | Tiled planner consistency against the full-frame path on a large frame |
+| `lenscrop` | Lens-package parity in tiled full-frame renders and host-style crop windows at landscape and portrait sizes, with legacy and native-image mapping |
+| `overscan` | Shared uniform lens-family zoom against a CPU reference for distortion, Petzval bokeh and the combined family, with tiled parity |
 | `film` | F1 (light leaks) |
 | `softgate` | focused soft-gate and soft-leak clipping against the hard rounded mask |
-| `processneg` | Process-negative (mode 2) path: reports the per-channel output range for a gradient |
+| `processneg` | Process-negative (mode 2) path: reports the per-channel output range for a gradient and checks tiled crop/full-frame consistency |
 
 The default is `full`; name one mode to run just that one. Like the smoke
 tests it skips (exit 0) with no Vulkan loader or compute device; a genuine

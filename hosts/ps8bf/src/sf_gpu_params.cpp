@@ -214,10 +214,11 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->rgbToRawMethod = static_cast<RgbToRawMethod>(b->rgb_to_raw_method);
 
   /* --- film format -------------------------------------------------------- */
-  /* Host index 0 is "Custom" (use pixel_um directly); the renderer has no
-   * Custom format and derives its pixel size from the gauge, so it keeps its
-   * default (Standard35). Host indices 1..8 map to FilmFormat 0..7 with
-   * identical mm values (filmFormatLongEdgeMm). */
+  /* Host index 0 is "Custom". Its pixel_um value is host-only in this legacy
+   * bridge. Do not project it into the renderer implicitly: the committed
+   * lens-radius calibration uses the renderer's gauge pitch. Renderer callers
+   * can still set filmPixelSizeUm explicitly. Host indices 1..8 map to
+   * FilmFormat 0..7 with identical mm values. */
   if(b->film_format > 0 && b->film_format <= 8)
     out->filmFormat = static_cast<FilmFormat>(b->film_format - 1);
 
@@ -390,6 +391,8 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
   out->filmGateAffectVignette = b->film_gate_affect_vignette != 0;
   out->filmGateAffectBokeh = b->film_gate_affect_bokeh != 0;
   out->filmGateAffectComa = b->film_gate_affect_coma != 0;
+  /* Zero is the legacy/default clipped state; one allows full-frame leaks. */
+  out->filmGateAffectLightLeaks = b->film_gate_leaks_full_frame == 0;
 
   out->vignetteEnabled = b->vignette_on != 0;
   out->vignetteAmount = b->vignette_amount;
@@ -500,6 +503,7 @@ void sf_gpu_params_from_block(const sf_params_block *b, RenderParams *out)
    * grain_uniformity, grain_sublayer_scale, grain_density_min, grain_dye_cloud,
    * grain_usm_*) and the host-only fields (scan_film, lut_steps, pixel_um,
    * input_profile_auto, input_custom_*, halation_sigma_max_um,
-   * auto_exposure_ev) have no renderer counterpart and are deliberately not
-   * projected. */
+   * auto_exposure_ev) are not projected by this legacy host bridge. In
+   * particular, Custom pixel_um remains host-only so existing lens presets
+   * retain their committed gauge-pitch appearance. */
 }

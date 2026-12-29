@@ -273,7 +273,9 @@ static const sf_pfield sf_pfields[] =
   PF(lens_native_frame_width_mm, PT_F32),
   PF(lens_native_frame_height_mm, PT_F32),
   PF(lens_native_image_circle_radius_mm, PT_F32),
-  PF(lens_native_image_mapping, PT_I32)
+  PF(lens_native_image_mapping, PT_I32),
+  /* Zero is the legacy/default clipped state; one allows full-frame leaks. */
+  PF(film_gate_leaks_full_frame, PT_I32)
 };
 
 #define SF_PF_COUNT (sizeof sf_pfields / sizeof sf_pfields[0])

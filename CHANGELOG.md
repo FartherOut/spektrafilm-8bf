@@ -29,6 +29,10 @@ plug-in) are documented here. The format follows
   The lens selector filters and groups lenswright records by manufacturer, with
   separate focal-length and aperture dropdowns for families. Continuous zoom
   ranges are not covered.
+- **Film-gate light-leak clipping can be switched off.** The film-gate controls
+  now include *Clip light leaks to gate*, on by default. Switching it off allows
+  full-frame leaks, including over *Black outside*. Existing parameter blocks
+  and presets retain the clipped behaviour.
 
 ### Changed
 
@@ -67,6 +71,23 @@ plug-in) are documented here. The format follows
   generated film and paper indices instead of stale positional constants. The
   film regression selects its fixture by stock name and recognises the
   seed-driven palette's spectral fringe.
+- **Process-negative crop previews use the correct source pixels.** Tiled
+  rendering now reads the staged full-frame source with absolute coordinates,
+  removing the tile-local noise while keeping print-diffusion inputs tile-local.
+  The render regression checks crop and full-frame equality on both GPUs.
+- **Lens presets no longer streak at preview crop boundaries.** Tiled rendering
+  keeps spatial overlap from the full source view and reserves the sum of the
+  sequential lens gather radii. A single uniform overscan after E2-E5 covers
+  the shared lens sampling bounds without changing the individual algorithms,
+  including Petzval's intentional bokeh shape. The `lenscrop` and `overscan`
+  regressions cover the Zeiss, Petzval and combined packages at landscape and
+  portrait sizes, including tiled full-frame and crop parity with legacy and
+  native-image mapping on both GPUs.
+- **Default Petzval bokeh retains its established strength.** The legacy host
+  bridge no longer implicitly projects the Custom `pixel_um` value into the
+  renderer. Lens presets keep their gauge-pitch calibration and uniform overscan
+  framing; direct renderer callers can still provide an explicit pitch. The host
+  regression covers the default Custom 4 um and Petzval 871.2 um case.
 
 ## 0.3.0 — 2026-12-17
 

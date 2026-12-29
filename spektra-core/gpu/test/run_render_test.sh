@@ -21,11 +21,15 @@
 #      renderCoreBootstrap pass sequence, "space" the space-preserving output
 #      path (output colour space == input colour space), "effects" the Effects
 #      family E1 pass (Film Gate + Vignette), "distortion" the E2 pass (Lens
-#      Distortion), "bokeh" the E3 pass (Bokeh), "chromatic" the E4 pass
+#      Distortion), "bokeh" the E3 pass (Bokeh), "pitch" the Custom and gauge
+#      film-pitch paths, "chromatic" the E4 pass
 #      (Chromatic Aberration), "coma" the E5 pass (Coma), "swirl" the E6 pass
 #      (Petzval swirl, which extends the E3 Bokeh pass), "film" the film-body
 #      effects family (F1 light leaks), "tiling" the tiled planner's consistency against
-#      the full-frame path on a large frame. Each mode is run once per
+#      the full-frame path on a large frame, and "lenscrop" the lens-package
+#      parity of host-style crop windows with legacy and native-image mapping,
+#      and "overscan" the shared uniform zoom against a CPU reference.
+#      Each mode is run once per
 #      compute-capable device,
 #      so the GPU path is validated across vendors
 #      and driver implementations rather than against a single highest-scoring card.
@@ -39,7 +43,7 @@
 # default is python3. See regenerate_profile_curves.sh for the remedy message.
 #
 # Usage:
-#   run_render_test.sh [copy|full|athanor|athanorscanneg|space|effects|distortion|bokeh|chromatic|coma|swirl|tiling|film|softgate|processneg|athanorprocessneg]   (default: full)
+#   run_render_test.sh [copy|full|athanor|athanorscanneg|space|effects|distortion|bokeh|pitch|chromatic|coma|swirl|tiling|lenscrop|overscan|film|softgate|processneg|athanorprocessneg]   (default: full)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

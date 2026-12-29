@@ -98,6 +98,12 @@ develop -> scan -> [scanner glare/blur/unsharp/finalise]
   each reads the destination through its map into a tile-local scratch
   buffer, and a copy-back dispatch returns it. Their displacement joins the
   renderer's spatial-radius estimate, so the internal tiling pads for them.
+  Sequential lens gather radii are summed in the active-region budget, and a
+  crop window retains overlap from the full source view while only its requested
+  centre is copied back. One shared planner measures the active E2-E5 sampling
+  bounds and applies a single uniform zoom after the family and before E1. This
+  removes edge shrinking without changing the individual lens algorithms or
+  Petzval's intentional bokeh shape.
 - E1 (gate + vignette) is point-wise and domain-aware: a push constant
   selects the pixel domain (0 display-encoded, 1 linear raw, 2 log10
   exposure). In the log domain the vignette darkens additively and the gate
@@ -114,7 +120,9 @@ develop -> scan -> [scanner glare/blur/unsharp/finalise]
   stages: there is no film stage, so the lens group keeps the destination
   buffer after the print/scan chain and E1 works in the display-encoded
   domain. It renders through the generated neutral paper weighting
-  (`makeProcessNegativePaperWeights`), forcing Hanatos 2026 RGB→raw.
+  (`makeProcessNegativePaperWeights`), forcing Hanatos 2026 RGB→raw. In tiled
+  mode it reads the staged full-frame source with absolute source coordinates;
+  print-diffusion inputs remain tile-local.
 - The output-gamut compression LUT and the spectra LUTs are served from
   embedded RCDATA; the renderer reads them through the resource-provider seam
   (`sf_gpu_resources.cpp`).
@@ -150,9 +158,11 @@ code (see `docs/PARAMETERS.md`); `sf_gpu_params.cpp` maps it onto the
 renderer's `RenderParams` by stock name, enum and field. The film-body fields
 and the later additions (k3, the fitted gate extents, the astigmatic stretch)
 travel in `effectsParams` (float buffer slots 66-77). Optional native-image
-geometry occupies slots 78-82, so `kCoreEffectsParamCount` is 83; seeds are
-unvalidated. Presets (`preset.c`) are hand-editable JSON
-written field-by-field through an offset table, in the shortest decimal form
+geometry occupies slots 78-82, light-leak clipping occupies slot 83 and the
+shared lens overscan scale occupies slot 84, so `kCoreEffectsParamCount` is 85;
+seeds are unvalidated. Presets (`preset.c`) are
+hand-editable JSON written field-by-field through an offset table, in the
+shortest decimal form
 that reads back bit-exact, always dot-separated regardless of locale, and they
 never carry the input colour space or transfer curve (the session owns those).
 

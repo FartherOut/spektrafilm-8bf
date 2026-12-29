@@ -11,6 +11,8 @@
  *   _pad0 == 0  warp:      sample the destination through the distortion map
  *                          and write the tile-local scratch buffer.
  *   _pad0 == 1  copy-back: copy the scratch buffer back to the destination.
+ *   _pad0 == 2  zoom:      sample through one uniform lens-family overscan
+ *                          zoom and write the tile-local scratch buffer.
  *
  * The sampling map is the closed-form undistort: each output pixel samples the
  * input at undistort(output_position), so no Newton iteration is needed. The
@@ -62,6 +64,7 @@ const uint kLensNativeFrameWidth = 79u;
 const uint kLensNativeFrameHeight = 80u;
 const uint kLensNativeImageCircle = 81u;
 const uint kLensNativeImageMapping = 82u;
+const uint kLensOverscanScale = 84u;   /* single post-family uniform zoom */
 
 layout(std430, binding = 0) buffer DestinationPixels {
   vec4 destinationPixels[];
@@ -199,6 +202,24 @@ void main() {
   if (params._pad0 == 1u) {
     /* Copy-back: return the warped scratch buffer to the destination. */
     destinationPixels[index] = distortionScratch[index];
+    return;
+  }
+
+  if (params._pad0 == 2u) {
+    /* The only overscan transform in the lens family: zoom the output
+     * coordinate about the full-frame centre, then sample the completed E2
+     * to E5 buffer. Pixel centres use the same +0.5/-0.5 convention as the
+     * ordinary warp, so scale 1 would be an identity copy. The renderer only
+     * dispatches this mode when the planner selected a scale above 1. */
+    const uvec2 fullPixel = gid + uvec2(params.tileOriginX, params.tileOriginY);
+    const vec2 fullSize = vec2(params.fullWidth, params.fullHeight);
+    const vec2 frameCentre = fullSize * 0.5;
+    const float scale = max(f(kLensOverscanScale), 1.0);
+    const vec2 zoomedCentre = frameCentre +
+      (vec2(fullPixel) + 0.5 - frameCentre) / scale;
+    const vec2 sourceTile = zoomedCentre - 0.5 -
+      vec2(params.tileOriginX, params.tileOriginY);
+    distortionScratch[index] = sampleDestinationClamped(sourceTile);
     return;
   }
 

@@ -202,6 +202,11 @@ struct RenderParams {
   bool grainEnabled = false;
   GrainModel grainModel = GrainModel::Preview;
   FilmFormat filmFormat = FilmFormat::Standard35;
+  /* Optional explicit pixel pitch in micrometres, before the enlarger scale.
+   * Zero keeps the gauge-derived pitch. Non-host renderer callers may supply
+   * this directly; the legacy host bridge leaves it unset for Custom blocks
+   * so their established lens-preset calibration is preserved. */
+  float filmPixelSizeUm = 0.0f;
   float grainAmount = 1.0f;
   float grainSaturation = 1.0f;
   bool grainSublayersEnabled = true;
@@ -315,6 +320,7 @@ struct RenderParams {
   bool filmGateAffectVignette = true;
   bool filmGateAffectBokeh = true;
   bool filmGateAffectComa = true;
+  bool filmGateAffectLightLeaks = true; /* clip the leak pass to the gate */
 
   bool vignetteEnabled = false;
   float vignetteAmount = 0.5f;        /* overall darkening strength */
@@ -335,6 +341,11 @@ struct RenderParams {
   float lensNativeFrameHeightMm = 24.0f;
   float lensNativeImageCircleRadiusMm = 0.0f;
   int32_t lensNativeImageMapping = 0;
+
+  /* Automatic, uniform lens-family overscan. The host leaves this enabled.
+   * The switch is useful to isolated effect probes that want to measure the
+   * gather itself without the intentional reframing. */
+  bool lensOverscanEnabled = true;
 
   /* --- Effects family (E2: Lens Distortion) -------------------------------
    * The lens distortion warp runs after the film simulation and before the E1

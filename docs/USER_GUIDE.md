@@ -405,7 +405,10 @@ At the top of *Lens effects*, **Reset lens effects** switches every lens
 effect off and restores the neutral defaults and the *Custom* profile; the
 camera body effects are untouched.
 
-**Lens effects** sit in the optical path, after the scan:
+**Lens effects** sit in the optical path, after the scan. The shared lens
+family uses one automatic, uniform overscan before the film gate. It prevents
+edge shrinking and streaking without changing the individual lens algorithms;
+Petzval's mottly, wavy and curvy bokeh character is preserved.
 
 - *Vignette*: radial darkening towards the corners, the way light falls off in a
   lens. *Amount* sets how much, *Roundness* and *Midpoint* the shape, *Softness*
@@ -492,9 +495,11 @@ camera body effects are untouched.
   seal, the gate and transport, the whole roll), *Seed* a different shape,
   frame edge and colour scheme: each seed carries its own warm palette, amber
   and reds with a white-hot core and a crimson fringe at the torn edge, and
-  the three *Colour* rows tint that palette rather than replace it. Leaks are
-  clipped to the film gate, so they never spill over the blacked-out surround;
-  with the gate off or at Original they span the full frame.
+  the three *Colour* rows tint that palette rather than replace it.
+  *Clip light leaks to gate* is on by default and keeps leaks inside the film
+  gate, so they do not spill over the blacked-out surround; switch it off for
+  a full-frame leak, including over *Black outside*. With the gate off or at
+  Original they span the full frame.
 
 ## A sensible order of work
 

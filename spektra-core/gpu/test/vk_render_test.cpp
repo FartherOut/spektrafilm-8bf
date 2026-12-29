@@ -37,6 +37,9 @@
  *                     a bright central square: a zero-radius gather must be the
  *                     identity, and a uniform circular or six-blade polygonal
  *                     defocus must each visibly spread the square and stay finite.
+ *   pitch            the Custom explicit film pitch and every non-Custom gauge:
+ *                     matching physical pitches must render identically, with
+ *                     the enlarger scale applied in the same order on both paths.
  *   chromatic        the Effects family pass (E4: Chromatic Aberration) over a
  *                     gradient and a bright square: a neutral remap + gather must
  *                     be the identity, a strong per-channel lateral split must
@@ -65,7 +68,8 @@
  *                     response), all staying finite.
  *   softgate         focused film-gate softness regression: soft gate and
  *                     leak coverage must stay inside the hard rounded mask,
- *                     with a continuous inward feather at its boundary.
+ *                     with a continuous inward feather at its boundary. The
+ *                     film mode also checks the optional full-frame leak mode.
  *   grainprobe       visual probe for the grain models: renders one textured
  *                     scene with grain off, preview, production and synthesis,
  *                     prints the grain rms against the grain-off baseline and
@@ -76,6 +80,11 @@
  *   comaprobe        visual probe for the coma pass: renders a night-light
  *                     field and a soft photo-like field with the coma pass off
  *                     and at the slider ceiling, and writes PPMs.
+ *   lenscrop         lens-package parity in host-style crop windows and
+ *                     tiled full-frame renders at landscape and portrait sizes,
+ *                     with legacy and native-image coordinate mapping.
+ *   overscan         shared uniform zoom against a CPU reference for distortion,
+ *                     Petzval bokeh and the combined lens family, plus tiled parity.
  *
  * A "devices" mode is also available: it enumerates the compute-capable physical
  * devices and prints their indices in the renderer's enumeration order. The
@@ -94,6 +103,7 @@
 #include "SpektraProfileCurves.h"
 #include "sf_vulkan.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -262,6 +272,14 @@ float umForPx(float px, int longEdge) {
   return px * 35000.0f / static_cast<float>(longEdge);
 }
 
+/* Isolated E2 to E6 probes measure the gather or remap itself. Keep the
+ * automatic reframing out of those probes; lenscrop and the dedicated
+ * overscan probe exercise the shared zoom path. */
+spektrafilm::RenderParams withoutLensOverscan(spektrafilm::RenderParams params) {
+  params.lensOverscanEnabled = false;
+  return params;
+}
+
 bool runCopyPath(const char *resourceDir) {
   spektrafilm::VulkanRenderer renderer;
   if (!renderer.isAvailable()) {
@@ -394,11 +412,66 @@ bool runFullRender(
   return true;
 }
 
-/* Process negative (mode 2) diagnostic: the dedicated GPU path has not been
- * validated end to end, so this renders a gradient through it and reports the
- * output range per channel instead of asserting a target. When
- * SPEKTRAFILM_DUMP_PPM names a file the clamped 8-bit result is written there
- * for eyeballing. */
+/* Process negative reads the source directly, unlike the normal film path.
+ * Check that a tiled crop produces the same pixels as the corresponding full
+ * frame. This catches the full-frame source being indexed with tile-local
+ * coordinates, which otherwise looks like noise in a host crop preview. */
+bool checkProcessNegativeCropConsistency(
+  spektrafilm::VulkanRenderer &renderer,
+  const spektrafilm::ImageView &src,
+  const std::vector<float> &fullDestination,
+  const spektrafilm::RenderParams &params
+) {
+  const int width = src.width;
+  const int height = src.height;
+  const int cropWidth = std::max(1, width / 3);
+  const int cropHeight = std::max(1, height / 3);
+  const int x1 = std::min(width - cropWidth, width / 7);
+  const int y1 = std::min(height - cropHeight, height / 7);
+  std::vector<float> cropDestination(static_cast<size_t>(cropWidth) * cropHeight * 4, 0.0f);
+
+  spektrafilm::MutableImageView cropDst{};
+  cropDst.data = cropDestination.data();
+  cropDst.x1 = x1;
+  cropDst.y1 = y1;
+  cropDst.width = cropWidth;
+  cropDst.height = cropHeight;
+  cropDst.rowBytes = cropWidth * 4 * static_cast<int>(sizeof(float));
+  cropDst.components = 4;
+  cropDst.bytesPerComponent = 4;
+  spektrafilm::RenderWindow cropWindow{x1, y1, x1 + cropWidth, y1 + cropHeight};
+  if (!renderer.render(src, cropDst, cropWindow, params, 0.0)) {
+    std::fprintf(stderr, "process-negative crop render failed: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  double maxError = 0.0;
+  size_t mismatches = 0;
+  for (int y = 0; y < cropHeight; ++y) {
+    for (int x = 0; x < cropWidth; ++x) {
+      const size_t cropIndex = (static_cast<size_t>(y) * cropWidth + x) * 4;
+      const size_t fullIndex = (static_cast<size_t>(y1 + y) * width + x1 + x) * 4;
+      for (int c = 0; c < 4; ++c) {
+        const float a = cropDestination[cropIndex + c];
+        const float b = fullDestination[fullIndex + c];
+        if (!std::isfinite(a) || !std::isfinite(b) || std::fabs(a - b) > 1.0e-5f) {
+          ++mismatches;
+        }
+        if (std::isfinite(a) && std::isfinite(b)) {
+          maxError = std::max(maxError, static_cast<double>(std::fabs(a - b)));
+        }
+      }
+    }
+  }
+  std::printf("processneg crop consistency: maxError=%.6f mismatches=%zu\n", maxError, mismatches);
+  return mismatches == 0;
+}
+
+/* Process negative (mode 2) diagnostic: this renders a gradient through the
+ * dedicated GPU path, reports the output range per channel and asserts that a
+ * tiled crop matches the corresponding full-frame pixels. Tone targets remain
+ * diagnostic rather than asserted. When SPEKTRAFILM_DUMP_PPM names a file the
+ * clamped 8-bit result is written there for eyeballing. */
 bool runProcessNegativeRender(
   const char *resourceDir,
   spektrafilm::RgbToRawMethod method = spektrafilm::RgbToRawMethod::Hanatos2026
@@ -445,10 +518,28 @@ bool runProcessNegativeRender(
   params.process = spektrafilm::ProcessMode::ProcessNegative;
   params.inputColorSpace = spektrafilm::ColorSpace::Srgb;
   params.outputColorSpace = spektrafilm::ColorSpace::Srgb;
-  /* The user's in-host block: Kodak Ektar 100 (renderer index 0) on Kodak
-   * Ektacolor Edge (renderer index 2). */
-  params.film = 0;
-  params.paper = 2;
+  /* Match the host's default pair by name. The generated profile tables are
+   * alphabetically ordered, so positional indices from the old stock list would
+   * silently select different stocks. */
+  const auto findStock = [](const spektrafilm::ProfileCurveSet *(*profileAt)(int32_t),
+                            uint32_t count, const char *name) -> int32_t {
+    for (uint32_t i = 0; i < count; ++i) {
+      const spektrafilm::ProfileCurveSet *profile = profileAt(static_cast<int32_t>(i));
+      if (profile != nullptr && profile->stock != nullptr &&
+          std::strcmp(profile->stock, name) == 0) {
+        return static_cast<int32_t>(i);
+      }
+    }
+    return -1;
+  };
+  params.film = findStock(spektrafilm::filmProfileCurves,
+                          spektrafilm::kSpektraFilmCount, "kodak_ektar_100");
+  params.paper = findStock(spektrafilm::paperProfileCurves,
+                           spektrafilm::kSpektraPaperCount, "kodak_ektacolor_edge");
+  if (params.film < 0 || params.paper < 0) {
+    std::fprintf(stderr, "process-negative fixture stocks are missing from the generated profile tables\n");
+    return false;
+  }
   /* The host bridge always selects tiled rendering; match it. */
   params.gpuRenderTiling = spektrafilm::GpuRenderTilingMode::Tiled;
 
@@ -466,7 +557,13 @@ bool runProcessNegativeRender(
                    renderer.lastError().c_str());
       return false;
     }
+    if (!checkProcessNegativeCropConsistency(renderer, src, destination, params)) {
+      return false;
+    }
 
+  /* Signed transfer functions deliberately preserve out-of-gamut excursions.
+   * Negative encoded minima are therefore diagnostic, not non-finite errors;
+   * the host preview clips them when converting to display bytes. */
   float lo[3] = {1.0e30f, 1.0e30f, 1.0e30f};
   float hi[3] = {-1.0e30f, -1.0e30f, -1.0e30f};
   double sum[3] = {0.0, 0.0, 0.0};
@@ -1367,7 +1464,7 @@ bool runBokehRender(const char *resourceDir) {
     window.x2 = width;
     window.y2 = height;
 
-    if (!renderer.render(src, dst, window, params, 0.0)) {
+    if (!renderer.render(src, dst, window, withoutLensOverscan(params), 0.0)) {
       std::fprintf(stderr, "bokeh render (%s) failed: %s\n", label, renderer.lastError().c_str());
       return false;
     }
@@ -1463,6 +1560,155 @@ bool runBokehRender(const char *resourceDir) {
   std::printf("bokeh render OK\n");
   (void)resourceDir;
   return true;
+}
+
+/* Custom film pitch: a positive filmPixelSizeUm is the explicit renderer
+ * film-plane pitch before the enlarger scale. Zero retains the original
+ * gauge-derived path.
+ * For every gauge, an explicit pitch equal to the gauge's pitch at the frame's
+ * long edge must produce the same render as the derived path, including at an
+ * enlarger scale of two. Two different Custom pitches must produce different
+ * physical bokeh, which catches an override that is parsed but never applied. */
+bool runPitchRender(const char *resourceDir) {
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 64, height = 48;
+  std::vector<float> source(static_cast<size_t>(width) * height * 4, 0.0f);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float *px = &source[(static_cast<size_t>(y) * width + x) * 4];
+      const bool inSquare = x >= width / 2 - 4 && x < width / 2 + 4 &&
+                            y >= height / 2 - 4 && y < height / 2 + 4;
+      const float v = inSquare ? 1.0f : 0.1f;
+      px[0] = v;
+      px[1] = v;
+      px[2] = v;
+      px[3] = 1.0f;
+    }
+  }
+
+  auto renderWith = [&](const spektrafilm::RenderParams &params,
+                        std::vector<float> &out, const char *label) -> bool {
+    out.assign(source.size(), 0.0f);
+    spektrafilm::ImageView src{};
+    src.data = source.data();
+    src.width = width;
+    src.height = height;
+    src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    src.components = 4;
+    src.bytesPerComponent = 4;
+
+    spektrafilm::MutableImageView dst{};
+    dst.data = out.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+    const spektrafilm::RenderWindow window{0, 0, width, height};
+    if (!renderer.render(src, dst, window, withoutLensOverscan(params), 0.0)) {
+      std::fprintf(stderr, "pitch render (%s) failed: %s\n",
+                   label, renderer.lastError().c_str());
+      return false;
+    }
+    for (size_t i = 0; i < out.size(); ++i) {
+      if (!std::isfinite(out[i])) {
+        std::fprintf(stderr, "pitch render (%s) produced a non-finite component\n", label);
+        return false;
+      }
+    }
+    return true;
+  };
+
+  auto maxAbsDiff = [&](const std::vector<float> &a, const std::vector<float> &b) {
+    double result = 0.0;
+    for (size_t i = 0; i < a.size(); ++i) {
+      result = std::max(result, static_cast<double>(std::fabs(a[i] - b[i])));
+    }
+    return result;
+  };
+  auto meanAbsDiff = [&](const std::vector<float> &a, const std::vector<float> &b) {
+    double sum = 0.0;
+    for (size_t i = 0; i < a.size(); i += 4) {
+      for (int c = 0; c < 3; ++c) {
+        sum += std::abs(static_cast<double>(a[i + c]) - static_cast<double>(b[i + c]));
+      }
+    }
+    return sum / static_cast<double>(a.size() / 4 * 3);
+  };
+
+  struct Gauge {
+    spektrafilm::FilmFormat format;
+    float longEdgeMm;
+    const char *name;
+  };
+  const Gauge gauges[] = {
+    {spektrafilm::FilmFormat::Standard8, 4.8f, "Standard 8"},
+    {spektrafilm::FilmFormat::Super8, 5.79f, "Super 8"},
+    {spektrafilm::FilmFormat::Standard16, 10.26f, "Standard 16"},
+    {spektrafilm::FilmFormat::Super16, 12.52f, "Super 16"},
+    {spektrafilm::FilmFormat::Standard35, 35.0f, "Standard 35"},
+    {spektrafilm::FilmFormat::Super35, 24.89f, "Super 35"},
+    {spektrafilm::FilmFormat::Standard65, 52.48f, "Standard 65"},
+    {spektrafilm::FilmFormat::Imax70, 70.41f, "IMAX 70"},
+  };
+
+  bool ok = true;
+  for (const Gauge &gauge : gauges) {
+    spektrafilm::RenderParams derived;
+    derived.filmFormat = gauge.format;
+    derived.enlargerScale = 2.0f;
+    derived.bokehEnabled = true;
+    derived.bokehRadius = 200.0f;
+    derived.bokehFieldPower = 0.0f;
+    std::vector<float> derivedOutput, explicitOutput;
+    if (!renderWith(derived, derivedOutput, gauge.name)) {
+      return false;
+    }
+    spektrafilm::RenderParams explicitParams = derived;
+    /* This is before the enlarger scale. The renderer divides both this value
+     * and the gauge-derived value by the same scale of two. */
+    explicitParams.filmPixelSizeUm = gauge.longEdgeMm * 1000.0f /
+      static_cast<float>(std::max(width, height));
+    if (!renderWith(explicitParams, explicitOutput, gauge.name)) {
+      return false;
+    }
+    const double difference = maxAbsDiff(derivedOutput, explicitOutput);
+    std::printf("  %s gauge pitch: max diff %g\n", gauge.name, difference);
+    if (!(difference < 1.0e-6)) {
+      std::fprintf(stderr,
+                   "%s explicit pitch changed the legacy gauge-derived render\n",
+                   gauge.name);
+      ok = false;
+    }
+  }
+
+  spektrafilm::RenderParams fine;
+  fine.bokehEnabled = true;
+  fine.bokehRadius = 96.0f;
+  fine.bokehFieldPower = 0.0f;
+  fine.filmPixelSizeUm = 4.0f;
+  spektrafilm::RenderParams coarse = fine;
+  coarse.filmPixelSizeUm = 17.5f;
+  std::vector<float> fineOutput, coarseOutput;
+  if (!renderWith(fine, fineOutput, "Custom 4 um") ||
+      !renderWith(coarse, coarseOutput, "Custom 17.5 um")) {
+    return false;
+  }
+  const double customDifference = meanAbsDiff(fineOutput, coarseOutput);
+  std::printf("  Custom pitch 4 um vs 17.5 um: mean diff %g\n", customDifference);
+  if (!(customDifference > 0.001)) {
+    std::fprintf(stderr, "the Custom explicit pitch did not change the physical bokeh\n");
+    ok = false;
+  }
+
+  std::printf("film pitch render %s\n", ok ? "OK" : "FAILED");
+  (void)resourceDir;
+  return ok;
 }
 
 /* Tiling consistency: the host bridge always selects the tiled planner, so
@@ -1615,6 +1861,379 @@ bool runTilingConsistencyRender(const char *resourceDir) {
   return true;
 }
 
+/* Lens crop parity: the host's 1:1 preview renders a window into the full
+ * source. Spatial lens passes must still read the overlap outside that window,
+ * otherwise their tile clamp produces streaks at the crop boundary. Check the
+ * Zeiss distortion, Petzval bokeh/swirl and combined packages against a
+ * full-frame reference at centred, corner and opposite-corner crop origins.
+ * Both legacy and tiled crop planners, and both legacy and explicit
+ * native-frame mapping, are covered. */
+bool runLensCropConsistencyRender(const char *resourceDir, int width, int height,
+                                  bool nativeImage) {
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int cropWidth = std::max(1, width * 3 / 8);
+  const int cropHeight = std::max(1, height * 3 / 8);
+  std::vector<float> source;
+  makeGradient(source, width, height);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float *px = &source[(static_cast<size_t>(y) * width + x) * 4];
+      const float checker = ((x / 16) + (y / 16)) % 2 ? 0.08f : 0.72f;
+      const float dot = (x % 97 == 31 && y % 83 == 27) ? 1.0f : 0.0f;
+      px[0] = std::min(1.0f, checker + 0.35f * x / width + dot);
+      px[1] = std::min(1.0f, checker * 0.7f + 0.3f * y / height + dot);
+      px[2] = std::min(1.0f, 0.15f + checker * 0.4f + dot);
+    }
+  }
+
+  spektrafilm::ImageView src{};
+  src.data = source.data();
+  src.width = width;
+  src.height = height;
+  src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+  src.components = 4;
+  src.bytesPerComponent = 4;
+
+  auto render = [&](spektrafilm::RenderParams params, int x1, int y1,
+                    int w, int h, std::vector<float> &out) -> bool {
+    out.assign(static_cast<size_t>(w) * h * 4, 0.0f);
+    spektrafilm::MutableImageView dst{};
+    dst.data = out.data();
+    dst.x1 = x1;
+    dst.y1 = y1;
+    dst.width = w;
+    dst.height = h;
+    dst.rowBytes = w * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+    const spektrafilm::RenderWindow window{x1, y1, x1 + w, y1 + h};
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "lens crop render failed: %s\n", renderer.lastError().c_str());
+      return false;
+    }
+    return true;
+  };
+
+  auto checkRegion = [&](const std::vector<float> &full,
+                         const std::vector<float> &candidate, int x1, int y1,
+                         int regionWidth, int regionHeight, const char *label) -> bool {
+    double maxError = 0.0;
+    size_t mismatches = 0;
+    for (int y = 0; y < regionHeight; ++y) {
+      for (int x = 0; x < regionWidth; ++x) {
+        const size_t cropIndex = (static_cast<size_t>(y) * regionWidth + x) * 4;
+        const size_t fullIndex = (static_cast<size_t>(y1 + y) * width + x1 + x) * 4;
+        for (int c = 0; c < 4; ++c) {
+          const float a = candidate[cropIndex + c];
+          const float b = full[fullIndex + c];
+          if (!std::isfinite(a) || !std::isfinite(b) || std::fabs(a - b) > 1.0e-5f) {
+            ++mismatches;
+          }
+          if (std::isfinite(a) && std::isfinite(b)) {
+            maxError = std::max(maxError, static_cast<double>(std::fabs(a - b)));
+          }
+        }
+      }
+    }
+    std::printf("%s consistency: maxError=%.6f mismatches=%zu\n",
+                label, maxError, mismatches);
+    return mismatches == 0;
+  };
+
+  spektrafilm::RenderParams base;
+  base.inputColorSpace = spektrafilm::ColorSpace::LinearRec709;
+  base.outputColorSpace = spektrafilm::ColorSpace::LinearRec709;
+  base.scannerEnabled = false;
+  base.glarePercent = 0.0f;
+  base.printDiffusionEnabled = false;
+  base.grainEnabled = false;
+  base.halationEnabled = false;
+  base.cameraDiffusionEnabled = false;
+  if (nativeImage) {
+    /* Exercise the explicit native-frame mapping as well as the legacy
+     * 36 x 24 mm behaviour. The combined package checks that the distortion
+     * and bokeh stages retain the same coordinates through sequential gathers. */
+    base.lensNativeImageEnabled = true;
+    base.lensNativeFrameWidthMm = 36.0f;
+    base.lensNativeFrameHeightMm = 24.0f;
+    base.lensNativeImageMapping = 0;
+  }
+
+  const int origins[3][2] = {
+    {(width - cropWidth) / 2, (height - cropHeight) / 2},
+    {0, 0},
+    {width - cropWidth, height - cropHeight}
+  };
+  const char *originLabels[3] = {"centred", "corner", "opposite corner"};
+  const char *modeLabels[3] = {
+    "Zeiss distortion", "Petzval bokeh/swirl", "combined lens package"
+  };
+  bool ok = true;
+  for (int mode = 0; mode < 3; ++mode) {
+    spektrafilm::RenderParams params = base;
+    if (mode == 0 || mode == 2) {
+      /* The Zeiss Planar package's distortion coefficients. */
+      params.distortionEnabled = true;
+      params.distortionK1 = -0.0193835f;
+      params.distortionK2 = 0.0067442f;
+      params.distortionK3 = -0.00178725f;
+    }
+    if (mode == 1 || mode == 2) {
+      /* The Joseph Petzval package's defocus and swirl controls. */
+      params.bokehEnabled = true;
+      params.bokehRadius = 871.2f;
+      params.bokehFieldPower = 2.0f;
+      params.bokehBlades = 8;
+      params.bokehCatEye = 0.85f;
+      params.bokehSoftness = 0.05f;
+      params.swirlEnabled = true;
+      params.swirlStrength = 135.0f;
+      params.astigStrength = 0.45f;
+    }
+
+    std::vector<float> full;
+    params.gpuRenderTiling = spektrafilm::GpuRenderTilingMode::LegacyFullFrame;
+    if (!render(params, 0, 0, width, height, full)) {
+      return false;
+    }
+    params.gpuRenderTiling = spektrafilm::GpuRenderTilingMode::Tiled;
+    std::vector<float> tiledFull;
+    if (!render(params, 0, 0, width, height, tiledFull)) {
+      return false;
+    }
+    char labelWithOrigin[96];
+    std::snprintf(labelWithOrigin, sizeof(labelWithOrigin), "%s%s tiled full",
+                  nativeImage ? "native " : "", modeLabels[mode]);
+    ok &= checkRegion(full, tiledFull, 0, 0, width, height, labelWithOrigin);
+
+    for (int planner = 0; planner < 2; ++planner) {
+      params.gpuRenderTiling = planner == 0
+        ? spektrafilm::GpuRenderTilingMode::LegacyFullFrame
+        : spektrafilm::GpuRenderTilingMode::Tiled;
+      for (int i = 0; i < 3; ++i) {
+        std::vector<float> crop;
+        const int x1 = origins[i][0], y1 = origins[i][1];
+        if (!render(params, x1, y1, cropWidth, cropHeight, crop)) {
+          return false;
+        }
+        std::snprintf(labelWithOrigin, sizeof(labelWithOrigin), "%s%s %s %s crop",
+                      nativeImage ? "native " : "", modeLabels[mode],
+                      planner == 0 ? "legacy" : "tiled", originLabels[i]);
+        ok &= checkRegion(full, crop, x1, y1, cropWidth, cropHeight, labelWithOrigin);
+      }
+    }
+  }
+
+  std::printf("lens crop consistency (%dx%d, %s mapping) %s\n", width, height,
+              nativeImage ? "native" : "legacy", ok ? "OK" : "FAILED");
+  (void)resourceDir;
+  return ok;
+}
+
+/* Shared lens overscan: the automatic render must be one uniform zoom of the
+ * completed lens family. Process-negative mode is useful for this reference
+ * because its lens passes run after the point-wise print/scan chain, leaving
+ * no later nonlinear stage that could conceal a coordinate error. The CPU
+ * reference uses the shader's pixel-centre to array-coordinate conversion. */
+bool runOverscanRender(const char *resourceDir) {
+  spektrafilm::VulkanRenderer renderer;
+  if (!renderer.isAvailable()) {
+    std::fprintf(stderr, "renderer unavailable: %s\n", renderer.lastError().c_str());
+    return false;
+  }
+
+  const int width = 64, height = 48;
+  std::vector<float> source;
+  makeGradient(source, width, height);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      float *px = &source[(static_cast<size_t>(y) * width + x) * 4];
+      const float checker = ((x / 4) + (y / 4)) % 2 ? 0.08f : 0.72f;
+      px[0] = std::min(1.0f, checker + 0.2f * x / width);
+      px[1] = std::min(1.0f, checker * 0.7f + 0.2f * y / height);
+      px[2] = std::min(1.0f, 0.15f + checker * 0.4f);
+    }
+  }
+
+  auto renderWith = [&](spektrafilm::RenderParams params, std::vector<float> &out,
+                        const char *label) -> bool {
+    out.assign(source.size(), 0.0f);
+    spektrafilm::ImageView src{};
+    src.data = source.data();
+    src.width = width;
+    src.height = height;
+    src.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    src.components = 4;
+    src.bytesPerComponent = 4;
+    spektrafilm::MutableImageView dst{};
+    dst.data = out.data();
+    dst.width = width;
+    dst.height = height;
+    dst.rowBytes = width * 4 * static_cast<int>(sizeof(float));
+    dst.components = 4;
+    dst.bytesPerComponent = 4;
+    const spektrafilm::RenderWindow window{0, 0, width, height};
+    if (!renderer.render(src, dst, window, params, 0.0)) {
+      std::fprintf(stderr, "overscan render (%s) failed: %s\n",
+                   label, renderer.lastError().c_str());
+      return false;
+    }
+    for (size_t i = 0; i < out.size(); ++i) {
+      if (!std::isfinite(out[i])) {
+        std::fprintf(stderr, "overscan render (%s) produced a non-finite component\n", label);
+        return false;
+      }
+    }
+    return true;
+  };
+
+  /* Bilinear sample of the no-overscan render at a full-frame pixel-centre
+   * coordinate. This is the inverse of the zoom dispatch's +0.5/-0.5 mapping. */
+  auto sampleAt = [&](const std::vector<float> &image, double x, double y, int channel) {
+    const double sx = std::clamp(x - 0.5, 0.0, static_cast<double>(width - 1));
+    const double sy = std::clamp(y - 0.5, 0.0, static_cast<double>(height - 1));
+    const int x0 = static_cast<int>(std::floor(sx));
+    const int y0 = static_cast<int>(std::floor(sy));
+    const int x1 = std::min(x0 + 1, width - 1);
+    const int y1 = std::min(y0 + 1, height - 1);
+    const double fx = sx - x0;
+    const double fy = sy - y0;
+    const auto at = [&](int px, int py) {
+      return static_cast<double>(image[(static_cast<size_t>(py) * width + px) * 4 + channel]);
+    };
+    const double top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * fx;
+    const double bottom = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * fx;
+    return top + (bottom - top) * fy;
+  };
+
+  auto zoomError = [&](const std::vector<float> &plain, const std::vector<float> &zoomed,
+                       double scale, double &peak) {
+    const double centreX = width * 0.5;
+    const double centreY = height * 0.5;
+    double sum = 0.0;
+    size_t count = 0;
+    peak = 0.0;
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x) {
+        const double qx = centreX + (x + 0.5 - centreX) / scale;
+        const double qy = centreY + (y + 0.5 - centreY) / scale;
+        const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+        for (int c = 0; c < 3; ++c) {
+          const double expected = sampleAt(plain, qx, qy, c);
+          const double error = std::abs(expected - static_cast<double>(zoomed[i + c]));
+          sum += error;
+          peak = std::max(peak, error);
+          ++count;
+        }
+      }
+    }
+    return count > 0 ? sum / static_cast<double>(count) : 0.0;
+  };
+
+  spektrafilm::RenderParams base;
+  base.process = spektrafilm::ProcessMode::ProcessNegative;
+  base.inputColorSpace = spektrafilm::ColorSpace::LinearRec709;
+  base.outputColorSpace = spektrafilm::ColorSpace::LinearRec709;
+  base.scannerEnabled = false;
+  base.printDiffusionEnabled = false;
+  base.grainEnabled = false;
+  base.halationEnabled = false;
+  base.cameraDiffusionEnabled = false;
+  base.gpuRenderTiling = spektrafilm::GpuRenderTilingMode::LegacyFullFrame;
+
+  const char *names[] = {"distortion", "Petzval bokeh", "combined lens family"};
+  bool ok = true;
+  for (int mode = 0; mode < 3; ++mode) {
+    spektrafilm::RenderParams params = base;
+    params.distortionEnabled = mode != 1;
+    params.distortionK1 = -0.019383534f;
+    params.distortionK2 = 0.006744199f;
+    params.distortionK3 = -0.001787252f;
+    if (mode >= 1) {
+      params.bokehEnabled = true;
+      params.bokehRadius = umForPx(mode == 1 ? 8.0f : 4.0f, width);
+      params.bokehFieldPower = 2.0f;
+      params.bokehBlades = 8;
+      params.bokehCatEye = 0.85f;
+      params.bokehSoftness = 0.05f;
+      params.swirlEnabled = true;
+      params.swirlStrength = 135.0f;
+      params.astigStrength = 0.45f;
+    }
+    if (mode == 2) {
+      params.chromaticAberrationEnabled = true;
+      params.chromaticAberrationLateralAmountR = 0.03f;
+      params.chromaticAberrationLateralAmountB = -0.03f;
+      params.chromaticAberrationAxialRadius = umForPx(2.0f, width);
+      params.chromaticAberrationAxialFieldPower = 2.0f;
+      params.comaEnabled = true;
+      params.comaAmount = 0.5f;
+      params.comaRadius = umForPx(4.0f, width);
+      params.comaFieldPower = 2.0f;
+    }
+
+    std::vector<float> plain, zoomed, tiled;
+    if (!renderWith(withoutLensOverscan(params), plain, names[mode]) ||
+        !renderWith(params, zoomed, names[mode])) {
+      return false;
+    }
+    params.gpuRenderTiling = spektrafilm::GpuRenderTilingMode::Tiled;
+    if (!renderWith(params, tiled, names[mode])) {
+      return false;
+    }
+    double parityPeak = 0.0;
+    for (size_t i = 0; i < zoomed.size(); ++i) {
+      parityPeak = std::max(parityPeak, static_cast<double>(std::fabs(zoomed[i] - tiled[i])));
+    }
+    std::printf("  %s full/tiled max diff %g\n", names[mode], parityPeak);
+    if (!(parityPeak < 1.0e-5)) {
+      std::fprintf(stderr, "%s overscan full/tiled renders disagree\n", names[mode]);
+      ok = false;
+    }
+
+    /* Coarse search followed by a fine search avoids making the test depend
+     * on a diagnostic scale value exported by the renderer. */
+    double bestScale = 1.0;
+    double bestMean = 1.0e30;
+    for (int i = 0; i <= 300; ++i) {
+      const double scale = 1.0 + i * 0.01;
+      double peak = 0.0;
+      const double mean = zoomError(plain, zoomed, scale, peak);
+      if (mean < bestMean) {
+        bestMean = mean;
+        bestScale = scale;
+      }
+    }
+    const double coarseScale = bestScale;
+    for (int i = -100; i <= 100; ++i) {
+      const double scale = std::clamp(coarseScale + i * 0.0001, 1.0, 4.0);
+      double peak = 0.0;
+      const double mean = zoomError(plain, zoomed, scale, peak);
+      if (mean < bestMean) {
+        bestMean = mean;
+        bestScale = scale;
+      }
+    }
+    double peak = 0.0;
+    bestMean = zoomError(plain, zoomed, bestScale, peak);
+    std::printf("  %s zoom scale %.6f, reference mean %g peak %g\n",
+                names[mode], bestScale, bestMean, peak);
+    if (!(bestScale > 1.001 && bestMean < 0.001 && peak < 0.02)) {
+      std::fprintf(stderr, "%s is not the expected single uniform overscan zoom\n", names[mode]);
+      ok = false;
+    }
+  }
+
+  std::printf("lens overscan render %s\n", ok ? "OK" : "FAILED");
+  (void)resourceDir;
+  return ok;
+}
+
 /* E4: Chromatic Aberration. The pass is not point-wise (the lateral remap and
  * the axial gather both read neighbouring pixels), so it reads the destination
  * into a tile-local scratch buffer that a copy-back dispatch returns to the
@@ -1667,7 +2286,7 @@ bool runChromaticRender(const char *resourceDir) {
     window.x2 = width;
     window.y2 = height;
 
-    if (!renderer.render(view, dst, window, params, 0.0)) {
+    if (!renderer.render(view, dst, window, withoutLensOverscan(params), 0.0)) {
       std::fprintf(stderr, "chromatic render (%s) failed: %s\n", label, renderer.lastError().c_str());
       return false;
     }
@@ -1841,7 +2460,7 @@ bool runComaRender(const char *resourceDir) {
     window.x2 = width;
     window.y2 = height;
 
-    if (!renderer.render(view, dst, window, params, 0.0)) {
+    if (!renderer.render(view, dst, window, withoutLensOverscan(params), 0.0)) {
       std::fprintf(stderr, "coma render (%s) failed: %s\n", label, renderer.lastError().c_str());
       return false;
     }
@@ -2064,7 +2683,7 @@ bool runSwirlRender(const char *resourceDir) {
     window.x2 = width;
     window.y2 = height;
 
-    if (!renderer.render(src, dst, window, params, 0.0)) {
+    if (!renderer.render(src, dst, window, withoutLensOverscan(params), 0.0)) {
       std::fprintf(stderr, "swirl render (%s) failed: %s\n", label, renderer.lastError().c_str());
       return false;
     }
@@ -2301,7 +2920,7 @@ bool runSwirlRender(const char *resourceDir) {
       window.x2 = w;
       window.y2 = h;
 
-      if (!renderer.render(src, dst, window, p, 0.0)) {
+      if (!renderer.render(src, dst, window, withoutLensOverscan(p), 0.0)) {
         std::fprintf(stderr, "invariance render (%dx%d) failed: %s\n", w, h,
                      renderer.lastError().c_str());
         return false;
@@ -2672,6 +3291,36 @@ bool runFilmRender(const char *resourceDir) {
       std::fprintf(stderr,
                    "light leak does not respect the film gate (outside %g, "
                    "inside %g)\n", outside, inside);
+      return false;
+    }
+
+    /* Clipping is the default. Switching it off must deliberately restore a
+     * full-frame leak, even when Black outside is on. Use a weak roll fog so
+     * the tone response does not saturate and conceal the exterior change. */
+    spektrafilm::RenderParams fullFrameLeakParams = gateLeakParams;
+    fullFrameLeakParams.filmLeakType = 6;
+    fullFrameLeakParams.filmLeakAmount = 0.03f;
+    fullFrameLeakParams.filmGateAffectLightLeaks = false;
+    std::vector<float> fullFrameLeak;
+    if (!renderWith(grey, fullFrameLeakParams, fullFrameLeak,
+                    "gate, light-leak clipping off")) {
+      return false;
+    }
+    double fullFrameOutside = 0.0;
+    for (int y = 0; y < height; ++y) {
+      if (y > 6 && y < 41) continue;
+      for (int x = 0; x < width; ++x) {
+        const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+        for (int c = 0; c < 3; ++c) {
+          fullFrameOutside = std::max(fullFrameOutside, static_cast<double>(
+              std::fabs(fullFrameLeak[i + c] - gateNoLeak[i + c])));
+        }
+      }
+    }
+    std::printf("  gate clip off: outside %g\n", fullFrameOutside);
+    if (!(fullFrameOutside > 1e-4)) {
+      std::fprintf(stderr,
+                   "disabling light-leak clipping did not restore the full-frame leak\n");
       return false;
     }
   }
@@ -3370,10 +4019,13 @@ int main(int argc, char **argv) {
   const bool effects = std::strcmp(mode, "effects") == 0;
   const bool distortion = std::strcmp(mode, "distortion") == 0;
   const bool bokeh = std::strcmp(mode, "bokeh") == 0;
+  const bool pitch = std::strcmp(mode, "pitch") == 0;
   const bool chromatic = std::strcmp(mode, "chromatic") == 0;
   const bool coma = std::strcmp(mode, "coma") == 0;
   const bool swirl = std::strcmp(mode, "swirl") == 0;
   const bool tiling = std::strcmp(mode, "tiling") == 0;
+  const bool lensCrop = std::strcmp(mode, "lenscrop") == 0;
+  const bool overscan = std::strcmp(mode, "overscan") == 0;
   const bool film = std::strcmp(mode, "film") == 0;
   const bool softgate = std::strcmp(mode, "softgate") == 0;
   const bool processneg = std::strcmp(mode, "processneg") == 0;
@@ -3434,6 +4086,8 @@ int main(int argc, char **argv) {
     ok = runDistortionRender(resourceDir);
   } else if (bokeh) {
     ok = runBokehRender(resourceDir);
+  } else if (pitch) {
+    ok = runPitchRender(resourceDir);
   } else if (chromatic) {
     ok = runChromaticRender(resourceDir);
   } else if (coma) {
@@ -3442,6 +4096,13 @@ int main(int argc, char **argv) {
     ok = runSwirlRender(resourceDir);
   } else if (tiling) {
     ok = runTilingConsistencyRender(resourceDir);
+  } else if (lensCrop) {
+    ok = runLensCropConsistencyRender(resourceDir, 512, 288, false);
+    ok &= runLensCropConsistencyRender(resourceDir, 288, 512, false);
+    ok &= runLensCropConsistencyRender(resourceDir, 512, 288, true);
+    ok &= runLensCropConsistencyRender(resourceDir, 288, 512, true);
+  } else if (overscan) {
+    ok = runOverscanRender(resourceDir);
   } else if (film) {
     ok = runFilmRender(resourceDir);
   } else if (softgate) {

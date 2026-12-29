@@ -1397,7 +1397,16 @@ void main() {
     return;
   }
   const uint index = gid.y * params.width + gid.x;
-  vec4 pixel = loadFilmDensityPixel(index);
+  /* Process negative binds the full-frame source directly. In tiled rendering
+   * its coordinates are absolute, whereas every other print/scan input is
+   * tile-local. _pad2 mirrors FilmExposure's full-frame-source flag. */
+  const uvec2 absoluteGid = gid + uvec2(params.tileOriginX, params.tileOriginY);
+  const uint fullWidth = max(params.fullWidth, max(params.width, 1u));
+  const uint fullHeight = max(params.fullHeight, max(params.height, 1u));
+  const uint sourceIndex = params._pad2 == 1u
+    ? min(absoluteGid.y, fullHeight - 1u) * fullWidth + min(absoluteGid.x, fullWidth - 1u)
+    : index;
+  vec4 pixel = loadFilmDensityPixel(sourceIndex);
   const bool finalPrintSimulation = u(0u) == 0u;
   const bool finalScanNegative = u(0u) == 1u;
   const bool finalProcessNegative = u(0u) == 2u;

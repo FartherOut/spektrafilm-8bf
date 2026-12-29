@@ -1553,96 +1553,6 @@ bool distortionMapNormalised(
   return std::isfinite(*sx) && std::isfinite(*sy);
 }
 
-/* The lens distortion warp has no fixed radius ceiling: with extreme radial
- * coefficients the sampling map displaces pixels by a large fraction of the
- * frame, and the displacement scales with the frame size. The tiled planner
- * and the active-rect gather budget therefore have to reserve the *actual*
- * warp displacement, estimated here by mirroring the shader's closed-form
- * map (SpektraDistortion.comp) over a grid of frame positions and taking the
- * largest |undistort(p) - p|. The result is capped at the frame's long side:
- * beyond that the planner collapses to a single full-frame tile, where the
- * shader's clamp behaves as it does in the full-frame path. */
-uint32_t estimateDistortionWarpRadiusPx(
-  const RenderParams &params, uint32_t fullWidth, uint32_t fullHeight
-) {
-  if (fullWidth == 0u || fullHeight == 0u) {
-    return 0u;
-  }
-
-  /* The world half-extent the shader normalises by: the frame's largest
-   * half-dimension, or the gate interior when the gate is the world for the
-   * distortion pass. Mirrors the gate fit published to the effects passes. */
-  double worldHalfW = static_cast<double>(fullWidth) * 0.5;
-  double worldHalfH = static_cast<double>(fullHeight) * 0.5;
-  double halfMax = std::max(worldHalfW, worldHalfH);
-  if (params.filmGateEnabled && params.filmGateRatio > 0 &&
-      params.filmGateRatio < 10 && params.filmGateAffectDistortion) {
-    double ratio = kGateRatios[params.filmGateRatio];
-    if (params.filmGateOrientation) {
-      ratio = 1.0 / ratio; /* portrait: swap width and height */
-    }
-    const double frameW = static_cast<double>(fullWidth);
-    const double frameH = static_cast<double>(fullHeight);
-    const double frameAspect = frameW / frameH;
-    double gateW;
-    double gateH;
-    if (ratio >= frameAspect) {
-      gateW = frameW;
-      gateH = frameW / ratio;
-    } else {
-      gateH = frameH;
-      gateW = frameH * ratio;
-    }
-    const double padding =
-      static_cast<double>(std::clamp(params.filmGatePadding, 0.0f, 0.95f));
-    worldHalfW = gateW * (1.0 - padding) * 0.5;
-    worldHalfH = gateH * (1.0 - padding) * 0.5;
-    halfMax = std::max(std::max(worldHalfW, worldHalfH), 1e-4);
-  }
-
-  double nativeScale = 1.0;
-  const bool nativeImage = params.lensNativeImageEnabled &&
-    params.lensNativeFrameWidthMm > 0.0f && params.lensNativeFrameHeightMm > 0.0f &&
-    (params.lensNativeImageMapping == 0 || params.lensNativeImageCircleRadiusMm > 0.0f);
-  if (nativeImage) {
-    /* Both native frame and image-circle fits use the native radial diagonal.
-     * Mirror the shader's output-diagonal to native-domain scale here. */
-    nativeScale = halfMax / std::max(std::hypot(worldHalfW, worldHalfH), 1e-4);
-  }
-
-  const double frameCentreX = static_cast<double>(fullWidth) * 0.5;
-  const double frameCentreY = static_cast<double>(fullHeight) * 0.5;
-
-  /* Largest displacement over a grid of frame positions, in pixels. */
-  constexpr int kSamples = 128;
-  double maxDisp = 0.0;
-  for (int iy = 0; iy < kSamples; ++iy) {
-    const double py =
-      ((static_cast<double>(iy) + 0.5) * fullHeight / kSamples - frameCentreY) / halfMax;
-    for (int ix = 0; ix < kSamples; ++ix) {
-      const double px =
-        ((static_cast<double>(ix) + 0.5) * fullWidth / kSamples - frameCentreX) / halfMax;
-      double sx;
-      double sy;
-      if (!distortionMapNormalised(params, px, py, &sx, &sy, nativeScale)) {
-        return std::max(fullWidth, fullHeight); /* unbounded: collapse to one tile */
-      }
-      const double dx = (sx - px) * halfMax;
-      const double dy = (sy - py) * halfMax;
-      const double disp = std::sqrt(dx * dx + dy * dy);
-      if (disp > maxDisp) {
-        maxDisp = disp;
-      }
-    }
-  }
-
-  /* +1 for the half-pixel sample alignment; the cap keeps the planner from
-   * reserving more than a full frame, which it would collapse to anyway. */
-  const double longSide = static_cast<double>(std::max(fullWidth, fullHeight));
-  const double capped = std::min(std::ceil(maxDisp) + 1.0, longSide);
-  return static_cast<uint32_t>(capped);
-}
-
 /* The scanner lens blur takes its sigma from MTF50 when set, else from the
  * pixel-domain knob; the unsharp takes its radius from micrometres when set,
  * else from the pixel-domain knob. Shared so the path gates and the frame
@@ -1662,12 +1572,16 @@ bool scannerUnsharpRequested(const RenderParams &params) {
 float filmFormatLongEdgeMm(FilmFormat format);
 float resolvedEnlargerScale(const RenderParams &params);
 
-/* The pixel pitch the render will use, in micrometres: a film format's gauge
- * over the frame's long edge, divided by the enlarger scale. Mirrors the
- * renderer's frame-float fill exactly. */
+/* The pixel pitch the render will use, in micrometres. A positive explicit
+ * pitch is supplied directly by a renderer caller; otherwise derive it from
+ * the film format's gauge over the frame's long edge. Both paths are divided
+ * by the enlarger scale. Mirrors the renderer's frame-float fill exactly. */
 static float renderPixelSizeUm(
   const RenderParams &params, uint32_t fullWidth, uint32_t fullHeight
 ) {
+  if (params.filmPixelSizeUm > 0.0f) {
+    return params.filmPixelSizeUm / resolvedEnlargerScale(params);
+  }
   const uint32_t longEdge = std::max(fullWidth, fullHeight);
   if (longEdge == 0u) {
     return 1.0f;
@@ -1676,13 +1590,515 @@ static float renderPixelSizeUm(
     static_cast<float>(longEdge) / resolvedEnlargerScale(params);
 }
 
-/* A lens radius in micrometres, as the pixel extent it has at this pitch: the
- * same conversion the frame-float fill applies before the shader gathers. */
-static uint32_t lensRadiusPx(float radiusUm, float pixelSizeUm) {
-  if (radiusUm <= 0.0f || pixelSizeUm <= 0.0f) {
+/* Shared lens-family overscan. A single scratch zoom is applied after the
+ * complete E2 to E5 family, before the E1 gate and vignette. The scale is
+ * derived from the actual sampling bounds of every active spatial pass, never
+ * from a lens name or a preset. Earlier passes therefore keep their existing
+ * coordinates and Petzval's gather is not altered by a lens-specific fix. */
+struct LensOverscanGeometry {
+  double centreX = 0.0;
+  double centreY = 0.0;
+  double distortionHalfW = 0.0;
+  double distortionHalfH = 0.0;
+  double distortionHalfMax = 1.0;
+  double nativeScale = 1.0;
+  double bokehHalfDiag = 1.0;
+  double chromaticHalfDiag = 1.0;
+  double comaHalfDiag = 1.0;
+};
+
+static LensOverscanGeometry makeLensOverscanGeometry(
+  const RenderParams &params, uint32_t fullWidth, uint32_t fullHeight
+) {
+  LensOverscanGeometry geometry;
+  const double frameW = static_cast<double>(std::max(fullWidth, 1u));
+  const double frameH = static_cast<double>(std::max(fullHeight, 1u));
+  geometry.centreX = frameW * 0.5;
+  geometry.centreY = frameH * 0.5;
+
+  double gateW = frameW;
+  double gateH = frameH;
+  const bool gate = params.filmGateEnabled && params.filmGateRatio > 0 &&
+    params.filmGateRatio < 10;
+  if (gate) {
+    double ratio = kGateRatios[params.filmGateRatio];
+    if (params.filmGateOrientation) {
+      ratio = 1.0 / ratio;
+    }
+    const double frameAspect = frameW / frameH;
+    if (ratio >= frameAspect) {
+      gateW = frameW;
+      gateH = frameW / ratio;
+    } else {
+      gateH = frameH;
+      gateW = frameH * ratio;
+    }
+    const double padding = static_cast<double>(
+      std::clamp(params.filmGatePadding, 0.0f, 0.95f)
+    );
+    gateW *= 1.0 - padding;
+    gateH *= 1.0 - padding;
+  }
+
+  const bool distortionGate = gate && params.filmGateAffectDistortion;
+  geometry.distortionHalfW = distortionGate ? gateW * 0.5 : frameW * 0.5;
+  geometry.distortionHalfH = distortionGate ? gateH * 0.5 : frameH * 0.5;
+  geometry.distortionHalfMax = std::max(
+    std::max(geometry.distortionHalfW, geometry.distortionHalfH), 1.0e-4
+  );
+  const bool nativeImage = params.lensNativeImageEnabled &&
+    params.lensNativeFrameWidthMm > 0.0f && params.lensNativeFrameHeightMm > 0.0f &&
+    (params.lensNativeImageMapping == 0 || params.lensNativeImageCircleRadiusMm > 0.0f);
+  if (nativeImage) {
+    geometry.nativeScale = geometry.distortionHalfMax /
+      std::max(std::hypot(geometry.distortionHalfW, geometry.distortionHalfH), 1.0e-4);
+  }
+
+  auto radialHalfDiag = [&](bool affectedByGate) {
+    const double w = gate && affectedByGate ? gateW : frameW;
+    const double h = gate && affectedByGate ? gateH : frameH;
+    return std::max(std::hypot(w, h) * 0.5, 1.0e-4);
+  };
+  geometry.bokehHalfDiag = radialHalfDiag(params.filmGateAffectBokeh);
+  geometry.chromaticHalfDiag = radialHalfDiag(true);
+  geometry.comaHalfDiag = radialHalfDiag(params.filmGateAffectComa);
+  return geometry;
+}
+
+struct LensOverscanPlan {
+  float scale = 1.0f;
+  uint32_t distortionRadius = 0u;
+  uint32_t bokehRadius = 0u;
+  uint32_t chromaticRadius = 0u;
+  uint32_t comaRadius = 0u;
+  uint32_t zoomRadius = 0u;
+
+  uint32_t totalRadius(uint32_t cap) const {
+    const uint64_t total = static_cast<uint64_t>(distortionRadius) +
+      bokehRadius + chromaticRadius + comaRadius + zoomRadius;
+    return static_cast<uint32_t>(std::min<uint64_t>(total, cap));
+  }
+};
+
+static uint32_t lensOverscanRadius(double value, uint32_t cap) {
+  if (cap == 0u || !(value > 0.0)) {
     return 0u;
   }
-  return static_cast<uint32_t>(std::ceil(radiusUm / pixelSizeUm));
+  if (!std::isfinite(value) || value >= static_cast<double>(cap)) {
+    return cap;
+  }
+  return static_cast<uint32_t>(std::min(
+    static_cast<double>(cap), std::ceil(value) + 1.0
+  ));
+}
+
+/* Include the exact outer pixel centres as well as an interior grid. The
+ * planner uses the same full-frame coordinates as the shaders, including when
+ * a tiled render is only producing a crop. */
+template <typename Callback>
+static bool forEachLensOverscanSample(
+  uint32_t width, uint32_t height, Callback callback
+) {
+  constexpr int kSamples = 24;
+  for (int iy = 0; iy <= kSamples; ++iy) {
+    const double y = iy == 0 ? 0.5 :
+      (iy == kSamples ? static_cast<double>(height) - 0.5 :
+       0.5 + (static_cast<double>(height) - 1.0) * static_cast<double>(iy) / kSamples);
+    for (int ix = 0; ix <= kSamples; ++ix) {
+      const double x = ix == 0 ? 0.5 :
+        (ix == kSamples ? static_cast<double>(width) - 0.5 :
+         0.5 + (static_cast<double>(width) - 1.0) * static_cast<double>(ix) / kSamples);
+      if (!callback(x, y)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+struct LensOverscanBounds {
+  double minX = 0.0;
+  double maxX = 0.0;
+  double minY = 0.0;
+  double maxY = 0.0;
+  bool valid = false;
+};
+
+static LensOverscanBounds lensOverscanPointBounds(double x, double y) {
+  LensOverscanBounds bounds;
+  bounds.minX = bounds.maxX = x;
+  bounds.minY = bounds.maxY = y;
+  bounds.valid = true;
+  return bounds;
+}
+
+static void lensOverscanUnionPoint(
+  LensOverscanBounds &bounds, double x, double y
+) {
+  if (!bounds.valid) {
+    bounds = lensOverscanPointBounds(x, y);
+    return;
+  }
+  bounds.minX = std::min(bounds.minX, x);
+  bounds.maxX = std::max(bounds.maxX, x);
+  bounds.minY = std::min(bounds.minY, y);
+  bounds.maxY = std::max(bounds.maxY, y);
+}
+
+static void lensOverscanExpandBounds(
+  LensOverscanBounds &bounds, double radius
+) {
+  if (!bounds.valid || !(radius > 0.0)) {
+    return;
+  }
+  bounds.minX -= radius;
+  bounds.maxX += radius;
+  bounds.minY -= radius;
+  bounds.maxY += radius;
+}
+
+static bool lensOverscanBoundsInside(
+  const LensOverscanBounds &bounds, uint32_t width, uint32_t height
+) {
+  return bounds.valid && bounds.minX >= 0.5 &&
+    bounds.maxX <= static_cast<double>(width) - 0.5 &&
+    bounds.minY >= 0.5 && bounds.maxY <= static_cast<double>(height) - 0.5;
+}
+
+/* Transform a small bounding box through a point map. The centre and corners
+ * are included so asymmetric and anamorphic maps do not get reduced to a
+ * single radial displacement. */
+template <typename Map>
+static bool lensOverscanMapBounds(LensOverscanBounds &bounds, Map map) {
+  LensOverscanBounds mapped;
+  for (int iy = 0; iy < 3; ++iy) {
+    const double y = iy == 0 ? bounds.minY :
+      (iy == 1 ? (bounds.minY + bounds.maxY) * 0.5 : bounds.maxY);
+    for (int ix = 0; ix < 3; ++ix) {
+      const double x = ix == 0 ? bounds.minX :
+        (ix == 1 ? (bounds.minX + bounds.maxX) * 0.5 : bounds.maxX);
+      double mappedX = 0.0;
+      double mappedY = 0.0;
+      if (!map(x, y, mappedX, mappedY)) {
+        return false;
+      }
+      lensOverscanUnionPoint(mapped, mappedX, mappedY);
+    }
+  }
+  bounds = mapped;
+  return true;
+}
+
+static bool lensOverscanDistortionAt(
+  const RenderParams &params, const LensOverscanGeometry &geometry,
+  double x, double y, double &sourceX, double &sourceY
+) {
+  double sx = 0.0;
+  double sy = 0.0;
+  if (!distortionMapNormalised(
+        params, (x - geometry.centreX) / geometry.distortionHalfMax,
+        (y - geometry.centreY) / geometry.distortionHalfMax,
+        &sx, &sy, geometry.nativeScale)) {
+    return false;
+  }
+  sourceX = geometry.centreX + sx * geometry.distortionHalfMax;
+  sourceY = geometry.centreY + sy * geometry.distortionHalfMax;
+  return std::isfinite(sourceX) && std::isfinite(sourceY);
+}
+
+static double lensOverscanBokehRadiusAt(
+  const RenderParams &params, const LensOverscanGeometry &geometry,
+  double pitch, double x, double y
+) {
+  const double rNorm = std::clamp(
+    std::hypot(x - geometry.centreX, y - geometry.centreY) /
+      geometry.bokehHalfDiag, 0.0, 1.0
+  );
+  const double radius = std::max(static_cast<double>(params.bokehRadius), 0.0) / pitch;
+  const double fieldPower = std::clamp(
+    static_cast<double>(params.bokehFieldPower), 0.0, 4.0
+  );
+  const double result = radius * std::pow(std::max(rNorm, 1.0e-6), fieldPower);
+  return result >= 0.5 ? result : 0.0;
+}
+
+static double lensOverscanComaRadiusAt(
+  const RenderParams &params, const LensOverscanGeometry &geometry,
+  double pitch, double x, double y
+) {
+  const double rNorm = std::clamp(
+    std::hypot(x - geometry.centreX, y - geometry.centreY) /
+      geometry.comaHalfDiag, 0.0, 1.0
+  );
+  const double fieldPower = std::clamp(
+    static_cast<double>(params.comaFieldPower), 0.0, 4.0
+  );
+  const double onset = std::clamp(static_cast<double>(params.comaOnset), 0.0, 1.0);
+  const double t = std::clamp(
+    (rNorm - onset) / std::max(1.0 - onset, 1.0e-4), 0.0, 1.0
+  );
+  const double h = fieldPower == 0.0 ? 1.0 : std::pow(t, fieldPower);
+  const double amount = std::clamp(static_cast<double>(params.comaAmount), 0.0, 1.0);
+  const double radius = std::clamp(
+    static_cast<double>(params.comaRadius) / pitch, 0.0, 64.0
+  );
+  const double result = amount * radius * h;
+  return result >= 0.5 ? result : 0.0;
+}
+
+struct LensOverscanChromaticSample {
+  double x[3] = {0.0, 0.0, 0.0};
+  double y[3] = {0.0, 0.0, 0.0};
+  double radius[3] = {0.0, 0.0, 0.0};
+};
+
+static LensOverscanChromaticSample lensOverscanChromaticAt(
+  const RenderParams &params, const LensOverscanGeometry &geometry,
+  double pitch, double x, double y
+) {
+  LensOverscanChromaticSample sample;
+  const double dx = x - geometry.centreX;
+  const double dy = y - geometry.centreY;
+  const double dLen = std::hypot(dx, dy);
+  const double rNorm = std::clamp(dLen / geometry.chromaticHalfDiag, 0.0, 1.0);
+  const double edgeBias = std::clamp(
+    static_cast<double>(params.chromaticAberrationEdgeBias), 0.5, 4.0
+  );
+  const double radialFactor = std::pow(std::max(rNorm, 1.0e-6), edgeBias);
+  const double tangential = params.chromaticAberrationTangential;
+  const double tangentX = -tangential * dy;
+  const double tangentY = tangential * dx;
+  const double amounts[3] = {
+    params.chromaticAberrationLateralAmountR, 0.0,
+    params.chromaticAberrationLateralAmountB
+  };
+  const double axialRadius = std::max(
+    static_cast<double>(params.chromaticAberrationAxialRadius), 0.0
+  ) / pitch;
+  const double axialAmount = std::clamp(
+    static_cast<double>(params.chromaticAberrationAxialAmount), 0.0, 1.0
+  );
+  const double axialFieldPower = std::clamp(
+    static_cast<double>(params.chromaticAberrationAxialFieldPower), 0.0, 4.0
+  );
+  const double axialBase = axialRadius *
+    std::pow(std::max(rNorm, 1.0e-6), axialFieldPower);
+  const double factors[3] = {
+    1.0 + axialAmount * 0.5, 1.0, 1.0 - axialAmount * 0.5
+  };
+  for (int channel = 0; channel < 3; ++channel) {
+    const double tangentFactor = channel == 1 ? 0.0 : 1.0;
+    const double lateral = 1.0 + amounts[channel] * radialFactor;
+    sample.x[channel] = geometry.centreX + dx * lateral + tangentX * tangentFactor;
+    sample.y[channel] = geometry.centreY + dy * lateral + tangentY * tangentFactor;
+    sample.radius[channel] = axialRadius >= 0.5 ? axialBase * factors[channel] : 0.0;
+  }
+  (void)dLen;
+  return sample;
+}
+
+static bool lensOverscanChromaticActive(const RenderParams &params) {
+  return params.chromaticAberrationEnabled && params.chromaticAberrationMix > 0.0f;
+}
+
+static bool lensOverscanComaActive(const RenderParams &params) {
+  return params.comaEnabled && params.comaMix > 0.0f;
+}
+
+/* Walk backwards through the active passes. A gather expands the possible
+ * input bounds; a point map transforms them. Checking after every pass keeps
+ * both the intermediate lens buffers and the original source inside the frame. */
+static bool lensOverscanFits(
+  const RenderParams &params, const LensOverscanGeometry &geometry,
+  uint32_t width, uint32_t height, float pixelSizeUm, double scale
+) {
+  scale = std::max(scale, 1.0);
+  const double pitch = pixelSizeUm > 0.0f ? static_cast<double>(pixelSizeUm) : 1.0;
+  return forEachLensOverscanSample(width, height, [&](double x, double y) {
+    const double zoomedX = geometry.centreX + (x - geometry.centreX) / scale;
+    const double zoomedY = geometry.centreY + (y - geometry.centreY) / scale;
+    LensOverscanBounds bounds = lensOverscanPointBounds(zoomedX, zoomedY);
+
+    if (lensOverscanComaActive(params)) {
+      double radius = 0.0;
+      for (int iy = 0; iy < 3; ++iy) {
+        const double sy = iy == 0 ? bounds.minY :
+          (iy == 1 ? (bounds.minY + bounds.maxY) * 0.5 : bounds.maxY);
+        for (int ix = 0; ix < 3; ++ix) {
+          const double sx = ix == 0 ? bounds.minX :
+            (ix == 1 ? (bounds.minX + bounds.maxX) * 0.5 : bounds.maxX);
+          radius = std::max(radius, lensOverscanComaRadiusAt(
+            params, geometry, pitch, sx, sy
+          ));
+        }
+      }
+      lensOverscanExpandBounds(bounds, radius);
+      if (!lensOverscanBoundsInside(bounds, width, height)) {
+        return false;
+      }
+    }
+
+    if (lensOverscanChromaticActive(params)) {
+      LensOverscanBounds mapped;
+      double maxRadius = 0.0;
+      for (int iy = 0; iy < 3; ++iy) {
+        const double sy = iy == 0 ? bounds.minY :
+          (iy == 1 ? (bounds.minY + bounds.maxY) * 0.5 : bounds.maxY);
+        for (int ix = 0; ix < 3; ++ix) {
+          const double sx = ix == 0 ? bounds.minX :
+            (ix == 1 ? (bounds.minX + bounds.maxX) * 0.5 : bounds.maxX);
+          const LensOverscanChromaticSample sample = lensOverscanChromaticAt(
+            params, geometry, pitch, sx, sy
+          );
+          for (int channel = 0; channel < 3; ++channel) {
+            lensOverscanUnionPoint(mapped, sample.x[channel], sample.y[channel]);
+            maxRadius = std::max(maxRadius, sample.radius[channel]);
+          }
+        }
+      }
+      lensOverscanExpandBounds(mapped, maxRadius);
+      bounds = mapped;
+      if (!lensOverscanBoundsInside(bounds, width, height)) {
+        return false;
+      }
+    }
+
+    if (params.bokehEnabled) {
+      double radius = 0.0;
+      for (int iy = 0; iy < 3; ++iy) {
+        const double sy = iy == 0 ? bounds.minY :
+          (iy == 1 ? (bounds.minY + bounds.maxY) * 0.5 : bounds.maxY);
+        for (int ix = 0; ix < 3; ++ix) {
+          const double sx = ix == 0 ? bounds.minX :
+            (ix == 1 ? (bounds.minX + bounds.maxX) * 0.5 : bounds.maxX);
+          radius = std::max(radius, lensOverscanBokehRadiusAt(
+            params, geometry, pitch, sx, sy
+          ));
+        }
+      }
+      lensOverscanExpandBounds(bounds, radius);
+      if (!lensOverscanBoundsInside(bounds, width, height)) {
+        return false;
+      }
+    }
+
+    if (params.distortionEnabled) {
+      const auto map = [&](double x, double y, double &sourceX, double &sourceY) {
+        return lensOverscanDistortionAt(params, geometry, x, y, sourceX, sourceY);
+      };
+      if (!lensOverscanMapBounds(bounds, map) ||
+          !lensOverscanBoundsInside(bounds, width, height)) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+static float estimateLensOverscanScale(
+  const RenderParams &params, const LensOverscanGeometry &geometry,
+  uint32_t width, uint32_t height, float pixelSizeUm
+) {
+  if (!params.lensOverscanEnabled ||
+      lensOverscanFits(params, geometry, width, height, pixelSizeUm, 1.0)) {
+    return 1.0f;
+  }
+  /* A pathological fold or singular map may have no finite useful crop. Keep
+   * the existing clamped fallback in that case rather than zooming without
+   * bound; ordinary lens profiles need only a small scale. */
+  constexpr double kMaxScale = 4.0;
+  double low = 1.0;
+  double high = 2.0;
+  bool highFits = lensOverscanFits(params, geometry, width, height, pixelSizeUm, high);
+  while (!highFits && high < kMaxScale) {
+    low = high;
+    high = std::min(kMaxScale, high * 2.0);
+    highFits = lensOverscanFits(params, geometry, width, height, pixelSizeUm, high);
+  }
+  if (!highFits) {
+    return static_cast<float>(kMaxScale);
+  }
+  for (int iteration = 0; iteration < 18; ++iteration) {
+    const double mid = (low + high) * 0.5;
+    if (lensOverscanFits(params, geometry, width, height, pixelSizeUm, mid)) {
+      high = mid;
+    } else {
+      low = mid;
+    }
+  }
+  /* A small margin covers float round-off and the shader's bilinear footprint. */
+  return static_cast<float>(high < kMaxScale ? high * 1.0005 : high);
+}
+
+static LensOverscanPlan estimateLensOverscanPlan(
+  const RenderParams &params, uint32_t width, uint32_t height, float pixelSizeUm
+) {
+  LensOverscanPlan plan;
+  const LensOverscanGeometry geometry = makeLensOverscanGeometry(params, width, height);
+  plan.scale = estimateLensOverscanScale(params, geometry, width, height, pixelSizeUm);
+  const uint32_t cap = std::max(width, height);
+  const double pitch = pixelSizeUm > 0.0f ? static_cast<double>(pixelSizeUm) : 1.0;
+  const double scale = static_cast<double>(plan.scale);
+
+  double maxDistortion = 0.0;
+  double maxBokeh = 0.0;
+  double maxChromatic = 0.0;
+  double maxComa = 0.0;
+  double maxZoom = 0.0;
+  bool unbounded = false;
+  forEachLensOverscanSample(width, height, [&](double x, double y) {
+    const double zoomedX = geometry.centreX + (x - geometry.centreX) / scale;
+    const double zoomedY = geometry.centreY + (y - geometry.centreY) / scale;
+    maxZoom = std::max(maxZoom, std::hypot(zoomedX - x, zoomedY - y));
+
+    /* Each radius is measured over the full frame. The final zoom is a
+     * separate pass, so no pass gets a lens-specific or compounded scale. */
+    if (params.distortionEnabled) {
+      double sourceX = 0.0;
+      double sourceY = 0.0;
+      if (!lensOverscanDistortionAt(params, geometry, x, y, sourceX, sourceY)) {
+        unbounded = true;
+        return false;
+      }
+      maxDistortion = std::max(
+        maxDistortion, std::hypot(sourceX - x, sourceY - y)
+      );
+    }
+
+    if (params.bokehEnabled) {
+      maxBokeh = std::max(
+        maxBokeh, lensOverscanBokehRadiusAt(params, geometry, pitch, x, y)
+      );
+    }
+
+    if (lensOverscanChromaticActive(params)) {
+      const LensOverscanChromaticSample sample = lensOverscanChromaticAt(
+        params, geometry, pitch, x, y
+      );
+      for (int channel = 0; channel < 3; ++channel) {
+        const double displacement =
+          std::hypot(sample.x[channel] - x, sample.y[channel] - y) +
+          sample.radius[channel];
+        maxChromatic = std::max(maxChromatic, displacement);
+      }
+    }
+
+    if (lensOverscanComaActive(params)) {
+      maxComa = std::max(
+        maxComa, lensOverscanComaRadiusAt(params, geometry, pitch, x, y)
+      );
+    }
+    return true;
+  });
+  if (unbounded) {
+    maxDistortion = static_cast<double>(cap);
+  }
+  plan.distortionRadius = lensOverscanRadius(maxDistortion, cap);
+  plan.bokehRadius = lensOverscanRadius(maxBokeh, cap);
+  plan.chromaticRadius = lensOverscanRadius(maxChromatic, cap);
+  plan.comaRadius = lensOverscanRadius(maxComa, cap);
+  plan.zoomRadius = plan.scale > 1.0f ? lensOverscanRadius(maxZoom, cap) : 0u;
+  return plan;
 }
 
 uint32_t estimateVulkanTileOverlap(
@@ -1742,37 +2158,14 @@ uint32_t estimateVulkanTileOverlap(
        scannerBlurRequested(params) || scannerUnsharpRequested(params))) {
     overlap += kVulkanSpatialEffectRadiusPx;
   }
-  if (params.distortionEnabled) {
-    /* The lens distortion warp is a spatial pass whose displacement is not
-     * bounded by a fixed radius: it scales with the parameters and the frame
-     * size, so the planner must reserve the actual warp displacement,
-     * estimated from the shader's closed-form map. */
-    overlap += estimateDistortionWarpRadiusPx(params, fullWidth, fullHeight);
-  }
   const float pixelSizeUm = renderPixelSizeUm(params, fullWidth, fullHeight);
-  if (params.bokehEnabled) {
-    /* The bokeh gather is a spatial pass: it samples the destination up to the
-     * peak defocus radius away from each output pixel, so the tiled planner
-     * must reserve that overlap around the tile centre. The radius is a
-     * physical size in micrometres, so its pixel extent grows with the
-     * resolution; convert it the way the frame-float fill does. */
-    overlap += lensRadiusPx(params.bokehRadius, pixelSizeUm);
-  }
-  if (params.chromaticAberrationEnabled) {
-    /* The chromatic aberration pass is a spatial pass: its axial gather samples
-     * the destination up to the peak axial radius away from each output pixel,
-     * so the tiled planner must reserve that overlap around the tile centre.
-     * The axial radius is a physical size, converted the same way. */
-    overlap += lensRadiusPx(params.chromaticAberrationAxialRadius, pixelSizeUm);
-  }
-  if (params.comaEnabled) {
-    /* The coma pass is a spatial pass: its Vogel-spiral gather samples the
-     * destination up to the peak coma radius away from each output pixel, so
-     * the tiled planner must reserve that overlap around the tile centre. The
-     * radius is a physical size, converted the same way; the shader's maxK
-     * normalisation keeps the peak displacement within it. */
-    overlap += lensRadiusPx(params.comaRadius, pixelSizeUm);
-  }
+  const LensOverscanPlan lensPlan = estimateLensOverscanPlan(
+    params, fullWidth, fullHeight, pixelSizeUm
+  );
+  /* The lens passes are sequential. Reserve their radii in sum, including the
+   * final pass's uniform crop/zoom displacement, so every pass has valid input
+   * throughout the region needed by the next one. */
+  overlap += lensPlan.totalRadius(std::max(fullWidth, fullHeight));
   return overlap;
 }
 
@@ -1798,6 +2191,10 @@ uint64_t estimateTiledWorkingSetBytes(
     fullHeight, static_cast<uint64_t>(tileHeight) + 2ull * overlap);
   const uint64_t workingPixels = workingWidth * workingHeight;
   const uint64_t fullFramePixels = static_cast<uint64_t>(fullWidth) * fullHeight;
+  const float lensPixelSizeUm = renderPixelSizeUm(params, fullWidth, fullHeight);
+  const bool lensZoom = estimateLensOverscanPlan(
+    params, fullWidth, fullHeight, lensPixelSizeUm
+  ).scale > 1.0f;
 
   const bool finalOutput = params.renderOutput == RenderOutputMode::FinalPreview;
   const bool rcmOutput = finalOutput && params.outputRole == OutputRole::Rcm;
@@ -1895,8 +2292,8 @@ uint64_t estimateTiledWorkingSetBytes(
   if (grainLayerPath) {
     floatBuffers += 2u; /* grain micro A and B */
   }
-  if (params.distortionEnabled) {
-    floatBuffers += 1u;
+  if (params.distortionEnabled || lensZoom) {
+    floatBuffers += 1u; /* distortion scratch, also reused by the final zoom */
   }
   if (params.bokehEnabled) {
     floatBuffers += 1u;
@@ -1987,7 +2384,7 @@ static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kCoreFrameFloatCount = 110u;
 constexpr uint32_t kCoreFrameIntCount = 27u;
-constexpr uint32_t kCoreEffectsParamCount = 83u;
+constexpr uint32_t kCoreEffectsParamCount = 85u;
 constexpr uint32_t kCoreHalationSetCount = 13u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
 constexpr uint32_t kCorePrintDiffusionSetCount = 2u;
@@ -5697,9 +6094,8 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   const VkDeviceSize halationBoostChunkByteCount = static_cast<VkDeviceSize>(
     std::max<uint64_t>(halationBoostMaxChunkCount, 1u) * 4u * sizeof(float)
   );
-  const float filmPixelSizeUm = filmFormatLongEdgeMm(params.filmFormat) * 1000.0f /
-    static_cast<float>(std::max(coordinateWidth, coordinateHeight)) /
-    resolvedEnlargerScale(params);
+  const float filmPixelSizeUm =
+    renderPixelSizeUm(params, coordinateWidth, coordinateHeight);
   const bool finalOutput = params.renderOutput == RenderOutputMode::FinalPreview;
   const bool rcmOutput = finalOutput && params.outputRole == OutputRole::Rcm;
   const bool finalPrintSimulation =
@@ -5906,26 +6302,18 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   const bool bokehEnabled = params.bokehEnabled;
   const bool chromaticAberrationEnabled = params.chromaticAberrationEnabled;
   const bool comaEnabled = params.comaEnabled;
-  /* The E2 to E5 gather passes read the lens family buffer up to their gather
-   * radius away from the tile centre, so the buffer must hold valid pixels
-   * across the centre-plus-gather-radius region before the first gather runs
-   * (the exposure pass writes it point-wise across the whole tile). That
-   * radius joins the active-rect budget here and is consumed just after the
-   * E2 to E5 gathers, before the E1 gate and vignette. None of the radii is a
-   * fixed ceiling: the distortion one is the estimated warp displacement for
-   * these parameters and frame size, and the lens ones are physical sizes in
-   * micrometres converted at the live pitch. */
-  const uint32_t distortionWarpRadius =
-    distortionEnabled
-      ? estimateDistortionWarpRadiusPx(params, coordinateWidth, coordinateHeight)
-      : 0u;
-  const float lensPitchUm = renderPixelSizeUm(params, coordinateWidth, coordinateHeight);
-  const uint32_t effectGatherRadius = std::max(
-    distortionWarpRadius,
-    std::max(bokehEnabled ? lensRadiusPx(params.bokehRadius, lensPitchUm) : 0u,
-             std::max(chromaticAberrationEnabled
-                        ? lensRadiusPx(params.chromaticAberrationAxialRadius, lensPitchUm) : 0u,
-                      comaEnabled ? lensRadiusPx(params.comaRadius, lensPitchUm) : 0u)));
+  /* The E2 to E5 passes are sequential. The shared planner measures their
+   * actual sampling bounds and chooses one uniform scale for a single zoom
+   * after the family. Reserve every pass radius plus that zoom displacement,
+   * so each pass has valid input throughout the region needed by the next. */
+  const LensOverscanPlan lensOverscanPlan = estimateLensOverscanPlan(
+    params, coordinateWidth, coordinateHeight, filmPixelSizeUm
+  );
+  const float lensOverscanScale = lensOverscanPlan.scale;
+  const bool lensOverscanEnabled = lensOverscanScale > 1.0f;
+  const uint32_t effectGatherRadius = lensOverscanPlan.totalRadius(
+    std::max(coordinateWidth, coordinateHeight)
+  );
   /* F1 light leaks act on the film raw buffer between the exposure pass and
    * halation / develop, in the exposure domain before the tone response. The
    * pass is point-wise, so it contributes no tile overlap. */
@@ -6084,11 +6472,11 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     return false;
   }
   if ((effectsEnabled || distortionEnabled || bokehEnabled || chromaticAberrationEnabled || comaEnabled ||
-       filmBodyInCameraEnabled) &&
+       filmBodyInCameraEnabled || lensOverscanEnabled) &&
       !ensureSharedScratchBuffer(coreFrame.effectsParams, kCoreEffectsParamCount * sizeof(float), "core effects params")) {
     return false;
   }
-  if (distortionEnabled &&
+  if ((distortionEnabled || lensOverscanEnabled) &&
       !ensurePrivateScratchBuffer(coreFrame.distortionScratch, pixelStorageByteCount, "core distortion scratch")) {
     return false;
   }
@@ -6379,19 +6767,21 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   }
 
   if (effectsEnabled || distortionEnabled || bokehEnabled || chromaticAberrationEnabled || comaEnabled ||
-      filmBodyInCameraEnabled) {
+      filmBodyInCameraEnabled || lensOverscanEnabled) {
     /* The effects parameter buffer mirrors the indices declared in
      * SpektraEffects.comp (0..20), SpektraDistortion.comp (21..31, the
      * k3 radial term at 73 and the gate world rect at 74..76),
      * SpektraBokeh.comp (32..42), SpektraChromaticAberration.comp (43..53),
-     * SpektraComa.comp (54..63) and SpektraFilmBody.comp (66..72). Booleans
+     * SpektraComa.comp (54..63) and SpektraFilmBody.comp (66..72 and 83). Booleans
      * are stored as 0.0 / 1.0 and the ratio, orientation and type indices as
      * floats so the buffer stays homogeneous. Index 73 is the E2 k3 radial
      * term; indices 74..76 are the film gate world rect (active flag, half
      * width and half height in pixels), so the lens passes can treat the gate
      * interior as the image area. Indices 78..82 carry optional native-image
      * geometry: enabled, frame width, frame height, image-circle radius and
-     * mapping (0 frame, 1 image circle). */
+     * mapping (0 frame, 1 image circle). Index 83 controls whether the film
+     * body clips light leaks to the gate. Index 84 is the single uniform
+     * lens-family overscan scale (1 means no zoom). */
     std::array<float, kCoreEffectsParamCount> effectsParams{};
     effectsParams[0] = params.filmGateEnabled ? 1.0f : 0.0f;
     effectsParams[1] = static_cast<float>(params.filmGateRatio);
@@ -6514,6 +6904,8 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     effectsParams[80] = params.lensNativeFrameHeightMm;
     effectsParams[81] = params.lensNativeImageCircleRadiusMm;
     effectsParams[82] = static_cast<float>(params.lensNativeImageMapping);
+    effectsParams[83] = params.filmGateAffectLightLeaks ? 1.0f : 0.0f;
+    effectsParams[84] = lensOverscanScale;
 
     if (!coreFrame.effectsParams.mapped) {
       lastError = "Vulkan effects parameter buffer is not mapped.";
@@ -7218,12 +7610,12 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     writeStorageBuffer(coreFrame.effectsDescriptorSet, 0, lensFamilyBufferInfo);
     writeStorageBuffer(coreFrame.effectsDescriptorSet, 1, effectsParamsBufferInfo);
   }
-  if (distortionEnabled) {
+  if (distortionEnabled || lensOverscanEnabled) {
     /* The distortion pass reads the lens family buffer through the distortion
      * map, writes the tile-local scratch buffer, and copies it back; both
      * dispatches bind the same three buffers, so one descriptor set serves
-     * both. The effects parameter buffer carries the distortion indices
-     * 21..33. */
+     * both. The same set is used by the final uniform overscan zoom when
+     * distortion itself is disabled. */
     writeStorageBuffer(coreFrame.distortionDescriptorSet, 0, lensFamilyBufferInfo);
     writeStorageBuffer(coreFrame.distortionDescriptorSet, 1, effectsParamsBufferInfo);
     writeStorageBuffer(coreFrame.distortionDescriptorSet, 2, distortionScratchBufferInfo);
@@ -7717,6 +8109,26 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     }
     consumeSpatialRadius(effectGatherRadius);
 
+    if (lensOverscanEnabled) {
+      /* One uniform zoom after the complete lens family. The preceding passes
+       * have already been dispatched over the inflated input region; after
+       * consuming their radii, this pass runs over exactly the region needed
+       * by E1 and the later film stages. Reuse the distortion scratch and
+       * descriptor set, with _pad0 == 2 selecting the zoom operation. */
+      insertComputeBarrier();
+      pushConstants._pad0 = 2u; /* uniform overscan zoom */
+      pushConstants._pad1 = 0u;
+      pushConstants._pad2 = 0u;
+      vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, distortionPipeline);
+      vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.distortionDescriptorSet, 0, nullptr);
+      vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+      vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+      insertComputeBarrier();
+      pushConstants._pad0 = 1u; /* copy-back */
+      vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+      vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
+    }
+
     if (effectsEnabled) {
       /* The effects pass is point-wise and runs over the current active rect
        * (the tile centre in tiled mode, the full frame otherwise), so the
@@ -7904,11 +8316,16 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     if (printDiffusionPath) {
       pushConstants._pad0 = finalProcessNegative ? kPrintScanOpPrintRawFromNegativeLight : kPrintScanOpPrintRaw;
       pushConstants._pad1 = 0u;
-      pushConstants._pad2 = 0u;
+      /* Only Process negative reads the full-frame source directly. The
+       * print-diffusion input and output remain tile-local. */
+      pushConstants._pad2 = finalProcessNegative && fullFrameSourcePath ? 1u : 0u;
       vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.printDiffusionDescriptorSets[0], 0, nullptr);
       vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
       vkCmdDispatch(commandBuffer, activeGroupsX(), activeGroupsY(), 1);
       insertComputeBarrier();
+      /* _pad2 is the diffusion group/packed-scale argument, not a source
+       * flag. Restore its neutral value before entering the diffusion passes. */
+      pushConstants._pad2 = 0u;
 
       dispatchDiffusionSequence(coreFrame.diffusionDescriptorSets[2], printDiffusionComponents);
       consumeSpatialRadius(printDiffusionRadius);
@@ -7921,7 +8338,9 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     } else {
       pushConstants._pad0 = kPrintScanOpFull;
       pushConstants._pad1 = scannerPostPath ? 1u : 0u;
-      pushConstants._pad2 = 0u;
+      /* In Process negative the input binding is the full-frame source when
+       * tiled rendering staged one; otherwise it is the tile-local density. */
+      pushConstants._pad2 = finalProcessNegative && fullFrameSourcePath ? 1u : 0u;
       vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, corePipelineLayout, 0, 1, &coreFrame.finalDescriptorSet, 0, nullptr);
     }
     vkCmdPushConstants(commandBuffer, corePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
@@ -8966,7 +9385,7 @@ bool VulkanRenderer::Impl::renderTiledBootstrap(
   aggregate.tileOverlap = overlap;
   aggregate.tiledWorkingBudgetBytes = 0u; /* VRAM adaptation removed */
   aggregate.tiledWorkingSetBytes = estimateTiledWorkingSetBytes(
-    params, static_cast<uint32_t>(fullWidth), static_cast<uint32_t>(fullHeight),
+    params, static_cast<uint32_t>(coordWidth), static_cast<uint32_t>(coordHeight),
     overlap, centerTileWidth, centerTileHeight, destination.bytesPerComponent == 2);
   aggregate.uploadBytes = static_cast<uint64_t>(fullSourceByteCount);
 
@@ -8989,10 +9408,16 @@ bool VulkanRenderer::Impl::renderTiledBootstrap(
         overlap,
         static_cast<uint32_t>(std::numeric_limits<int32_t>::max())
       ));
-      const int32_t workingX0 = std::max(window.x1, centerX0 - overlapPx);
-      const int32_t workingY0 = std::max(window.y1, centerY0 - overlapPx);
-      const int32_t workingX1 = std::min(window.x2, centerX1 + overlapPx);
-      const int32_t workingY1 = std::min(window.y2, centerY1 + overlapPx);
+      /* The requested window is only the output centre. Keep the spatial
+       * overlap available from the full source view: a 1:1 crop can need
+       * pixels immediately outside that window for a lens gather or warp.
+       * The final copy below still writes only centerWindow to the host. */
+      const int32_t sourceX1 = source.x1 + source.width;
+      const int32_t sourceY1 = source.y1 + source.height;
+      const int32_t workingX0 = std::max(source.x1, centerX0 - overlapPx);
+      const int32_t workingY0 = std::max(source.y1, centerY0 - overlapPx);
+      const int32_t workingX1 = std::min(sourceX1, centerX1 + overlapPx);
+      const int32_t workingY1 = std::min(sourceY1, centerY1 + overlapPx);
       const int32_t workingWidth = workingX1 - workingX0;
       const int32_t workingHeight = workingY1 - workingY0;
       if (workingWidth <= 0 || workingHeight <= 0) {
@@ -9214,7 +9639,74 @@ bool VulkanRenderer::render(
     if (tileMode == GpuRenderTilingMode::Tiled) {
       ok = impl_->renderTiledBootstrap(source, destination, window, params, time);
     } else {
-      ok = impl_->renderCoreBootstrap(source, destination, window, params, time);
+      const int32_t width = window.x2 - window.x1;
+      const int32_t height = window.y2 - window.y1;
+      const int64_t sourceX2 = static_cast<int64_t>(source.x1) + source.width;
+      const int64_t sourceY2 = static_cast<int64_t>(source.y1) + source.height;
+      const int64_t destinationX2 = static_cast<int64_t>(destination.x1) + destination.width;
+      const int64_t destinationY2 = static_cast<int64_t>(destination.y1) + destination.height;
+      const bool validWindow = width > 0 && height > 0 &&
+        windowFitsView(source, window, width, height) &&
+        windowFitsView(destination, window, width, height);
+      if (!isSupportedRgba(source, destination)) {
+        impl_->lastError = "Only RGBA 16-bit half and 32-bit float images are supported by the Windows Vulkan path.";
+      } else if (!validWindow) {
+        impl_->lastError = "The requested legacy render window does not fit inside the Vulkan source or destination image view.";
+      } else {
+        const bool coversFullSource = window.x1 == source.x1 && window.y1 == source.y1 &&
+          window.x2 == sourceX2 && window.y2 == sourceY2;
+        const bool coversFullDestination = window.x1 == destination.x1 && window.y1 == destination.y1 &&
+          window.x2 == destinationX2 && window.y2 == destinationY2;
+        if (coversFullSource && coversFullDestination) {
+          /* The ordinary legacy path already renders the complete frame. */
+          ok = impl_->renderCoreBootstrap(source, destination, window, params, time);
+        } else {
+          /* Legacy rendering has no source overlap or full-frame coordinate
+           * context. Render the complete source into a temporary destination,
+           * then copy the requested window. This keeps crop previews anchored
+           * to the source and gives the same pixels as a full-frame render. */
+          const int64_t fullRowBytes = static_cast<int64_t>(source.width) * destination.components *
+            destination.bytesPerComponent;
+          const uint64_t fullPixelCount = static_cast<uint64_t>(source.width) *
+            static_cast<uint64_t>(source.height);
+          const uint64_t pixelBytes = static_cast<uint64_t>(destination.components) *
+            destination.bytesPerComponent;
+          const bool fullByteCountOverflow = pixelBytes == 0u ||
+            fullPixelCount > std::numeric_limits<size_t>::max() / pixelBytes;
+          const uint64_t fullByteCount = fullByteCountOverflow ? 0u : fullPixelCount * pixelBytes;
+          if (source.width <= 0 || source.height <= 0 || sourceX2 > std::numeric_limits<int32_t>::max() ||
+              sourceY2 > std::numeric_limits<int32_t>::max() ||
+              fullRowBytes > std::numeric_limits<int32_t>::max() || fullByteCountOverflow) {
+            impl_->lastError = "The Vulkan legacy full-frame crop staging image is too large.";
+          } else {
+            std::vector<uint8_t> fullDestinationBytes(static_cast<size_t>(fullByteCount));
+            MutableImageView fullDestination{};
+            fullDestination.data = fullDestinationBytes.data();
+            fullDestination.x1 = source.x1;
+            fullDestination.y1 = source.y1;
+            fullDestination.width = source.width;
+            fullDestination.height = source.height;
+            fullDestination.rowBytes = static_cast<int32_t>(fullRowBytes);
+            fullDestination.components = destination.components;
+            fullDestination.bytesPerComponent = destination.bytesPerComponent;
+            const RenderWindow fullSourceWindow{
+              source.x1, source.y1, static_cast<int32_t>(sourceX2), static_cast<int32_t>(sourceY2)
+            };
+            if (!impl_->renderCoreBootstrap(source, fullDestination, fullSourceWindow, params, time)) {
+              ok = false;
+            } else if (!copyMappedBytesRegionToWindow(
+                         fullDestinationBytes.data(), fullDestinationBytes.size(),
+                         source.width, source.height,
+                         window.x1 - source.x1, window.y1 - source.y1,
+                         destination, window, width, height)) {
+              impl_->lastError = "The Vulkan legacy full-frame render failed to copy the requested crop.";
+              ok = false;
+            } else {
+              ok = true;
+            }
+          }
+        }
+      }
     }
   }
 
